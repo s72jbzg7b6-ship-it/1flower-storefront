@@ -371,3 +371,26 @@ main.auth{width:100%;margin:0;min-height:100vh;min-height:100dvh;padding:18px}
 .original-photo{width:100%;max-height:58dvh;object-fit:contain}
 #photo-grid .empty{grid-column:1/-1}
 @media(max-width:710px){.photo-tools .find{flex-basis:100%}.photo-body{padding:9px}.photo-links .photo-download{padding:0 6px;gap:4px;font-size:13px}.photo-tools select{max-width:55%}.photo-item small{font-size:12px}.photo-tools small{font-size:12px}.photo-links .flex{gap:4px}}
+
+.recipe-editor{display:grid;gap:12px;min-width:0;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.recipe-editor h3{margin:0;white-space:nowrap}
+.recipe-editor output{color:var(--berry);font-weight:600;text-align:right;font-size:14px}
+.recipe-editor small{line-height:1.55}
+.recipe-editor>button{justify-self:start;color:var(--berry)}
+#ingredients{display:grid;gap:12px;min-width:0}
+#ingredients:empty{display:none}
+.ingredient{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) 78px 107px 34px;align-items:end;gap:8px;min-width:0}
+.ingredient button{margin-bottom:3px}
+.ingredient select:disabled{opacity:1;color:var(--muted);background:var(--bg);padding-right:8px}
+.ingredient input[name=quantity]{font-variant-numeric:tabular-nums}
+@media(max-width:620px){
+  .ingredient{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 34px;background:var(--bg);border-radius:12px;padding:12px}
+  .ingredient label:first-child,.ingredient label:nth-child(2){grid-column:1/-1}
+  .ingredient select{padding-left:8px}
+  .ingredient .field input,.ingredient .field select{font-size:16px}
+}
+.recipient .field{flex:1}
+.recipient{align-items:flex-end}
+.recipient button{margin-bottom:3px}
+#days{width:auto;min-width:120px}
+@media(max-width:480px){.recipient{flex-wrap:wrap}.recipient .field:first-child{flex-basis:100%}}

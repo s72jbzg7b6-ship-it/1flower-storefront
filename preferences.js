@@ -1,0 +1,282 @@
+'use strict'
+const english=(()=>{try{return localStorage.getItem('1flower.lang')==='en'}catch{return false}})()
+const messages=new Map(`Перейти к товарам|Skip to products
+Минск|Minsk
+Доставка и оплата|Delivery and payment
+Наши магазины|Our stores
+Тестовая витрина|Preview
+· заказы не отправляются|· no real orders
+1flower.by — на главную|1flower.by — home
+Наш Instagram|Our Instagram
+Позвонить в 1flower|Call 1flower
+Меню|Menu
+Категории|Categories
+Навигация|Navigation
+Каталог|Catalog
+Поиск по каталогу|Search catalog
+Найти букет, цветок или номер|Search bouquets, flowers or item numbers
+Ежедневно с 9:00 до 21:00|Daily, 9 am – 9 pm
+Цветы|Flowers
+с доставкой|delivered
+в Минске|in Minsk
+Бесплатная доставка от 150 BYN|Free delivery from BYN 150
+Выбрать букет|Shop bouquets
+Каталог цветов|Flower catalog
+Фильтры|Filters
+Сортировка|Sort by
+Рекомендуем|Recommended
+Сначала дешевле|Price: low to high
+Сначала дороже|Price: high to low
+Сначала новые|Newest first
+Все цветы|All flowers
+Букеты|Bouquets
+В коробке|In boxes
+В корзине|In baskets
+В сумочке|In bags
+Свадебные|Bridal
+Зимние|Winter
+В корзину|Add to cart
+Выбрать|Choose
+Доставка по Минску|Minsk delivery
+Бесплатно от 150 BYN|Free from BYN 150
+Фото перед отправкой|Photo before dispatch
+Покажем готовый букет|See your finished bouquet
+Открытка в подарок|Free greeting card
+Добавьте свои пожелания|Add your message
+Магазины в Минске|Our Minsk stores
+ул. Чкалова, 9, корп. 2|9/2 Chkalova Street
+пр-т Дзержинского, 127|127 Dzerzhinskogo Avenue
+ул. Петра Мстиславца, 18|18 Petra Mstislavtsa Street
+Цветы · м. Институт культуры|Tsvety · Institut Kultury station
+Алисия Цветы · м. Малиновка|Alisia Flowers · Malinovka station
+Алисия Цветы · м. Восток|Alisia Flowers · Vostok station
+Яндекс Карты|Yandex Maps
+Рейтинг в Яндексе|Yandex rating
+Мы в Instagram|On Instagram
+Букеты наших флористов|Our florists’ bouquets
+Посмотрите новые работы из профиля @1flowerby прямо здесь.|Explore new arrangements from @1flowerby here.
+Показать публикации|Show posts
+При включении Instagram получит ваш IP-адрес и сведения о браузере. Возможны cookies и обработка за рубежом.|If enabled, Instagram receives your IP address and browser details. Cookies and processing abroad may apply.
+Отключить Instagram|Disable Instagram
+Загружаем публикации…|Loading posts…
+Открыть публикации в Instagram|View posts on Instagram
+Подробнее|Learn more
+Наверх|Back to top
+1flower.by · Минск · Тестовая версия магазина. Заказы и оплата отключены.|1flower.by · Minsk · Store preview. Orders and payments are disabled.
+Политика обработки персональных данных|Privacy policy
+Вход|Sign in
+Главная|Home
+Корзина|Cart
+Избранное|Favorites
+Добавить в избранное|Add to favorites
+В избранное|Save to favorites
+Убрать из избранного|Remove from favorites
+Удалить из корзины|Remove from cart
+Уменьшить количество|Decrease quantity
+Увеличить количество|Increase quantity
+Удалить все экземпляры|Remove all units
+Добавлено в корзину|Added to cart
+Закрыть|Close
+Назад|Back
+Увеличить фотографию|Enlarge image
+Предыдущее фото|Previous photo
+Следующее фото|Next photo
+Закрыть фото|Close photo
+Скопировать ссылку|Copy link
+Ссылка скопирована|Link copied
+Флорист уточнит наличие цветов и согласует с вами возможные замены. Оттенки могут немного отличаться от фото.|Your florist will confirm availability and discuss any substitutions with you. Shades may vary slightly from the photo.
+Бесплатная доставка по Минску|Free delivery in Minsk
+Доставка по Минску · 15 BYN|Minsk delivery · BYN 15
+Самовывоз из трёх магазинов|Pickup from three stores
+Открытка и фото букета в подарок|Free greeting card and bouquet photo
+Открытка и фото|Card and photo
+Тестовая версия. Заказы не отправляются.|Preview only. Orders are not sent.
+Корзина пуста|Your cart is empty
+Добавьте цветы из каталога, чтобы собрать заказ.|Choose flowers from the catalog to get started.
+Вернуться в каталог|Back to catalog
+Перейти в каталог|Browse flowers
+Добавить цветы|Add flowers
+Тестовый заказ останется в этом браузере. Магазин его не получит.|Your test order stays in this browser. The store won’t receive it.
+Перейти к оформлению|Checkout
+Здесь пока нет цветов|No favorites yet
+Нажмите на сердечко, чтобы отложить понравившиеся букеты.|Tap a heart to save a bouquet here.
+Выбрать цветы|Choose flowers
+Поиск|Search
+Название, цветок или номер|Name, flower or item number
+Очистить поиск|Clear search
+Ничего не нашли|No results
+Попробуйте другое название или номер товара.|Try another name or item number.
+Попробуйте другой запрос или измените фильтры.|Try another search or change your filters.
+Розы|Roses
+Пионовидные розы|Garden roses
+Пионы|Peonies
+Гортензия|Hydrangeas
+Орхидеи|Orchids
+Герберы|Gerberas
+Эустома|Lisianthus
+Хризантемы|Chrysanthemums
+Гвоздики|Carnations
+Альстромерия|Alstroemeria
+Ромашки|Daisies
+Ирисы|Irises
+Цена, BYN|Price, BYN
+От|From
+До|To
+Повод|Occasion
+День матери|Mother’s Day
+14 февраля|Valentine’s Day
+8 Марта|Women’s Day
+1 сентября|Back to school
+Новый год|New Year
+Сбросить|Clear
+Сбросить всё|Clear all
+Проверьте границы цены|Check your price range
+Нет совпадений. Попробуйте выбрать другие параметры.|No matches. Try different filters.
+Нет совпадений|No matches
+ООО «Цикас» · УНП 190237218|Cycas LLC · Tax ID 190237218
+Минск, ул. Чкалова, 9, корп. 2|9/2 Chkalova Street, Minsk
+Торговый реестр № 414207 от 03.05.2018|Trade Register No. 414207 · 3 May 2018
+Проект публичной оферты|Draft terms of sale
+Способы оплаты и возврат|Payment and refunds
+Курьером по Минску|Courier delivery in Minsk
+От 150 BYN доставим бесплатно. Для заказов на меньшую сумму доставка стоит 15 BYN.|Free delivery for orders of BYN 150 or more. For smaller orders delivery costs BYN 15.
+Если вы не знаете адрес получателя, укажите его телефон. Флорист согласует с ним место вручения.|If you don’t know their address, share the recipient’s phone number so the florist can arrange delivery.
+Самовывоз|Pickup
+Бесплатно из любого из трёх магазинов. Выберите удобный адрес при оформлении.|Free at all three stores. Choose a location at checkout.
+Адреса и телефоны|Addresses and phone numbers
+Способы оплаты|Payment methods
+Тестовый заказ нельзя оплатить. Не переводите по нему деньги.|Test orders cannot be paid for. Do not send money.
+При получении можно проверить выбор наличных или терминала. В форме также доступны «Халва» и безналичный расчёт.|Try cash or card on delivery, Halva or bank transfer at checkout.
+Для онлайн-оплаты через WEBPAY предусмотрены карты Visa, Mastercard и БЕЛКАРТ. Банк может запросить подтверждение через Verified by Visa, Mastercard SecureCode или БЕЛКАРТ ИнтернетПароль.|WEBPAY supports Visa, Mastercard and BELKART. Your bank may request Verified by Visa, Mastercard SecureCode or BELKART Internet Password verification.
+В ЕРИП магазин ищут по коду услуги 4665391. Для оплаты нужен номер подтверждённого заказа.|Search for service 4665391 in ERIP. A confirmed order number is required.
+Порядок оплаты, отмены и возврата|Payment, cancellation and refunds
+К вашему букету|With your bouquet
+Бесплатная открытка|Free greeting card
+При оформлении добавьте текст поздравления. Флорист подпишет открытку и вложит её в букет.|Enter your message at checkout. The florist will write it on a card and include it with your bouquet.
+Отметьте при оформлении, если хотите увидеть готовую композицию перед вручением.|Tick the box at checkout to see the finished arrangement before delivery.
+Оформление|Checkout
+Это тест. Используйте вымышленные данные.|This is a test. Please use fictional details.
+О персональных данных|Privacy
+Заполнить пример|Fill example
+Пример заполнен ✓|Example filled ✓
+Как получить цветы|How would you like to receive your flowers?
+Мне|For me
+Другому человеку|Someone else
+Сюрприз для получателя. Впишите его контакты ниже.|A surprise for someone else. Enter their contact details below.
+Магазин в Минске|Pickup store
+Уточнить адрес у получателя|Ask the recipient for the address
+Адрес в Минске|Minsk address
+Улица, дом, квартира|Street, building and apartment
+Дата|Date
+Время|Time
+По согласованию|By arrangement
+Время минское. Интервалы в тестовой версии примерные.|Minsk time. Delivery slots in the preview are approximate.
+Контакты|Contact details
+Ваше имя|Your name
+Имя|Name
+Ваш телефон|Your phone
+Имя получателя|Recipient’s name
+Телефон получателя|Recipient’s phone
+К букету|Extras
+Текст бесплатной открытки|Free greeting card message
+По желанию|Optional
+Прислать фото перед отправкой|Send me a photo before dispatch
+Комментарий к заказу|Order notes
+Пожелания флористу|Message for the florist
+Оплата|Payment
+Способ оплаты|Payment method
+Картой онлайн через WEBPAY|Online card payment via WEBPAY
+ЕРИП «Расчёт»|ERIP payment
+Наличными при получении|Cash on delivery
+Картой при получении|Card on delivery
+Картой «Халва»|Halva card
+Безналичный расчёт|Bank transfer
+Тестовый заказ. Деньги не списываются, реквизиты карты не нужны.|Test order. No charges or card details required.
+Доставка|Delivery
+Бесплатно|Free
+Итого|Total
+Даю согласие на обработку персональных данных согласно|I agree to the processing of personal data according to the
+политике магазина|store privacy policy
+Для оформления заказа отметьте согласие.|Please check the consent box to continue.
+Оформить тестовый заказ|Place test order
+Готово|Done
+Тестовый заказ оформлен|Test order complete
+Сюрприз для получателя|Surprise delivery
+Доставка мне|Delivery to me
+Заказ не отправлен в магазин. Деньги не списаны.|The store did not receive this order. No payment was taken.
+Вернуться в магазин|Return to store
+Настройки статистики|Analytics settings
+Статистика|Analytics
+Разрешить подсчёт просмотров, кликов и действий с корзиной? Сайт работает и без статистики.|Allow us to count views, clicks and cart activity? You can use the site without analytics.
+Разрешить|Allow
+Отказаться|Decline`.split('\n').map(line=>line.split('|')))
+function translate(value){
+  if(!english||!value||!/[а-яё]/i.test(value))return value
+  const key=value.trim().replace(/\s+/g,' ')
+  const out=messages.get(key)||key
+    .replace(/^Показано (\d+) из (\d+)/,'Showing $1 of $2').replace('Показать ещё','Show more')
+    .replace('Показать ','Show ').replace('Найдено · ','Found · ').replace(/(\d+) товар(?:а|ов)?/g,(_,n)=>n+' item'+(n==='1'?'':'s'))
+    .replace('До бесплатной доставки ещё','Free delivery in another').replace('Доставка по Минску','Minsk delivery')
+    .replace('Добавить ','Add ').replace(' в корзину',' to cart').replace('Добавить ·','Add ·')
+    .replace('В корзине','In cart').replace('Корзина ·','Cart ·').replace('Яндекс Карты','Yandex Maps')
+    .replace('Рейтинги Яндекса проверены','Yandex ratings checked').replace('Открыть отзывы','Open reviews')
+    .replace('Оценка в Яндексе','Yandex rating').replace(' из 5',' out of 5')
+    .replace(/\b(\d+) (января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря) (\d+) г\./,(_,d,m,y)=>d+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']['января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split(' ').indexOf(m)]+' '+y)
+    .replace(/(?:^| )[Дд]о (\d)/,' up to $1').replace(/^[Оо]т (\d)/,'From $1')
+  return value.replace(value.trim(),out)
+}
+function localize(root){
+  if(root.nodeType===3){
+    if(root.parentElement?.closest('style,script,textarea,[data-original]'))return
+    const text=translate(root.data)
+    if(text!==root.data)root.data=text
+    return
+  }
+  if(root.nodeType!==1||root.matches('script,style,textarea,[data-original]'))return
+  for(const key of ['aria-label','placeholder','alt','title']){
+    const old=root.getAttribute(key)
+    if(old&&translate(old)!==old)root.setAttribute(key,translate(old))
+  }
+  for(const node of root.childNodes)localize(node)
+}
+const html=document.documentElement
+if(english)html.lang='en'
+function setTheme(dark){
+  html.dataset.theme=dark?'dark':'light'
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content',dark?'#211a20':'#ffffff')
+  for(const el of document.querySelectorAll('[data-theme-switch]')){
+    el.setAttribute('aria-pressed',String(dark))
+    el.setAttribute('aria-label',english?'Dark theme':'Тёмная тема')
+    el.innerHTML=dark?'<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>':'<svg class="ico" viewBox="0 0 24 24"><path d="M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z"/></svg>'
+  }
+}
+try{setTheme(localStorage.getItem('1flower.theme')==='dark')}catch{setTheme(false)}
+document.addEventListener('DOMContentLoaded',()=>{
+  const header=document.querySelector('.top .row')||document.querySelector('header .row')
+  header.insertAdjacentHTML('beforeend','<div class="preferences"><button type="button" data-language aria-label="'+(english?'Русский':'English')+'">'+(english?'RU':'EN')+'</button><button type="button" data-theme-switch></button></div>')
+  setTheme(html.dataset.theme==='dark')
+  header.querySelector('[data-theme-switch]').onclick=()=>{
+    setTheme(html.dataset.theme!=='dark')
+    try{localStorage.setItem('1flower.theme',html.dataset.theme)}catch{}
+  }
+  header.querySelector('[data-language]').onclick=()=>{
+    try{localStorage.setItem('1flower.lang',english?'ru':'en');location.reload()}catch{}
+  }
+  if(!english)return
+  localize(document.body)
+  if(document.body.classList.contains('policy')){
+    document.title=document.querySelector('article[lang=en] h1').textContent+' | 1flower.by'
+    const anchor=document.getElementById(location.hash.slice(1)+'-en')
+    if(anchor)requestAnimationFrame(()=>anchor.scrollIntoView())
+  }
+  new MutationObserver(changes=>{
+    for(const c of changes){
+      if(c.type==='childList')c.addedNodes.forEach(localize)
+      else if(c.type==='characterData')localize(c.target)
+      else{
+        const s=c.target.getAttribute(c.attributeName)
+        if(s&&translate(s)!==s)c.target.setAttribute(c.attributeName,translate(s))
+      }
+    }
+  }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','placeholder','alt','title']})
+})

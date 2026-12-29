@@ -49,6 +49,75 @@ function heading(row,cols){
     cell.alignment={vertical:'middle',indent:1}
   })
 }
+const recipeHeaders=['ID','Артикул','Название','Версия','Позиция','Цветок или материал','Сорт / уточнение','Количество','Ед. изм.'];
+function writeRecipes(book,data){
+  const sheet=book.addWorksheet('Рецептура',{views:[{state:'frozen',ySplit:1,xSplit:2}]});
+  sheet.columns=recipeHeaders.map((header,i)=>({header,width:[11,18,35,18,14,30,30,18,16][i]}));
+  heading(sheet.getRow(1),recipeHeaders.map((_,i)=>({readonly:i<5})));
+  for(const col of [2,3,4,6,7,9])sheet.getColumn(col).numFmt='@';
+  for(const p of data.products){
+    const lines=p.ingredients?.length?p.ingredients:[null];
+    lines.forEach((m,i)=>{
+      const row=sheet.addRow([p.id,p.code,p.name,p.id+'-v'+p.version,m?i+1:null,
+        m?.kind??null,m?.variety||null,m?.quantity??null,m?.unit??null]);
+      row.height=23;
+      for(let j=1;j<=9;j++){
+        const cell=row.getCell(j);
+        cell.fill=fill(j<=5?'FFF0EFF3':row.number%2?'FFFAF6F8':'FFFFFFFF');
+        cell.alignment={vertical:'middle',indent:1}
+      }
+    })
+  }
+  sheet.autoFilter='A1:I'+sheet.rowCount;
+  sheet.dataValidations.add('I2:I'+(sheet.rowCount+100),{
+    type:'list',allowBlank:true,formulae:['"'+data.units.join(',')+'"'],
+    showErrorMessage:true,error:'Выберите единицу из списка.'
+  });
+  const ref=book.getWorksheet('Справочники');
+  const start=ref.columnCount+1;
+  ['Цветок или материал','Сорт / уточнение','Ед. изм.'].forEach((value,i)=>{
+    const col=ref.getColumn(start+i);col.width=30;col.header=value
+  });
+  heading(ref.getRow(1),[]);
+  data.materials.forEach((m,i)=>[m.kind,m.variety,m.unit].forEach((v,j)=>{ref.getCell(i+2,start+j).value=v}))
+}
+// Position numbers refer to a specific product version. Omitted lines stay intact.
+function readRecipes(book,products,seen,items){
+  const sheet=book.getWorksheet('Рецептура');
+  if(!sheet)return;
+  check(recipeHeaders.every((t,i)=>textOf(sheet.getCell(1,i+1).value)===t),'Восстановите порядок столбцов листа «Рецептура».');
+  const edits=new Map(items.map(item=>[item.id,item])),positions=new Set();
+  sheet.eachRow((row,n)=>{
+    if(n===1)return;
+    try{
+      const get=i=>textOf(row.getCell(i).value);
+      const id=Number(get(1)),p=products.get(id);
+      check(p,'Проверьте ID товара.');
+      if(!seen.has(id))return;
+      check(get(4)===p.id+'-v'+p.version&&get(2)===p.code&&get(3)===p.name,'Проверьте данные товара и версию выгрузки.');
+      const pos=get(5),index=Number(pos)-1,old=p.ingredients?.[index];
+      if(pos){
+        check(Number.isInteger(index)&&old,'Проверьте номер позиции.');
+        const key=id+':'+index;
+        check(!positions.has(key),'Позиция повторяется. Для новой строки очистите номер позиции.');
+        positions.add(key)
+      }
+      const kind=get(6),variety=get(7),quantity=get(8).replace(',','.'),unit=get(9);
+      if(!pos&&!kind&&!variety&&!quantity&&!unit)return;
+      check(kind&&quantity&&unit,'Укажите цветок или материал, количество и единицу измерения.');
+      if(old&&old.kind===kind&&old.variety===variety&&old.unit===unit&&String(old.quantity)===quantity)return;
+      if(!edits.has(id)){
+        const item={id,version:p.version,patch:{}};
+        edits.set(id,item);
+        items.push(item)
+      }
+      const lines=edits.get(id).patch.ingredients??=[...(p.ingredients||[])];
+      const line={kind,variety,quantity,unit};
+      if(pos)lines[index]=line;
+      else lines.push(line)
+    }catch(e){throw Error('Лист «Рецептура», строка '+n+'. '+e.message)}
+  })
+}
 async function writeBook(data,cols,terms){
   const book=new ExcelJS.Workbook();
   book.creator='1flower.by';
@@ -92,6 +161,7 @@ async function writeBook(data,cols,terms){
   Object.keys(data.kinds).forEach((kind,index)=>{
     data.terms.filter(t=>t.kind===kind).forEach((t,i)=>{ref.getCell(i+2,index+1).value=t.name})
   });
+  if(data.units)writeRecipes(book,data);
   return book.xlsx.writeBuffer()
 }
 function check(ok,message){if(!ok)throw new Error(message)}
@@ -182,6 +252,7 @@ async function readBook(data,cols,terms){
     }catch(e){throw Error('Строка '+n+', «'+col+'». '+e.message)}
   });
   check(seen.size,'На листе «Товары» нет данных.');
+  if(data.units)readRecipes(book,products,seen,items);
   check(items.length,'В книге нет изменений.');
   return items
 }

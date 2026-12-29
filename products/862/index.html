@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ru-BY">
 <head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://oneflower-catalog-studio.daringlily3.chatgpt.site; img-src 'self' https://oneflower-catalog-studio.daringlily3.chatgpt.site; frame-src https://www.instagram.com; base-uri 'self'; object-src 'none'; form-action 'none'">
   <base href="../../">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -28,8 +29,9 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/flower-180.png">
   <link rel="preload" href="./assets/onest-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./assets/playfair-display-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=6">
-  <script defer src="./app.js?v=6"></script>
+  <script src="./preferences.js?v=7"></script>
+  <link rel="stylesheet" href="./style.css?v=7">
+  <script defer src="./app.js?v=7"></script>
 </head>
 <body>
   <a class="skip" href="#catalog">Перейти к товарам</a>
@@ -38,16 +40,16 @@
       <button data-go="shops"><svg class="ico"><use href="assets/icons.svg#map-pin"/></svg>Минск</button>
       <button data-go="delivery">Доставка и оплата</button>
       <button data-go="shops">Наши магазины</button>
-      <button class="social-link" data-go="instagram"><svg class="ico" aria-hidden="true"><use href="assets/social.svg#instagram"/></svg>Instagram</button>
+      <a class="social-link" href="https://www.instagram.com/1flowerby/" rel="noopener noreferrer" target="_blank"><svg class="ico" aria-hidden="true"><use href="assets/social.svg#instagram"/></svg>Instagram</a>
       <span class="demo">Тестовая витрина<span> · заказы не отправляются</span></span>
     </div>
   </div>
   <header>
     <div class="wrap row">
-      <a class="logo" href="#" data-go="home" aria-label="1flower.by — на главную"><img src="assets/flower.svg" width="72" height="72" alt="1flower"></a>
+      <a class="logo" href="#" data-go="home" aria-label="1flower.by — на главную"><img src="assets/flower.svg" width="72" height="72" alt="1flower"><span class="wordmark">1FLOWER.BY</span></a>
       <button class="catalog-btn" data-go="catalog"><svg class="ico"><use href="assets/icons.svg#layout-grid"/></svg>Каталог</button>
       <button data-go="search" class="searchbox" aria-label="Поиск по каталогу"><svg class="ico"><use href="assets/icons.svg#search"/></svg><span>Найти букет, цветок или номер</span></button>
-      <button data-go="instagram" class="mob head-mobile" aria-label="Наш Instagram"><svg class="ico" aria-hidden="true"><use href="assets/social.svg#instagram"/></svg></button>
+      <a href="https://www.instagram.com/1flowerby/" rel="noopener noreferrer" target="_blank" class="mob head-mobile" aria-label="Наш Instagram"><svg class="ico" aria-hidden="true"><use href="assets/social.svg#instagram"/></svg></a>
       <a href="tel:+375291650055" class="phone" aria-label="Позвонить в 1flower"><svg class="ico"><use href="assets/icons.svg#phone"/></svg><span>+375 29 165-00-55<small>Ежедневно с 9:00 до 21:00</small></span></a>
       <div class="desktop row" id="actions"></div>
       <button class="mob head-mobile" data-go="menu" aria-label="Меню"><svg class="ico"><use href="assets/icons.svg#menu"/></svg></button>

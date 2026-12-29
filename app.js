@@ -5,7 +5,7 @@ const icon = name=>`<svg class="ico" aria-hidden="true"><use href="assets/icons.
 const esc = s=>String(s??'').replace(/[<>"'&]/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
 const money = v=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:2})+' BYN'
 const forms=(v,one,two,many)=>v+' '+(v%100>10&&v%100<15?many:v%10===1?one:v%10>1&&v%10<5?two:many)
-const items=n=>forms(n,'товар','товара','товаров')
+const items=n=>english?n+' item'+(n===1?'':'s'):forms(n,'товар','товара','товаров')
 const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]+/g,' ').trim()
 const seoData=JSON.parse(get('catalog-meta').textContent)
 const categories=[[0,'Все цветы'],[88,'Букеты',1741],[120,'В коробке',1745],[96,'В корзине',1705],[95,'В сумочке',1666],[89,'Свадебные',1780],[132,'VIP',1634],[125,'Зимние',1790]]
@@ -32,7 +32,7 @@ function pageState(){
   tagHeading(get('heading'),category&&!p?'h1':'h2')
   const title=p?(p.seoTitle||p.title+' №'+p.number+' в Минске | 1flower.by'):c?.title||seoData.title
   const description=p?(p.seoDescription||p.title+' №'+p.number+' за '+money(p.price).replace(/\s/g,' ') +'. Фото, доставка по Минску или самовывоз из трёх магазинов 1flower.by.'):c?.description||seoData.description
-  document.title=title
+  document.title=english?(p?p.title+' · 1flower.by':'Flowers in Minsk · 1flower.by'):title
   $('link[rel=canonical]').href=target
   $('meta[name=description]').content=description
   for(const [name,value] of Object.entries({title,description,url:target,type:p?'product':'website',image:new URL(p?'photos/'+p.id+'.webp':c?.image||'assets/hero-1200.webp',baseURL).href}))$('meta[property="og:'+name+'"]').content=value
@@ -40,12 +40,12 @@ function pageState(){
 }
 function updateCatalogTitle(){
   const c=category&&seoData.categories[category]
-  const title=c?.heading||'Каталог цветов'
+  const title=english&&category?translate(categories.find(v=>v[0]===category)?.[1]):c?.heading||'Каталог цветов'
   get('heading').textContent=title
   $('.hero').hidden=!!category
   const intro=get('category-text')
   intro.hidden=!(c?.text||(!category&&seoData.text))
-  intro.textContent=c?.text||(!category&&seoData.text)||''
+  intro.textContent=english?'Order flowers for delivery in Minsk or pick up your arrangement at any of our three stores.':c?.text||(!category&&seoData.text)||''
 }
 const labels=new Map([...categories,...flowers,...events])
 const sorts=['Рекомендуем','Сначала дешевле','Сначала дороже','Сначала новые']
@@ -189,7 +189,7 @@ function selected(f=filters,q=query,cat=category){
 function fav(p){return `<button type="button" class="round fav" data-fav="${p.id}" aria-label="В избранное">${icon('heart')}</button>`}
 function control(p){
   const q=cart[p.id]||0
-  return q?`<div class="step"><button data-change="-1" data-id="${p.id}" aria-label="Уменьшить количество">${icon('minus')}</button><b>${q}</b><button data-change="1" data-id="${p.id}" aria-label="Увеличить количество" ${q>=99?'disabled':''}>${icon('plus')}</button></div>`:
+  return q?`<div class="step"><button data-change="-1" data-id="${p.id}" aria-label="${q===1?'Удалить из корзины':'Уменьшить количество'}">${icon(q===1?'trash-2':'minus')}</button><b>${q}</b><button data-change="1" data-id="${p.id}" aria-label="Увеличить количество" ${q>=99?'disabled':''}>${icon('plus')}</button></div>`:
     `<button class="add" data-add="${p.id}" aria-label="Добавить ${esc(p.name)} в корзину">${icon('plus')}<span>В корзину</span></button>`
 }
 function cardControl(p){
@@ -198,7 +198,7 @@ function cardControl(p){
 function card(p,i){
   return `<article class="card" role="listitem">
     <a class="open" href="${hrefForProduct(p.id)}" data-go="product-${p.id}">
-      <div class="image"><img width="560" height="560" src="thumbs/${p.id}.webp" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${i<4?'eager':'lazy'}" decoding="async"></div>
+      <div class="image"><img width="560" height="560" src="${cover(p)}" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${i<4?'eager':'lazy'}" decoding="async"></div>
       <small>№${esc(p.number)}</small><h3>${esc(p.title)}</h3>
     </a>
     ${fav(p)}
@@ -236,9 +236,75 @@ function toast(text,link=false){
   t.classList.add('visible')
   toastTimer=setTimeout(()=>t.classList.remove('visible'),2700)
 }
+const shopAPI=location.hostname==='127.0.0.1'?location.origin:'https://oneflower-catalog-studio.daringlily3.chatgpt.site'
+const analyticsKey='1flower.stats.v1'
+let optedIn=false,startedMetrics=false
+function metric(event,item=0,amount=1){
+  if(!optedIn)return
+  const send=(event,item,amount)=>fetch(shopAPI+'/api/metric',{
+    method:'POST',headers:{'Content-Type':'text/plain'},credentials:'omit',keepalive:true,referrerPolicy:'no-referrer',
+    body:JSON.stringify({event,item,amount})
+  }).catch(()=>{})
+  let first=!startedMetrics
+  try{
+    first=Date.now()-Number(sessionStorage.getItem(analyticsKey))>1800000
+    sessionStorage.setItem(analyticsKey,String(Date.now()))
+  }catch{}
+  startedMetrics=true
+  if(first)send('visit',0,1)
+  if(event)send(event,item,amount)
+}
+function visit(){
+  if(current.startsWith('product-'))metric('product',+current.slice(8))
+  else metric('category',category)
+}
+function analytics(){
+  const choice=get('analytics-choice')
+  let previous
+  try{previous=localStorage.getItem(analyticsKey)}catch{}
+  optedIn=previous==='yes'
+  choice.hidden=!!previous
+  get('privacy-settings').onclick=()=>{choice.hidden=false;choice.querySelector('button').focus()}
+  choice.onclick=e=>{
+    const action=e.target.closest('[data-stats]')?.dataset.stats
+    if(!action)return
+    const old=optedIn
+    optedIn=action==='yes'
+    choice.hidden=true
+    try{localStorage.setItem(analyticsKey,action);if(!optedIn)sessionStorage.removeItem(analyticsKey)}catch{}
+    if(!old&&optedIn)visit()
+  }
+  document.addEventListener('click',e=>{
+    const a=e.target.closest('a')
+    if(a?.protocol==='tel:')metric('phone')
+    if(a?.hostname==='www.instagram.com')metric('instagram')
+  },true)
+  visit()
+}
+async function loadAlbums(){
+  if(location.hostname==='127.0.0.1')return
+  try{
+    const response=await fetch(shopAPI+'/api/albums',{credentials:'omit',referrerPolicy:'no-referrer'})
+    if(!response.ok)return
+    const albums=await response.json()
+    let changed=false
+    for(const [id,keys] of Object.entries(albums)){
+      const p=byId.get(+id)
+      if(!p||!Array.isArray(keys)||!keys.length||keys.length>10||!keys.every(k=>k==='cover'||/^[a-f0-9]{64}\.(jpg|webp|png)$/.test(k)))continue
+      p.gallery=keys.map(k=>k==='cover'?'photos/'+p.id+'.webp':shopAPI+'/api/shop-photo/'+k)
+      changed=true
+    }
+    if(changed){
+      render(false)
+      if(panel.querySelector('[data-gallery]')||current==='cart'||current==='favorites')draw(true)
+    }
+  }catch{/* The static storefront works even if the panel is unavailable. */}
+}
 function change(id,by){
   if(!byId.has(id))return
   const count=Math.max(0,Math.min(99,(cart[id]||0)+by))
+  const delta=count-(cart[id]||0)
+  if(delta)metric(delta>0?'add':'remove',id,Math.abs(delta))
   if(count)cart[id]=count
   else delete cart[id]
   if(!qty())order={}
@@ -267,14 +333,83 @@ const foot=html=>`<div class="p-foot">${html}</div>`
 const next=(go,title,ic='arrow-right')=>`<button type="button" class="primary wide" data-go="${go}">${title} ${icon(ic)}</button>`
 const linkRow=(go,ic,title)=>`<button class="linkrow" data-go="${go}">${icon(ic)}<span>${title}</span>${icon('chevron-right')}</button>`
 const shipping=price=>price>=150?'Бесплатная доставка по Минску':'Доставка по Минску · 15 BYN'
+// Static exports use the original WebP unless a gallery was published.
+function photoList(p){
+  if(p.gallery)return p.gallery
+  const files=Array.isArray(p.photos)?p.photos.filter(v=>typeof v==='string'&&/^photos\/[\w.-]+\.(?:webp|jpg|png)$/i.test(v)).slice(0,10):[]
+  return files.length?files:['photos/'+p.id+'.webp']
+}
+const cover=p=>p.gallery?.length||p.photos?.length?photoList(p)[0]:'thumbs/'+p.id+'.webp'
+const photoIndex=new Map()
+function galleryView(p,zoom=false){
+  const photos=photoList(p),index=photoIndex.get(p.id)||0
+  const image=`<img class="slide-image" src="${photos[index]}" draggable="false" alt="${esc(p.alt||p.title+' №'+p.number)}">`
+  const controls=photos.length>1?`<div class="slide-controls">
+    <button class="round" data-slide="-1" aria-label="Предыдущее фото">${icon('chevron-left')}</button>
+    <output aria-live="polite">${index+1} / ${photos.length}</output>
+    <button class="round" data-slide="1" aria-label="Следующее фото">${icon('chevron-right')}</button></div>`:''
+  return `<div class="${zoom?'zoom-gallery':'full-photo'}" data-gallery="${p.id}">
+    ${zoom?image:`<button class="enlarge" data-go="zoom-${p.id}" aria-label="Увеличить фотографию">${image}<span class="round">${icon('zoom-in')}</span></button>`}
+    ${controls}</div>`
+}
+function slide(delta){
+  const box=panel.querySelector('[data-gallery]')
+  if(!box)return
+  const id=Number(box.dataset.gallery),photos=photoList(byId.get(id))
+  if(photos.length<2)return
+  const index=((photoIndex.get(id)||0)+delta+photos.length)%photos.length
+  photoIndex.set(id,index)
+  box.querySelector('.slide-image').src=photos[index]
+  box.querySelector('output').textContent=(index+1)+' / '+photos.length
+}
+function bindSwipes(){
+  let touch
+  const reset=()=>{
+    touch=null
+    panel.style.transform=''
+  }
+  panel.addEventListener('touchstart',e=>{
+    reset()
+    if(e.touches.length!==1)return
+    const finger=e.touches[0],photo=e.target.closest('[data-gallery]')
+    const dismiss=(current.startsWith('product-')||['cart','favorites'].includes(current))&&matchMedia('(max-width:760px)').matches&&
+      (photo||e.target.closest('.p-head')||(panel.querySelector('.p-scroll')?.scrollTop||0)<=1)
+    if(dismiss||photo)touch={x:finger.clientX,y:finger.clientY,photo,dismiss,key:current}
+  },{passive:true})
+  panel.addEventListener('touchmove',e=>{
+    if(!touch)return
+    if(e.touches.length!==1||touch.key!==current||!e.cancelable)return reset()
+    const dx=e.touches[0].clientX-touch.x,dy=e.touches[0].clientY-touch.y
+    if(!touch.axis){
+      if(Math.max(Math.abs(dx),Math.abs(dy))<6)return
+      if(touch.dismiss&&dy>Math.abs(dx)*1.15)touch.axis='down'
+      else if(touch.photo&&Math.abs(dx)>Math.abs(dy)*1.15)touch.axis='slide'
+      else return reset()
+    }
+    e.preventDefault()
+    if(touch.axis==='down')panel.style.transform='translateY('+Math.max(0,dy)+'px)'
+  },{passive:false})
+  panel.addEventListener('touchend',e=>{
+    if(!touch?.axis||touch.key!==current)return reset()
+    if(e.cancelable)e.preventDefault()
+    const dx=e.changedTouches[0].clientX-touch.x,dy=e.changedTouches[0].clientY-touch.y
+    const dismiss=touch.axis==='down'&&dy>Math.min(90,innerHeight*.12)
+    if(touch.axis==='slide'&&Math.abs(dx)>40)slide(dx>0?-1:1)
+    reset()
+    if(dismiss)back()
+  },{passive:false})
+  panel.addEventListener('touchcancel',reset)
+  panel.addEventListener('close',reset)
+  panel.addEventListener('keydown',e=>{
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight')slide(e.key==='ArrowRight'?1:-1)
+  })
+}
 function product(p){
   const n=cart[p.id]||0
   return `<div class="product">
     <div class="over row">${round('back','arrow-left','Назад')}<div class="row">${round('copy','share-2','Скопировать ссылку')+fav(p)+round('close','x','Закрыть')}</div></div>
     <div class="p-scroll">
-      <button class="full-photo" data-go="zoom-${p.id}" aria-label="Увеличить фотографию">
-        <img src="photos/${p.id}.webp" alt="${esc(p.alt||p.title+' №'+p.number)}"><span class="round">${icon('zoom-in')}</span>
-      </button>
+      ${galleryView(p)}
       <div class="product-text">
         <small>${esc(p.name)}</small>
         <h1 id="dialogTitle">${esc(p.title)}</h1>
@@ -291,10 +426,10 @@ function product(p){
     ${foot(n?control(p)+next('cart','Корзина · '+money(total())):`<button class="primary wide" data-add="${p.id}">${icon('shopping-bag')} Добавить · ${money(p.price)}</button>`)}
   </div>`
 }
-const compact=p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}" class="mini"><img src="thumbs/${p.id}.webp" alt=""><span><small>${esc(p.name)}</small>${esc(p.title)}<strong>${money(p.price)}</strong></span></a>`
+const compact=p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}" class="mini"><img src="${cover(p)}" alt=""><span><small>${esc(p.name)}</small>${esc(p.title)}<strong>${money(p.price)}</strong></span></a>`
 function bag(){
   if(!qty())return head('Корзина')+empty('shopping-bag','Корзина пуста','Добавьте цветы из каталога, чтобы собрать заказ.','Перейти в каталог','catalog')
-  const rows=entries().map(([p,q])=>`<article class="bag-item">${compact(p)}<button data-delete="${p.id}" aria-label="Удалить из корзины">${icon('trash-2')}</button><div class="row">${control(p)}<b>${money(p.price*q)}</b></div></article>`).join('')
+  const rows=entries().map(([p,q])=>`<article class="bag-item">${compact(p)}${q>1?`<button data-delete="${p.id}" aria-label="Удалить все экземпляры">${icon('trash-2')}</button>`:''}<div class="row">${control(p)}<b>${money(p.price*q)}</b></div></article>`).join('')
   return head('Корзина')+`<div class="p-scroll pad">
     <div class="notice row">${icon('truck')}${total()<150?`До бесплатной доставки ещё ${money(150-total())}`:shipping(total())}</div>
     ${rows}
@@ -332,16 +467,35 @@ function syncFilters(){
   get('apply').textContent=n?'Показать '+items(n):'Нет совпадений'
   for(const el of document.querySelectorAll('[data-range]'))el.setAttribute('aria-pressed',el.dataset.range===[+draft.min,+draft.max].join(','))
 }
+const payMethods={
+  webpay:'Картой онлайн через WEBPAY',
+  erip:'ЕРИП «Расчёт»',
+  cash:'Наличными при получении',
+  terminal:'Картой при получении',
+  halva:'Картой «Халва»',
+  transfer:'Безналичный расчёт'
+}
+const payLogos='<img class="pay-logos" src="assets/payments.png" width="1050" height="63" alt="WEBPAY, Mastercard, Mastercard SecureCode, Visa, Verified by Visa, БЕЛКАРТ, БЕЛКАРТ ИнтернетПароль">'
+const offerLink='<a class="privacy-link" href="./offer.html" target="_blank" rel="noopener">Проект публичной оферты</a>'
+const sellerInfo=`<div class="seller"><strong>ООО «Цикас» · УНП 190237218</strong>
+  <span>Минск, ул. Чкалова, 9, корп. 2</span>
+  <span>Торговый реестр № 414207 от 03.05.2018</span>
+  <a href="mailto:1flowerby@gmail.com">1flowerby@gmail.com</a>${offerLink}</div>`
 function about(key){
-  if(key==='menu')return head('1flower.by')+`<div class="p-scroll pad">${linkRow('catalog','layout-grid','Каталог цветов')+linkRow('delivery','truck','Доставка и оплата')+linkRow('shops','store','Магазины в Минске')+linkRow('service','gift','Открытка и фото')}<p>Ежедневно с 9:00 до 21:00</p><a class="phone-link" href="tel:+375291650055">${icon('phone')}+375 29 165-00-55</a><p class="hint">Тестовая версия. Заказы не отправляются.</p><a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">Политика обработки персональных данных</a></div>`
+  if(key==='menu')return head('1flower.by')+`<div class="p-scroll pad">${linkRow('catalog','layout-grid','Каталог цветов')+linkRow('delivery','truck','Доставка и оплата')+linkRow('shops','store','Магазины в Минске')+linkRow('service','gift','Открытка и фото')}<p>Ежедневно с 9:00 до 21:00</p><a class="phone-link" href="tel:+375291650055">${icon('phone')}+375 29 165-00-55</a><p class="hint">Тестовая версия. Заказы не отправляются.</p><a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">Политика обработки персональных данных</a>${sellerInfo}</div>`
   if(key==='shops')return head('Магазины в Минске')+`<div class="p-scroll pad"><div class="notice row">${icon('clock')} Ежедневно с 9:00 до 21:00</div>
-    ${branchCards()}</div>`
+    ${branchCards()}${sellerInfo}</div>`
   if(key==='delivery')return head('Доставка и оплата')+`<div class="p-scroll pad info">
     <h3>Курьером по Минску</h3><p>От 150 BYN доставим бесплатно. Для заказов на меньшую сумму доставка стоит 15 BYN.</p>
     <p>Если вы не знаете адрес получателя, укажите его телефон. Флорист согласует с ним место вручения.</p>
     <h3>Самовывоз</h3><p>Бесплатно из любого из трёх магазинов. Выберите удобный адрес при оформлении.</p>
     ${linkRow('shops','map-pin','Адреса и телефоны')}
-    <h3>Оплата</h3><p>В тестовой версии оплата отключена. Наличие цветов, время доставки и способ оплаты реального заказа можно уточнить по телефону.</p>
+    <h3>Способы оплаты</h3><div class="notice">Тестовый заказ нельзя оплатить. Не переводите по нему деньги.</div>
+    <p>При получении можно проверить выбор наличных или терминала. В форме также доступны «Халва» и безналичный расчёт.</p>
+    ${payLogos}
+    <p>Для онлайн-оплаты через WEBPAY предусмотрены карты Visa, Mastercard и БЕЛКАРТ. Банк может запросить подтверждение через Verified by Visa, Mastercard SecureCode или БЕЛКАРТ ИнтернетПароль.</p>
+    <p>В ЕРИП магазин ищут по коду услуги 4665391. Для оплаты нужен номер подтверждённого заказа.</p>
+    <p><a class="privacy-link" href="./offer.html#payment" target="_blank" rel="noopener">Порядок оплаты, отмены и возврата</a></p>
     <a class="phone-link" href="tel:+375291650055">${icon('phone')} +375 29 165-00-55</a></div>`
   return head('К вашему букету')+`<div class="p-scroll pad info"><h3>Бесплатная открытка</h3><p>При оформлении добавьте текст поздравления. Флорист подпишет открытку и вложит её в букет.</p><h3>Фото перед отправкой</h3><p>Отметьте при оформлении, если хотите увидеть готовую композицию перед вручением.</p></div>`
 }
@@ -356,16 +510,17 @@ function checkout(){
   if(now.getHours()>=18)first.setDate(now.getDate()+1)
   if(!order.date||order.date<iso(first))order.date=iso(first)
   const times=slots(order.date,now)
-  const pick=order.method==='pickup'
+  const pick=order.method==='pickup',other=order.method==='surprise'
   const check=(name,label)=>`<label class="check"><input type="checkbox" name="${name}" ${order[name]?'checked':''}>${label}</label>`
   const field=(k,label,ph='',type='text')=>`<label>${label}<input required type="${type}" name="${k}" placeholder="${ph}" value="${esc(order[k])}" maxlength="${type==='tel'?24:100}" minlength="2" autocomplete="off"></label>`
-  const select=(k,label,options)=>`<label>${label}<select name="${k}">${options.map(v=>`<option ${order[k]===v?'selected':''}>${v}</option>`).join('')}</select></label>`
+  const select=(k,label,options)=>`<label>${label}<select name="${k}">${options.map(v=>`<option value="${esc(v)}" ${order[k]===v?'selected':''}>${v}</option>`).join('')}</select></label>`
   const cost=deliveryCost()
   return head('Оформление')+`<form id="form" class="p-scroll pad" autocomplete="off" method="dialog">
     <div class="notice">Это тест. Используйте вымышленные данные. <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">О персональных данных</a><button type="button" class="morelink" data-go="sample">Заполнить пример</button></div>
     <h3>Как получить цветы</h3>
-    <div class="switch row"><button type="button" data-method="courier" aria-pressed="${!pick}">Доставка</button><button type="button" data-method="pickup" aria-pressed="${pick}">Самовывоз</button></div>
-    ${pick?select('shop','Магазин в Минске',shops.map(s=>s[0]))+`<div id="pickup-map">${mapLink(shops.find(s=>s[0]===order.shop)||shops[0])}</div>`:check('ask','Уточнить адрес у получателя')+(order.ask?'':field('address','Адрес в Минске','Улица, дом, квартира'))}
+    <div class="switch row recipient-mode" role="group" aria-label="Как получить цветы"><button type="button" data-method="courier" aria-pressed="${!pick&&!other}">Мне</button><button type="button" data-method="surprise" aria-pressed="${other}">Другому человеку</button><button type="button" data-method="pickup" aria-pressed="${pick}">Самовывоз</button></div>
+    ${other?'<small>Сюрприз для получателя. Впишите его контакты ниже.</small>':''}
+    ${pick?select('shop','Магазин в Минске',shops.map(s=>s[0]))+`<div id="pickup-map">${mapLink(shops.find(s=>s[0]===order.shop)||shops[0])}</div>`:(other?check('ask','Уточнить адрес у получателя'):'')+(other&&order.ask?'':field('address','Адрес в Минске','Улица, дом, квартира'))}
     <div class="when">
       <label>Дата<input type="date" name="date" required min="${iso(first)}" value="${esc(order.date)}"></label>
       ${select('time','Время',times)}
@@ -373,11 +528,15 @@ function checkout(){
     <small>Время минское. Интервалы в тестовой версии примерные.</small>
     <h3>Контакты</h3>
     ${field('name','Ваше имя','Имя')+field('phone','Ваш телефон','+375 00 000-00-00','tel')}
-    ${pick?'':(order.ask?'':check('other','Цветы получит другой человек'))+(order.other||order.ask?field('recipient','Имя получателя')+field('recipientPhone','Телефон получателя','+375 00 000-00-00','tel'):'')}
+    ${other?field('recipient','Имя получателя')+field('recipientPhone','Телефон получателя','+375 00 000-00-00','tel'):''}
     <h3>К букету</h3>
     <label>Текст бесплатной открытки<textarea rows="2" name="card" maxlength="250" placeholder="По желанию">${esc(order.card)}</textarea></label>
     ${check('photo','Прислать фото перед отправкой')}
     <label>Комментарий к заказу<textarea rows="2" name="message" maxlength="300" placeholder="Пожелания флористу">${esc(order.message)}</textarea></label>
+    <h3>Оплата</h3>
+    <label>Способ оплаты<select name="payment">${Object.entries(payMethods).map(([id,name])=>`<option value="${id}" ${order.payment===id?'selected':''}>${name}</option>`).join('')}</select></label>
+    ${payLogos}<p class="hint">Тестовый заказ. Деньги не списываются, реквизиты карты не нужны.</p>
+    ${offerLink}
     <div class="summary"><span>${items(qty())}</span>${money(total())}</div><div class="summary"><span>${pick?'Самовывоз':'Доставка'}</span>${cost?money(cost):'Бесплатно'}</div>
     </form>`+foot(`<div class="summary"><span>Итого</span><strong>${money(total()+cost)}</strong></div>
       <label class="check privacy-check">
@@ -391,11 +550,11 @@ function renderPanel(){
   const [key,id]=current.split('-'),p=byId.get(+id)
   switch(key){
     case 'product':return product(p)
-    case 'zoom':return `<div class="zoom"><h2 class="sr" id="dialogTitle">${esc(p.name)}</h2>${round('back','x','Закрыть фото')}<img src="photos/${p.id}.webp" alt="${esc(p.title)}"></div>`
+    case 'zoom':return `<div class="zoom"><h2 class="sr" id="dialogTitle">${esc(p.name)}</h2>${round('back','x','Закрыть фото')}${galleryView(p,true)}</div>`
     case 'favorites':return head('Избранное')+(favorites.length?`<div class="p-scroll pad"><div class="grid" role="list">${favorites.map(id=>byId.get(id)).map(card).join('')}</div></div>`+foot(next('catalog','Вернуться в каталог')):empty('heart','Здесь будут ваши цветы','Нажмите на сердечко, чтобы отложить понравившиеся букеты.','Выбрать цветы','catalog'))
     case 'cart':return bag()
     case 'checkout':return checkout()
-    case 'done':return head('Готово')+empty('circle-check','Тестовый заказ оформлен',`${lastOrder.count} · ${money(lastOrder.sum)}<br>Заказ не отправлен в магазин. Деньги не списаны.`,'Вернуться в магазин','home')
+    case 'done':return head('Готово')+empty('circle-check','Тестовый заказ оформлен',`${lastOrder.count} · ${money(lastOrder.sum)}<br>${lastOrder.recipient}<br>${lastOrder.payment}<br>Заказ не отправлен в магазин. Деньги не списаны.`,'Вернуться в магазин','home')
     case 'sort':return head('Сортировка')+`<div class="p-scroll pad">${sorts.map((s,i)=>`<button class="linkrow" data-sort="${i}" aria-pressed="${i===sort}"><span>${s}</span>${sort===i?icon('check'):''}</button>`).join('')}</div>`
     case 'filter':return filtersPanel()
     case 'search':return searchPanel()
@@ -444,6 +603,7 @@ function readURL(){
   }
   if(!current)focusOrigin=document.activeElement
   current=key
+  if(isProduct&&current.startsWith('product-'))visit()
   pageState()
   get('toast').classList.remove('visible')
   draw()
@@ -470,7 +630,6 @@ function applyList(){
 function dispatch(go,el){
   switch(go){
     case 'home':closeAll(()=>{resetList();render();window.scrollTo(0,0);get('categories').scrollLeft=0});break
-    case 'instagram':closeAll(()=>get('instagram').scrollIntoView({block:'start'}));break
     case 'catalog':closeAll(goCatalog);break
     case 'close':closeAll();break
     case 'back':back();break
@@ -481,7 +640,7 @@ function dispatch(go,el){
     case 'erase':searchTerm=get('find').value='';get('find').focus();searchResults();break
     case 'results':resetList();query=searchTerm.trim();applyList();break
     case 'sample':
-      Object.assign(order,{name:'Тестовый клиент',phone:'+375 00 000-00-00',recipient:'Получатель',recipientPhone:'+375 00 000-00-01',address:'Тестовая улица, д. 1'})
+      Object.assign(order,english?{name:'Example Customer',phone:'+375 00 000-00-00',recipient:'Recipient',recipientPhone:'+375 00 000-00-01',address:'1 Example Street'}:{name:'Тестовый клиент',phone:'+375 00 000-00-00',recipient:'Получатель',recipientPhone:'+375 00 000-00-01',address:'Тестовая улица, д. 1'})
       draw(true);el=get('form');el.querySelector('[data-go=sample]').textContent='Пример заполнен ✓';break
     case 'copy':
       if(!navigator.clipboard){prompt('Ссылка на товар',location.href);break}
@@ -494,9 +653,10 @@ function click(e){
   if(!el||el.disabled||(el.type==='submit'&&el.form)||e.ctrlKey||e.metaKey||e.shiftKey)return
   e.preventDefault()
   const d=el.dataset
-  if(d.widget==='instagram')setInstagram(!instagramActive)
+  if(d.slide)slide(Number(d.slide))
+  else if(d.widget==='instagram')setInstagram(!instagramActive)
   else if(d.go)dispatch(d.go,el)
-  else if('cat'in d){category=+d.cat;applyList()}
+  else if('cat'in d){category=+d.cat;metric('category',category);applyList()}
   else if(d.fav){
     const id=+d.fav
     favorites=favorites.includes(id)?favorites.filter(k=>k!==id):[id,...favorites]
@@ -511,7 +671,7 @@ function click(e){
     else if(d.remove==='price')filters.min=filters.max=''
     else for(const k of ['flowers','events'])filters[k]=filters[k].filter(id=>id!==+d.remove)
     applyList()
-  }else if(d.suggest){searchTerm=get('find').value=d.suggest;searchResults()}
+  }else if(d.suggest){searchTerm=get('find').value=translate(d.suggest);searchResults()}
   else if(d.group){
     const a=draft[d.group],id=+d.k
     if(a.includes(id))a.splice(a.indexOf(id),1);else a.push(id)
@@ -537,7 +697,7 @@ function edit(e){
     }
     if(k==='shop')get('pickup-map').innerHTML=mapLink(shops[el.selectedIndex])
     el.setCustomValidity('')
-    if(['ask','other'].includes(k))draw(true)
+    if(k==='ask')draw(true)
   }
 }
 function finish(e){
@@ -545,19 +705,26 @@ function finish(e){
   if(!e.target.elements.privacy?.checked){e.target.reportValidity();return}
   for(const el of e.target.querySelectorAll('input[required]')){
     if(!el.value.trim()||el.type==='tel'&&!/^\+?[\d ()-]+$/.test(el.value)||el.type==='tel'&&![10,11,12,13,9].includes(el.value.replace(/\D/g,'').length)){
-      el.setCustomValidity(el.type==='tel'?'Введите номер телефона с кодом оператора':'Заполните поле')
+      el.setCustomValidity(el.type==='tel'?(english?'Enter a valid phone number':'Введите номер телефона с кодом оператора'):(english?'Fill in this field':'Заполните поле'))
       el.reportValidity();return
     }
   }
-  lastOrder={sum:total()+deliveryCost(),count:items(qty())}
+  lastOrder={sum:total()+deliveryCost(),count:items(qty()),payment:payMethods[e.target.elements.payment.value],recipient:order.method==='pickup'?'Самовывоз':order.method==='surprise'?'Сюрприз для получателя':'Доставка мне'}
   cart={};order={};save();render(false)
   closeAll(()=>openPanel('done'))
 }
-function start(data){
+function start(data,names={}){
   goods=data
   for(const p of goods){
     p.number=p.name.split('№').pop()
-    p.search=norm([p.title,p.name,...p.tags.map(t=>labels.get(t)),...p.extra].join(' '))
+    const namesEn=names[p.id]
+    p.search=norm([p.title,p.name,...(namesEn||[]),...p.tags.flatMap(t=>[labels.get(t),translate(labels.get(t))]),...p.extra].join(' '))
+    if(english&&namesEn){
+      p.name=namesEn[0]+' №'+p.number
+      p.title=namesEn[1]
+      p.alt=p.title
+      p.about=''
+    }
     byId.set(p.id,p)
   }
   cart=Object.fromEntries(Object.entries(read('bag',{})).filter(([id,q])=>byId.has(+id)&&Number.isInteger(q)&&q>=1&&q<=99))
@@ -566,9 +733,15 @@ function start(data){
   const route=location.pathname.match(/\/catalog\/([a-z-]+)\/$/)
   if(route)category=+Object.keys(slugs).find(k=>slugs[k]===route[1])||0
   navigation()
+  bindSwipes()
+  $('footer .legal-line').insertAdjacentHTML('beforeend','<button class="privacy-link" id="privacy-settings">Настройки статистики</button>')
+  document.body.insertAdjacentHTML('beforeend',`<section class="analytics-choice" id="analytics-choice" aria-label="Статистика" hidden>
+    <p>Разрешить подсчёт просмотров, кликов и действий с корзиной? Сайт работает и без статистики. <a href="./privacy.html#stats" target="_blank" rel="noopener">Подробнее</a></p>
+    <div><button data-stats="no">Отказаться</button><button data-stats="yes">Разрешить</button></div></section>`)
+  $('footer .legal-line').insertAdjacentHTML('beforebegin','<section class="shop-info">'+sellerInfo+'<div><a class="privacy-link" href="./offer.html#payment">Способы оплаты и возврат</a>'+payLogos+'</div></section>')
   document.getElementById('preview-product')?.remove()
   if(location.hash||/\/products\/\d+\/$/.test(location.pathname))readURL()
-  render();social()
+  render();social();analytics();loadAlbums()
   document.addEventListener('click',click)
   document.addEventListener('input',edit)
   document.addEventListener('change',e=>{if(e.target.name==='date'&&e.target.value)draw(true)})
@@ -599,7 +772,7 @@ function start(data){
   observe.observe($('.hero'))
   if(location.hash==='#catalog'||location.hash==='#instagram')readURL()
 }
-fetch('./catalog.json').then(r=>r.json()).then(start).catch(err=>{
+Promise.all([fetch('./catalog.json').then(r=>r.json()),english?fetch('./assets/catalog-en.json').then(r=>r.json()):{}]).then(args=>start(...args)).catch(err=>{
   console.error(err)
   get('products').innerHTML='<p>Не удалось загрузить каталог. <a href="./">Обновить страницу</a></p>'
 })

@@ -24,7 +24,7 @@ async function photoLibrary(){
     if(!files.has(key))files.set(key,[]);
     files.get(key).push(p)
   }
-  $('#main').innerHTML=title('Фотографии',btn('excel-all','Excel','file-spreadsheet','', 'title="Каталог со ссылками на фото"'),files.size)+
+  $('#main').innerHTML=title('Фотографии',db.user.admin?btn('excel-all','Excel','file-spreadsheet','', 'title="Каталог со ссылками на фото"'):'',files.size)+
     `<div class="photo-tools flex wrap"><div class="find">${ic('search')}<input type="search" id="photo-query" placeholder="Название, артикул или ID" aria-label="Поиск фотографий"></div>
     <select id="photo-filter" aria-label="Тип фотографии">${opts({all:'Все фотографии',cover:'Обложки',extra:'Дополнительные',unused:'Без товара'})}</select>
     <small id="photo-count"></small></div>
