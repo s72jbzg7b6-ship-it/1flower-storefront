@@ -160,7 +160,7 @@ function product(p){
         </div>
       </div>
     </div>
-    ${foot(n?control(p)+next('cart','В корзину · '+money(total())):`<button class="primary wide" data-add="${p.id}">${icon('shopping-bag')} Добавить · ${money(p.price)}</button>`)}
+    ${foot(n?control(p)+next('cart','Корзина · '+money(total())):`<button class="primary wide" data-add="${p.id}">${icon('shopping-bag')} Добавить · ${money(p.price)}</button>`)}
   </div>`
 }
 const compact=p=>`<a href="#product-${p.id}" data-go="product-${p.id}" class="mini"><img src="thumbs/${p.id}.webp" alt=""><span><small>${esc(p.name)}</small>${esc(p.title)}<strong>${money(p.price)}</strong></span></a>`
@@ -285,6 +285,11 @@ function readURL(){
   if(!isProduct&&!['favorites','cart','search','filter','sort','delivery','service','shops','checkout','menu','done'].includes(key))key=''
   if(key==='done'&&!lastOrder)key=''
   if(key==='checkout'&&!qty())key='cart'
+  // A shared product URL needs a catalog entry underneath it for Back and checkout.
+  if(key&&!history.state?.depth){
+    history.replaceState(null,'',location.pathname+location.search)
+    history.pushState({depth:1},'','#'+key)
+  }
   if(key==='filter')draft=structuredClone(filters)
   if(key==='search'&&!current)searchTerm=query
   if(!key){
@@ -337,6 +342,7 @@ function dispatch(go,el){
       Object.assign(order,{name:'Тестовый клиент',phone:'+375 00 000-00-00',recipient:'Получатель',recipientPhone:'+375 00 000-00-01',address:'Тестовая улица, д. 1'})
       draw(true);el=get('form');el.querySelector('[data-go=sample]').textContent='Пример заполнен ✓';break
     case 'copy':
+      if(!navigator.clipboard){prompt('Ссылка на товар',location.href);break}
       navigator.clipboard.writeText(location.href).then(()=>{el.innerHTML=icon('check');el.setAttribute('aria-label','Ссылка скопирована');setTimeout(()=>el.innerHTML=icon('share-2'),1800)}).catch(()=>prompt('Ссылка на товар',location.href));break
     default:openPanel(go)
   }
