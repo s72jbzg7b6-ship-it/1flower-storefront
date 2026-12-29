@@ -65,11 +65,14 @@ function ratingCaption(id){
   const entry=ratings[id]
   return entry?'Оценка в Яндексе '+entry.rating+' из 5 · '+entry.date:'Рейтинг в Яндексе'
 }
+function ratingAlt(id,address){
+  return 'Открыть отзывы — '+address+' · '+ratingCaption(id)
+}
 function badge(id,address){
   const caption=ratingCaption(id)
   const version=ratings[id]?.version
   return `<a class="shop-rating" data-shop="${id}" href="https://yandex.ru/maps/org/${id}/reviews?utm_source=badge&amp;utm_medium=rating&amp;utm_campaign=v1" target="_blank" rel="noopener noreferrer" title="${caption}">
-    <img width="150" height="50" src="assets/rating-${id}.svg${version?'?v='+version:''}" alt="${caption}. Открыть отзывы — ${address}">
+    <img width="150" height="50" src="assets/rating-${id}.svg${version?'?v='+version:''}" alt="${ratingAlt(id,address)}">
   </a>`
 }
 function checkedLabel(){
@@ -85,7 +88,7 @@ fetch('assets/ratings.json',{cache:'no-cache'}).then(r=>r.json()).then(data=>{
     for(const a of document.querySelectorAll(`.shop-rating[data-shop="${id}"]`)){
       a.title=ratingCaption(id)
       const img=a.querySelector('img')
-      img.alt=a.title+'. Открыть отзывы — '+address
+      img.alt=ratingAlt(id,address)
       if(!img.src.endsWith('?v='+row.version))img.src='assets/rating-'+id+'.svg?v='+row.version
     }
   }
