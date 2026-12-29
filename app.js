@@ -7,16 +7,117 @@ const money = v=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:2})+' 
 const forms=(v,one,two,many)=>v+' '+(v%100>10&&v%100<15?many:v%10===1?one:v%10>1&&v%10<5?two:many)
 const items=n=>forms(n,'товар','товара','товаров')
 const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]+/g,' ').trim()
+const seoData=JSON.parse(get('catalog-meta').textContent)
 const categories=[[0,'Все цветы'],[88,'Букеты',1741],[120,'В коробке',1745],[96,'В корзине',1705],[95,'В сумочке',1666],[89,'Свадебные',1780],[132,'VIP',1634],[125,'Зимние',1790]]
 const flowers=[[74,'Розы'],[59,'Пионовидные розы'],[70,'Пионы'],[62,'Гортензия'],[67,'Герберы'],[65,'Орхидеи'],[71,'Эустома'],[66,'Хризантемы'],[72,'Гвоздики'],[68,'Альстромерия'],[61,'Ромашки'],[69,'Ирисы']]
 const events=[[128,'День матери'],[126,'14 февраля'],[129,'8 Марта'],[131,'1 сентября'],[125,'Новый год']]
+const slugs={88:'bukety',120:'v-korobke',96:'v-korzine',95:'v-sumochke',89:'svadebnye',132:'vip',125:'zimnie'}
+const baseURL=new URL('./',document.baseURI)
+$('base').href=baseURL.href
+const hrefForCategory=k=>new URL(k?'catalog/'+slugs[k]+'/':'./',baseURL).href
+const hrefForProduct=id=>new URL('products/'+id+'/',baseURL).href
+const panelURL=key=>key.startsWith('product-')?hrefForProduct(key.slice(8)):hrefForCategory(category)+'#'+key
+function tagHeading(element,name){
+  if(element.tagName===name.toUpperCase())return
+  const tag=document.createElement(name)
+  tag.id=element.id
+  tag.append(...element.childNodes)
+  element.replaceWith(tag)
+}
+function pageState(){
+  const p=current.startsWith('product-')?byId.get(+current.slice(8)):null
+  const c=category&&seoData.categories[category]
+  const target=p?hrefForProduct(p.id):hrefForCategory(category)
+  tagHeading(get('hero-heading'),p||category?'div':'h1')
+  tagHeading(get('heading'),category&&!p?'h1':'h2')
+  const title=p?(p.seoTitle||p.title+' №'+p.number+' в Минске | 1flower.by'):c?.title||seoData.title
+  const description=p?(p.seoDescription||p.title+' №'+p.number+' за '+money(p.price).replace(/\s/g,' ') +'. Фото, доставка по Минску или самовывоз из трёх магазинов 1flower.by.'):c?.description||seoData.description
+  document.title=title
+  $('link[rel=canonical]').href=target
+  $('meta[name=description]').content=description
+  for(const [name,value] of Object.entries({title,description,url:target,type:p?'product':'website',image:new URL(p?'photos/'+p.id+'.webp':c?.image||'assets/hero-1200.webp',baseURL).href}))$('meta[property="og:'+name+'"]').content=value
+  if(!current&&location.href!==target&&!['#instagram','#catalog'].includes(location.hash))history.replaceState(null,'',target)
+}
+function updateCatalogTitle(){
+  const c=category&&seoData.categories[category]
+  const title=c?.heading||'Каталог цветов'
+  get('heading').textContent=title
+  $('.hero').hidden=!!category
+  const intro=get('category-text')
+  intro.hidden=!(c?.text||(!category&&seoData.text))
+  intro.textContent=c?.text||(!category&&seoData.text)||''
+}
 const labels=new Map([...categories,...flowers,...events])
 const sorts=['Рекомендуем','Сначала дешевле','Сначала дороже','Сначала новые']
 const shops=[
- ['ул. Чкалова, 9/2','Институт культуры','+375 29 165-41-50'],
- ['пр-т Дзержинского, 127','Малиновка','+375 29 165-00-55'],
- ['ул. Мстиславца, 18','Восток','+375 29 365-00-55']
+  ['ул. Чкалова, 9, корп. 2','Институт культуры','+375 29 165-41-50','tsvety','1111387328','Цветы'],
+  ['пр-т Дзержинского, 127','Малиновка','+375 29 165-00-55','alisiya_tsvety','176924697549','Алисия Цветы'],
+  ['ул. Петра Мстиславца, 18','Восток','+375 29 365-00-55','alisiya_tsvety','121428741301','Алисия Цветы']
 ]
+const maps=shop=>`https://yandex.by/maps/org/${shop[3]}/${shop[4]}/`
+function mapLink(shop){
+  return `<a class="map-link" href="${maps(shop)}" target="_blank" rel="noopener noreferrer" aria-label="Яндекс Карты — ${shop[0]}">Яндекс Карты ${icon('external-link')}</a>`
+}
+const permissions={ratings:false,instagram:false}
+function branchCards(){
+  const cards=shops.map(shop=>{
+    const [address,metro,tel,,id,name]=shop
+    return `<article class="branch">
+      <div class="branch-address">
+        <h3><a href="${maps(shop)}" target="_blank" rel="noopener noreferrer">${address}</a></h3>
+        <small>${name} · м. ${metro}</small>
+        <a class="phone-link" href="tel:${tel.replace(/[ -]/g,'')}">${icon('phone')}${tel}</a>
+      </div>
+      <div class="branch-links">
+        ${permissions.ratings?`<iframe loading="lazy" referrerpolicy="no-referrer" width="150" height="50" title="Рейтинг и отзывы в Яндексе — ${address}" src="https://yandex.ru/sprav/widget/rating-badge/${id}?type=rating"></iframe>`:''}
+        ${mapLink(shop)}
+      </div>
+    </article>`
+  }).join('')
+  return `<div class="branches">${cards}</div>
+    <div class="rating-choice">
+      <button class="outlined" type="button" data-widget="ratings" aria-pressed="${permissions.ratings}">${permissions.ratings?'Отключить рейтинги':'Показать рейтинги Яндекса'}</button>
+      <small>При включении Яндекс получит ваш IP-адрес и сведения о браузере. Возможны cookies и обработка за рубежом. <a href="./privacy.html#widgets" target="_blank" rel="noopener">Подробнее</a></small>
+    </div>`
+}
+let profileTimer
+function setInstagram(active){
+  const feed=get('feed')
+  permissions.instagram=active
+  clearTimeout(profileTimer)
+  feed.replaceChildren()
+  feed.hidden=!active
+  $('.insta-status').hidden=active
+  $('.widget-off').hidden=!active
+  if(!active)return
+  feed.innerHTML=`<span role="status">Загружаем публикации…</span><iframe id="profile" title="Публикации @1flowerby в Instagram" referrerpolicy="no-referrer" height="490" width="520" src="https://www.instagram.com/1flowerby/embed/"></iframe>`
+  profileTimer=setTimeout(()=>{
+    feed.innerHTML=`<a class="map-link" target="_blank" rel="noopener noreferrer" href="https://www.instagram.com/1flowerby/">Открыть публикации в Instagram ${icon('external-link')}</a>`
+  },12000)
+}
+function social(){
+  get('branches').innerHTML=branchCards()
+  // Only process sizing information sent by the active Instagram frame.
+  window.addEventListener('message',e=>{
+    const profile=get('profile')
+    if(!profile||e.origin!=='https://www.instagram.com'||e.source!==profile.contentWindow)return
+    let msg=e.data
+    if(typeof msg==='string'){try{msg=JSON.parse(msg)}catch{return}}
+    const h=msg?.details?.height
+    if(msg?.type!=='MEASURE'||!Number.isFinite(h)||h<230||h>1100)return
+    clearTimeout(profileTimer)
+    profile.height=Math.ceil(h)
+    $('#feed span')?.remove()
+    profile.classList.add('ready')
+  })
+}
+function widgets(key){
+  if(key==='instagram'){setInstagram(!permissions.instagram);return}
+  if(key!=='ratings')return
+  permissions.ratings=!permissions.ratings
+  get('branches').innerHTML=branchCards()
+  if(current==='shops')draw(true)
+}
 const blank=()=>({min:'',max:'',flowers:[],events:[]})
 let goods=[],byId=new Map(),category=0,sort=0,query='',filters=blank(),draft,limit=20
 let cart={},favorites=[],current='',searchTerm='',order={},lastOrder=null,toastTimer,focusOrigin
@@ -49,7 +150,7 @@ function navigation(){
   const actions=nav('favorites','heart','Избранное')+nav('cart','shopping-bag','Корзина')
   get('actions').innerHTML=actions
   get('bar').innerHTML=nav('home','house','Главная')+nav('catalog','layout-grid','Каталог')+actions
-  get('categories').innerHTML=categories.map(([id,n,p])=>`<button class="chip" data-cat="${id}">${p?`<img src="thumbs/${p}.webp" alt="">`:icon('layout-grid')}${n}</button>`).join('')
+  get('categories').innerHTML=categories.map(([id,n,p])=>`<a class="chip" href="${hrefForCategory(id)}" data-cat="${id}">${p?`<img src="thumbs/${p}.webp" alt="">`:icon('layout-grid')}${n}</a>`).join('')
 }
 function match(p,q){
   return norm(q).split(' ').every(k=>/^\d+$/.test(k)?p.number.includes(k):p.search.includes(k))
@@ -72,8 +173,8 @@ function cardControl(p){
 }
 function card(p,i){
   return `<article class="card" role="listitem">
-    <a class="open" href="#product-${p.id}" data-go="product-${p.id}">
-      <div class="image"><img width="560" height="560" src="thumbs/${p.id}.webp" alt="${esc(p.name)}" loading="${i<4?'eager':'lazy'}" decoding="async"></div>
+    <a class="open" href="${hrefForProduct(p.id)}" data-go="product-${p.id}">
+      <div class="image"><img width="560" height="560" src="thumbs/${p.id}.webp" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${i<4?'eager':'lazy'}" decoding="async"></div>
       <small>№${esc(p.number)}</small><h3>${esc(p.title)}</h3>
     </a>
     ${fav(p)}
@@ -85,6 +186,8 @@ function empty(ico,title,note,cta,go){
 }
 function render(reset=true){
   if(reset)limit=20
+  updateCatalogTitle()
+  pageState()
   const list=selected()
   get('count').textContent=list.length
   get('sortName').textContent=sorts[sort]
@@ -146,12 +249,13 @@ function product(p){
     <div class="over row">${round('back','arrow-left','Назад')}<div class="row">${round('copy','share-2','Скопировать ссылку')+fav(p)+round('close','x','Закрыть')}</div></div>
     <div class="p-scroll">
       <button class="full-photo" data-go="zoom-${p.id}" aria-label="Увеличить фотографию">
-        <img src="photos/${p.id}.webp" alt="${esc(p.name)}"><span class="round">${icon('zoom-in')}</span>
+        <img src="photos/${p.id}.webp" alt="${esc(p.alt||p.title+' №'+p.number)}"><span class="round">${icon('zoom-in')}</span>
       </button>
       <div class="product-text">
         <small>${esc(p.name)}</small>
-        <h2 id="dialogTitle">${esc(p.title)}</h2>
+        <h1 id="dialogTitle">${esc(p.title)}</h1>
         <strong class="bigprice">${money(p.price)}</strong>
+        ${p.about?`<p>${esc(p.about)}</p>`:''}
         <p>Флорист уточнит наличие цветов и согласует с вами возможные замены. Оттенки могут немного отличаться от фото.</p>
         <div class="details">
           ${linkRow('delivery','truck',shipping(p.price))}
@@ -163,7 +267,7 @@ function product(p){
     ${foot(n?control(p)+next('cart','Корзина · '+money(total())):`<button class="primary wide" data-add="${p.id}">${icon('shopping-bag')} Добавить · ${money(p.price)}</button>`)}
   </div>`
 }
-const compact=p=>`<a href="#product-${p.id}" data-go="product-${p.id}" class="mini"><img src="thumbs/${p.id}.webp" alt=""><span><small>${esc(p.name)}</small>${esc(p.title)}<strong>${money(p.price)}</strong></span></a>`
+const compact=p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}" class="mini"><img src="thumbs/${p.id}.webp" alt=""><span><small>${esc(p.name)}</small>${esc(p.title)}<strong>${money(p.price)}</strong></span></a>`
 function bag(){
   if(!qty())return head('Корзина')+empty('shopping-bag','Корзина пуста','Добавьте цветы из каталога, чтобы собрать заказ.','Перейти в каталог','catalog')
   const rows=entries().map(([p,q])=>`<article class="bag-item">${compact(p)}<button data-delete="${p.id}" aria-label="Удалить из корзины">${icon('trash-2')}</button><div class="row">${control(p)}<b>${money(p.price*q)}</b></div></article>`).join('')
@@ -205,9 +309,9 @@ function syncFilters(){
   for(const el of document.querySelectorAll('[data-range]'))el.setAttribute('aria-pressed',el.dataset.range===[+draft.min,+draft.max].join(','))
 }
 function about(key){
-  if(key==='menu')return head('1flower.by')+`<div class="p-scroll pad">${linkRow('catalog','layout-grid','Каталог цветов')+linkRow('delivery','truck','Доставка и оплата')+linkRow('shops','store','Магазины в Минске')+linkRow('service','gift','Открытка и фото')}<p>Ежедневно с 9:00 до 21:00</p><a class="phone-link" href="tel:+375291650055">${icon('phone')}+375 29 165-00-55</a><p class="hint">Тестовая версия. Заказы не отправляются.</p></div>`
+  if(key==='menu')return head('1flower.by')+`<div class="p-scroll pad">${linkRow('catalog','layout-grid','Каталог цветов')+linkRow('delivery','truck','Доставка и оплата')+linkRow('shops','store','Магазины в Минске')+linkRow('service','gift','Открытка и фото')}<p>Ежедневно с 9:00 до 21:00</p><a class="phone-link" href="tel:+375291650055">${icon('phone')}+375 29 165-00-55</a><p class="hint">Тестовая версия. Заказы не отправляются.</p><a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">Политика обработки персональных данных</a></div>`
   if(key==='shops')return head('Магазины в Минске')+`<div class="p-scroll pad"><div class="notice row">${icon('clock')} Ежедневно с 9:00 до 21:00</div>
-    ${shops.map(([s,m,t])=>`<article class="store"><h3>${s}</h3><p>Метро «${m}»</p><a href="tel:${t.replace(/[ -]/g,'')}">${icon('phone')} ${t}</a><a href="https://yandex.by/maps/157/minsk/?text=${encodeURIComponent('Минск, '+s)}" target="_blank" rel="noopener noreferrer">На карте ${icon('external-link')}</a></article>`).join('')}</div>`
+    ${branchCards()}</div>`
   if(key==='delivery')return head('Доставка и оплата')+`<div class="p-scroll pad info">
     <h3>Курьером по Минску</h3><p>От 150 BYN доставим бесплатно. Для заказов на меньшую сумму доставка стоит 15 BYN.</p>
     <p>Если вы не знаете адрес получателя, укажите его телефон. Флорист согласует с ним место вручения.</p>
@@ -234,10 +338,10 @@ function checkout(){
   const select=(k,label,options)=>`<label>${label}<select name="${k}">${options.map(v=>`<option ${order[k]===v?'selected':''}>${v}</option>`).join('')}</select></label>`
   const cost=deliveryCost()
   return head('Оформление')+`<form id="form" class="p-scroll pad" autocomplete="off" method="dialog">
-    <div class="notice">Это тест. Используйте вымышленные данные.<button type="button" class="morelink" data-go="sample">Заполнить пример</button></div>
+    <div class="notice">Это тест. Используйте вымышленные данные. <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">О персональных данных</a><button type="button" class="morelink" data-go="sample">Заполнить пример</button></div>
     <h3>Как получить цветы</h3>
     <div class="switch row"><button type="button" data-method="courier" aria-pressed="${!pick}">Доставка</button><button type="button" data-method="pickup" aria-pressed="${pick}">Самовывоз</button></div>
-    ${pick?select('shop','Магазин в Минске',shops.map(s=>s[0])):check('ask','Уточнить адрес у получателя')+(order.ask?'':field('address','Адрес в Минске','Улица, дом, квартира'))}
+    ${pick?select('shop','Магазин в Минске',shops.map(s=>s[0]))+`<div id="pickup-map">${mapLink(shops.find(s=>s[0]===order.shop)||shops[0])}</div>`:check('ask','Уточнить адрес у получателя')+(order.ask?'':field('address','Адрес в Минске','Улица, дом, квартира'))}
     <div class="when">
       <label>Дата<input type="date" name="date" required min="${iso(first)}" value="${esc(order.date)}"></label>
       ${select('time','Время',times)}
@@ -280,43 +384,50 @@ function draw(keep=false){
 }
 let afterBack
 function readURL(){
-  let key=location.hash.slice(1)
+  const itemPath=location.pathname.match(/\/products\/(\d+)\/$/)
+  let key=location.hash.slice(1)||(itemPath?'product-'+itemPath[1]:'')
   const isProduct=/^(product|zoom)-\d+$/.test(key)&&byId.has(+key.split('-')[1])
   if(!isProduct&&!['favorites','cart','search','filter','sort','delivery','service','shops','checkout','menu','done'].includes(key))key=''
   if(key==='done'&&!lastOrder)key=''
   if(key==='checkout'&&!qty())key='cart'
   // A shared product URL needs a catalog entry underneath it for Back and checkout.
   if(key&&!history.state?.depth){
-    history.replaceState(null,'',location.pathname+location.search)
-    history.pushState({depth:1},'','#'+key)
+    history.replaceState(null,'',hrefForCategory(category))
+    history.pushState({depth:1},'',panelURL(key))
   }
   if(key==='filter')draft=structuredClone(filters)
   if(key==='search'&&!current)searchTerm=query
   if(!key){
-    if(panel.open)panel.close()
+    if(panel.open){panel.close();panel.replaceChildren()}
     if(focusOrigin?.isConnected)focusOrigin.focus({preventScroll:true})
     focusOrigin=null
     if(current)order={}
     current=''
+    pageState()
     if(afterBack){const fn=afterBack;afterBack=null;requestAnimationFrame(fn)}
     if(location.hash==='#catalog')goCatalog()
+    if(location.hash==='#instagram'&&get('branches').childElementCount){
+      get('instagram').scrollIntoView({block:'start'})
+      history.replaceState(null,'',hrefForCategory(category))
+    }
     return
   }
   if(!current)focusOrigin=document.activeElement
   current=key
+  pageState()
   get('toast').classList.remove('visible')
   draw()
 }
 function openPanel(key){
   if(key===current)return
-  history.pushState({depth:(history.state?.depth||0)+1},'', '#'+key)
+  history.pushState({depth:(history.state?.depth||0)+1},'',panelURL(key))
   readURL()
 }
 function closeAll(cb){
   if(!current){cb?.();return}
   afterBack=cb
   if(history.state?.depth)history.go(-history.state.depth)
-  else{history.replaceState(null,'',location.pathname+location.search);readURL()}
+  else{history.replaceState(null,'',hrefForCategory(category));readURL()}
 }
 function back(){
   if(history.state?.depth)history.back()
@@ -329,6 +440,7 @@ function applyList(){
 function dispatch(go,el){
   switch(go){
     case 'home':closeAll(()=>{resetList();render();window.scrollTo(0,0);get('categories').scrollLeft=0});break
+    case 'instagram':closeAll(()=>get('instagram').scrollIntoView({block:'start'}));break
     case 'catalog':closeAll(goCatalog);break
     case 'close':closeAll();break
     case 'back':back();break
@@ -348,11 +460,12 @@ function dispatch(go,el){
   }
 }
 function click(e){
-  const el=e.target.closest('button,a[data-go]')
+  const el=e.target.closest('button,a[data-go],a[data-cat]')
   if(!el||el.disabled||(el.type==='submit'&&el.form)||e.ctrlKey||e.metaKey||e.shiftKey)return
   e.preventDefault()
   const d=el.dataset
-  if(d.go)dispatch(d.go,el)
+  if(d.widget)widgets(d.widget)
+  else if(d.go)dispatch(d.go,el)
   else if('cat'in d){category=+d.cat;applyList()}
   else if(d.fav){
     const id=+d.fav
@@ -388,6 +501,7 @@ function edit(e){
   if(el.form?.id==='form'&&el.name){
     const k=el.name
     order[k]=el.type==='checkbox'?el.checked:el.value
+    if(k==='shop')get('pickup-map').innerHTML=mapLink(shops[el.selectedIndex])
     el.setCustomValidity('')
     if(['ask','other'].includes(k))draw(true)
   }
@@ -414,7 +528,12 @@ function start(data){
   cart=Object.fromEntries(Object.entries(read('bag',{})).filter(([id,q])=>byId.has(+id)&&Number.isInteger(q)&&q>=1&&q<=99))
   const liked=read('fav',[])
   if(Array.isArray(liked))favorites=liked.filter(id=>byId.has(id))
-  navigation();render()
+  const route=location.pathname.match(/\/catalog\/([a-z-]+)\/$/)
+  if(route)category=+Object.keys(slugs).find(k=>slugs[k]===route[1])||0
+  navigation()
+  document.getElementById('preview-product')?.remove()
+  if(location.hash||/\/products\/\d+\/$/.test(location.pathname))readURL()
+  render();social()
   document.addEventListener('click',click)
   document.addEventListener('input',edit)
   document.addEventListener('change',e=>{if(e.target.name==='date'&&e.target.value)draw(true)})
@@ -432,9 +551,9 @@ function start(data){
     if(e.deltaX||row.scrollWidth<=row.clientWidth)return
     if(e.deltaY>0?row.scrollLeft+row.clientWidth<row.scrollWidth-1:row.scrollLeft>0){row.scrollLeft+=e.deltaY;e.preventDefault()}
   },{passive:false})
-  const observe=new IntersectionObserver(([entry])=>get('bar').classList.toggle('scrolled',!entry.isIntersecting),{rootMargin:'-70px 0px 0px 0px'})
+  const observe=new IntersectionObserver(([entry])=>get('bar').classList.toggle('scrolled',!entry.isIntersecting||!!category),{rootMargin:'-70px 0px 0px 0px'})
   observe.observe($('.hero'))
-  readURL()
+  if(location.hash==='#catalog'||location.hash==='#instagram')readURL()
 }
 fetch('./catalog.json').then(r=>r.json()).then(start).catch(err=>{
   console.error(err)
