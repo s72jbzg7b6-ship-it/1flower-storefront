@@ -1,0 +1,59 @@
+name: Рейтинги Яндекса
+on:
+  schedule:
+    - cron: '17 4 * * 1'  # Понедельник, 07:17 в Минске
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: storefront-ratings
+  cancel-in-progress: false
+
+jobs:
+  ratings:
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 12
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Проверить оценки и изображения трёх магазинов
+        id: check
+        run: |
+          status=0
+          python3 .github/scripts/ratings.py || status=$?
+          if [[ $status == 2 ]]; then
+            echo "partial=true" >> "$GITHUB_OUTPUT"
+          elif [[ $status != 0 ]]; then
+            exit "$status"
+          fi
+      - name: Сохранить только проверенные файлы и обновить GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -- assets/ratings.json assets/rating-*.svg
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Обновить проверенные рейтинги Яндекса"
+          git push origin HEAD:main
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+      - name: Подтвердить публикацию картинок
+        run: |
+          base="https://s72jbzg7b6-ship-it.github.io/1flower-storefront"
+          for attempt in {1..32}; do
+            if curl -fsS --max-time 10 "$base/assets/ratings.json?check=$GITHUB_RUN_ID-$attempt" | cmp -s - assets/ratings.json; then
+              for file in assets/rating-*.svg; do
+                curl -fsS --retry 2 --max-time 15 "$base/$file?check=$GITHUB_RUN_ID" | cmp - "$file"
+              done
+              exit 0
+            fi
+            sleep 7
+          done
+          exit 1
+      - name: Сообщить о неполной сверке
+        if: steps.check.outputs.partial == 'true'
+        run: |
+          echo "::error::Часть рейтингов не обновилась. На сайте сохранены последние проверенные изображения."
+          exit 1
