@@ -58,7 +58,39 @@ const maps=shop=>`https://yandex.by/maps/org/${shop[3]}/${shop[4]}/`
 function mapLink(shop){
   return `<a class="map-link" href="${maps(shop)}" target="_blank" rel="noopener noreferrer" aria-label="Яндекс Карты — ${shop[0]}">Яндекс Карты ${icon('external-link')}</a>`
 }
-const permissions={ratings:false,instagram:false}
+let instagramActive=false
+const ratings={}
+const dateOfCheck=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Minsk'})
+function ratingCaption(id){
+  const entry=ratings[id]
+  return entry?'Оценка в Яндексе '+entry.rating+' из 5 · '+entry.date:'Рейтинг в Яндексе'
+}
+function badge(id,address){
+  const caption=ratingCaption(id)
+  const version=ratings[id]?.version
+  return `<a class="shop-rating" data-shop="${id}" href="https://yandex.ru/maps/org/${id}/reviews?utm_source=badge&amp;utm_medium=rating&amp;utm_campaign=v1" target="_blank" rel="noopener noreferrer" title="${caption}">
+    <img width="150" height="50" src="assets/rating-${id}.svg${version?'?v='+version:''}" alt="${caption}. Открыть отзывы — ${address}">
+  </a>`
+}
+function checkedLabel(){
+  const dates=shops.map(shop=>ratings[shop[4]]?.date)
+  return dates[0]&&dates.every(d=>d===dates[0])?'Рейтинги Яндекса проверены '+dates[0]:''
+}
+// Metadata is optional. The badges still display if the index cannot be loaded.
+fetch('assets/ratings.json',{cache:'no-cache'}).then(r=>r.json()).then(data=>{
+  for(const [address,,,,id] of shops){
+    const row=data[id]
+    if(!row||!/^([1-4],\d|5,0)$/.test(row.rating)||!/^[a-f0-9]{16}$/.test(row.version)||!Number.isFinite(Date.parse(row.checked)))continue
+    ratings[id]={rating:row.rating,date:dateOfCheck.format(new Date(row.checked)),version:row.version}
+    for(const a of document.querySelectorAll(`.shop-rating[data-shop="${id}"]`)){
+      a.title=ratingCaption(id)
+      const img=a.querySelector('img')
+      img.alt=a.title+'. Открыть отзывы — '+address
+      if(!img.src.endsWith('?v='+row.version))img.src='assets/rating-'+id+'.svg?v='+row.version
+    }
+  }
+  for(const line of document.querySelectorAll('.ratings-checked'))line.textContent=checkedLabel()
+}).catch(()=>{})
 function branchCards(){
   const cards=shops.map(shop=>{
     const [address,metro,tel,,id,name]=shop
@@ -69,21 +101,17 @@ function branchCards(){
         <a class="phone-link" href="tel:${tel.replace(/[ -]/g,'')}">${icon('phone')}${tel}</a>
       </div>
       <div class="branch-links">
-        ${permissions.ratings?`<iframe loading="lazy" referrerpolicy="no-referrer" width="150" height="50" title="Рейтинг и отзывы в Яндексе — ${address}" src="https://yandex.ru/sprav/widget/rating-badge/${id}?type=rating"></iframe>`:''}
+        ${badge(id,address)}
         ${mapLink(shop)}
       </div>
     </article>`
   }).join('')
-  return `<div class="branches">${cards}</div>
-    <div class="rating-choice">
-      <button class="outlined" type="button" data-widget="ratings" aria-pressed="${permissions.ratings}">${permissions.ratings?'Отключить рейтинги':'Показать рейтинги Яндекса'}</button>
-      <small>При включении Яндекс получит ваш IP-адрес и сведения о браузере. Возможны cookies и обработка за рубежом. <a href="./privacy.html#widgets" target="_blank" rel="noopener">Подробнее</a></small>
-    </div>`
+  return `<div class="branches">${cards}</div><small class="ratings-checked">${checkedLabel()}</small>`
 }
 let profileTimer
 function setInstagram(active){
   const feed=get('feed')
-  permissions.instagram=active
+  instagramActive=active
   clearTimeout(profileTimer)
   feed.replaceChildren()
   feed.hidden=!active
@@ -110,13 +138,6 @@ function social(){
     $('#feed span')?.remove()
     profile.classList.add('ready')
   })
-}
-function widgets(key){
-  if(key==='instagram'){setInstagram(!permissions.instagram);return}
-  if(key!=='ratings')return
-  permissions.ratings=!permissions.ratings
-  get('branches').innerHTML=branchCards()
-  if(current==='shops')draw(true)
 }
 const blank=()=>({min:'',max:'',flowers:[],events:[]})
 let goods=[],byId=new Map(),category=0,sort=0,query='',filters=blank(),draft,limit=20
@@ -470,7 +491,7 @@ function click(e){
   if(!el||el.disabled||(el.type==='submit'&&el.form)||e.ctrlKey||e.metaKey||e.shiftKey)return
   e.preventDefault()
   const d=el.dataset
-  if(d.widget)widgets(d.widget)
+  if(d.widget==='instagram')setInstagram(!instagramActive)
   else if(d.go)dispatch(d.go,el)
   else if('cat'in d){category=+d.cat;applyList()}
   else if(d.fav){

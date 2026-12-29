@@ -436,13 +436,15 @@ a.contact-note,.branch h3 a:hover,.legal-line a:hover,.top .social-link{color:va
 .branch-address h3{margin:0;font-size:17px}
 .branch .phone-link{margin-top:10px;display:inline-flex;align-items:center;min-height:32px;font-size:14px;letter-spacing:-.02em;gap:7px;white-space:nowrap}
 .branch-links{display:flex;flex-direction:column;align-items:center;gap:7px;flex-shrink:0}
-.branch-links iframe{border:0;display:block;width:150px;height:50px}
+.shop-rating,.shop-rating img{display:block;width:150px;height:50px;border-radius:4px}
+.shop-rating{flex-shrink:0;transition:box-shadow .16s}
+.shop-rating:hover{box-shadow:0 0 0 2px #af235733}
+.ratings-checked:not(:empty){display:block;font-size:13px;color:var(--muted);margin:14px 0 2px;line-height:1.45}
 .map-link,.admin-link{display:inline-flex;gap:7px;align-items:center;justify-content:center;min-height:42px;font-size:14px;font-weight:550;color:var(--wine);padding:10px 15px;background:var(--pink);border-radius:30px}
 .map-link .ico{width:16px;height:16px}
 .map-link:hover,.legal-line .admin-link:hover{background:var(--wine);color:white}
-.rating-choice{margin-top:18px}
-.rating-choice small,.insta-status small{display:block;color:#705f67;margin-top:12px;line-height:1.55}
-.rating-choice small a,.insta-status small a,.privacy-link,.legal-line a:not(.admin-link),.widget-off{color:var(--wine);text-decoration:underline;text-underline-offset:3px}
+.insta-status small{display:block;color:#705f67;margin-top:12px;line-height:1.55}
+.insta-status small a,.privacy-link,.legal-line a:not(.admin-link),.widget-off{color:var(--wine);text-decoration:underline;text-underline-offset:3px}
 #pickup-map .map-link{margin:-4px 0 14px}
 .shops-panel{width:min(100%,550px)}
 .shops-panel .notice{margin-bottom:18px}
@@ -488,15 +490,11 @@ a.contact-note,.branch h3 a:hover,.legal-line a:hover,.top .social-link{color:va
  .branch-links{flex-direction:row;justify-content:space-between}
  .branch .phone-link{margin-top:5px}
  .branch-links .map-link{font-size:13px;padding:9px 13px}
- .branch-links:not(:has(iframe)){align-self:flex-end;margin-top:-44px}
- .rating-choice .outlined{width:100%}
 }
 @media(max-width:364px){
  .branch-links .map-link{padding-inline:9px;gap:5px;font-size:12px}
  .branch{padding:12px}
- .branch-links:not(:has(iframe)){margin-top:-42px}
  .branch .phone-link{font-size:13px;gap:4px}
- .branch-links iframe{width:150px}
 }
 body.policy{padding:0}
 .policy header>.row{justify-content:space-between}
