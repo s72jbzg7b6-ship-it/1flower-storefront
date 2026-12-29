@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 208" stroke="#ba7c93" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+<g id="bloom">
+ <g id="petals">
+  <path id="petal" d="M-5-8C-13-19-24-36-17-48C-14-53-8-51-6-54Q-3-60 2-55C7-59 13-54 15-49C25-37 12-17 5-8M-2-10Q-9-33-6-48M1-10Q7-36 4-50M4-12Q14-32 13-42M-6-16Q-15-33-14-41"/>
+  <use href="#petal" transform="rotate(45)"/><use href="#petal" transform="rotate(90)"/><use href="#petal" transform="rotate(135)"/>
+ </g>
+ <use href="#petals" transform="rotate(180)"/>
+ <circle r="10"/><circle r="7" stroke-dasharray="2 2"/><circle r="4" stroke-dasharray="1 2"/>
+</g>
+</defs>
+<g opacity=".33">
+<path d="M-17 210Q49 168 104 73M54 209Q79 181 174 148M32 211Q52 152 8 103M24 175Q97 165 136 119M57 189C84 166 75 143 81 110M-8 197Q52 147 40 95"/>
+<path d="M68 128Q45 109 54 74Q67 96 68 128ZM68 128Q52 98 54 74M39 150Q-4 148-16 118C1 132 26 122 39 150ZM39 150Q14 133-16 118M105 172Q131 150 178 180C148 175 128 195 105 172ZM105 172Q137 166 178 180M81 160Q80 136 126 116Q113 146 81 160ZM81 160L115 130"/>
+<use href="#bloom" transform="translate(113 62) rotate(19) scale(.93 .84)"/>
+<use href="#bloom" transform="translate(10 86) rotate(-33) scale(.76 .63)"/>
+<use href="#bloom" transform="translate(176 136) rotate(55) scale(.66 .48)"/>
+<path d="M55 203Q107 184 128 211M84 190Q147 126 164 94M163 95Q159 68 184 57Q180 80 163 95ZM165 91L180 63"/>
+</g></svg>

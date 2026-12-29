@@ -1,0 +1,693 @@
+'use strict';
+const $=q=>document.querySelector(q), $$=q=>Array.from(document.querySelectorAll(q));
+const app=$('#app'),modal=$('#modal'),pop=$('#pop'),toast=$('#toast');
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+const ic=(n,small=false)=>`<svg class="i ${small?'small':''}" aria-hidden="true"><use href="./static/icons.svg#i-${n}"></use></svg>`;
+const btn=(a,t,i='',cls='',extra='')=>`<button type="button" class="${cls}" data-act="${a}" ${extra}>${i?ic(i):''}${t}</button>`;
+const icon=(a,t,i,cls='flat')=>btn(a,'',i,'icon '+cls,`aria-label="${esc(t)}" title="${esc(t)}"`);
+const opts=(values,current)=>Object.entries(values).map(([v,n])=>`<option value="${esc(v)}" ${String(current)===v?'selected':''}>${esc(n)}</option>`).join('');
+const field=(label,content,wide=false)=>`<label class="field ${wide?'wide':''}">${label}${content}</label>`;
+const input=(name,value='',attr='')=>`<input name="${name}" value="${esc(value)}" ${attr}>`;
+const select=(name,values,current)=>`<select name="${name}">${opts(values,current)}</select>`;
+const area=(name,value='',attr='')=>`<textarea name="${name}" ${attr}>${esc(value)}</textarea>`;
+const time=ts=>new Date(ts).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Minsk'});
+const fmt=n=>Number(n).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
+const norm=s=>String(s??'').toLowerCase().replaceAll('ё','е').trim();
+const brand=`<div class="brand"><img src="./static/flower.svg" alt=""><div>1flower<span>.by</span></div></div>`;
+const kinds={category:'Категории',flower:'Цветы',color:'Цвета',size:'Длина',occasion:'Поводы'};
+const statuses={active:'Активен',draft:'Черновик',archive:'В архиве'};
+const states={check:'Уточнить',today:'Сегодня',order:'Под заказ',pause:'На паузе',mixed:'По точкам'};
+const pages={items:'Товары',photos:'Фотографии',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
+const tabs={all:'Все товары',active:'Активные',draft:'Черновики',archive:'Архив'};
+// The overview mixes formats from the store's 27 featured items. No merchandising fields are written.
+const overview=[1741,1666,1724,1723,1737,1745,1578,1612,1781,1699,1705,1597,1634,1790,1774,1614,1482,1436,1444,1422,1345,1122,1498,1344,1390,1353,1683];
+const sorts={'showcase:-1':'Обзор','id:-1':'Сначала новые','updated:-1':'По изменению','name:1':'Название А–Я','name:-1':'Название Я–А','price:1':'Сначала дешевле','price:-1':'Сначала дороже','status:1':'По статусу','status:-1':'По статусу ↓'};
+const defaultRank=p=>!p.legacy?1e8+p.id:overview.includes(p.legacy)?1e7-overview.indexOf(p.legacy):p.id;
+const emptyFilter=()=>({q:'',cat:'',min:'',max:'',flower:'',color:'',shop:'',stock:'',issue:'',occasion:'',size:''});
+let db,byId,terms,here='items',tab='all',filters=emptyFilter(),order=localStorage.sortKey||'showcase',direction=Number(localStorage.sortDir)||-1,view=localStorage.flowerView||'tiles',page=1,limit=24;
+let result=[],part=[],chosen=new Set(),timer,groupType='flower',historyOffset=0,historyProduct='',dirty=false,editor=null,busy=false;
+function notify(msg,bad=false,undo=0){
+  clearTimeout(timer);toast.hidden=false;toast.className=bad?'bad':'';
+  toast.innerHTML=esc(msg)+(undo?btn('undo:'+undo,'Отменить','','link'):'');
+  timer=setTimeout(()=>toast.hidden=true,undo?8000:4300)
+}
+function error(e){
+  const msg=e.message||String(e);
+  if(modal.open&&modal.querySelector(".err")) modal.querySelector('.err').textContent=msg;
+  else if($('#loginError')) $('#loginError').textContent=msg;
+  else notify(msg,true)
+}
+async function api(action,data){
+  const settings={headers:{},cache:'no-store'};
+  if(data!==undefined){
+    settings.method='POST';settings.headers['X-Flower-Request']='catalog';
+    if(data instanceof FormData)settings.body=data;
+    else{settings.body=JSON.stringify(data);settings.headers['Content-Type']='application/json'}
+  }
+  let r;
+  try{r=await panelRequest('/api/'+action,settings)}catch{throw Error('Нет соединения с тестовой панелью. Проверьте соединение.')}
+  const obj=await r.json().catch(()=>({error:'Не удалось обработать запрос. Проверьте данные.'}));
+  if(r.status===401){signin();throw Error('')}
+  if(!r.ok)throw Error(obj.error);
+  return obj
+}
+let expires
+function signin(){
+ tabSession='';
+ clearTimeout(expires)
+ document.title='Вход в панель · 1flower.by'
+ document.body.classList.remove('navopen')
+ db=byId=terms=editor=null
+ result=[];part=[];chosen.clear();dirty=false
+ here='items';tab='all';page=1;filters=emptyFilter();historyProduct='';historyOffset=0
+ toast.hidden=true
+ pop.replaceChildren()
+ modal.replaceChildren()
+ if(modal.open)modal.close()
+ pop.hidden=true
+ app.innerHTML=`<main class="auth"><form id="ownerForm" method="post">
+   <img class="signin-logo" src="./static/flower.svg" alt="" width="58" height="58">
+   <h1>Вход в панель</h1><p>Управление каталогом 1flower.by</p>
+   <label>Имя пользователя<input name="login" required autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="64"></label>
+   <label>Пароль<input name="password" type="password" autocomplete="current-password" maxlength="160" required></label>
+   <div role="alert" id="loginError"></div>
+   <button type="submit" class="primary">Войти</button>
+   ${remotePanel?'<p class="session-note">Сеанс длится один час. После перезагрузки вкладки войдите заново.</p>':''}
+   <a href="https://s72jbzg7b6-ship-it.github.io/1flower-storefront/" rel="noreferrer">Вернуться в магазин</a>
+ </form></main>`
+ const form=$('#ownerForm')
+ form.onsubmit=async e=>{
+   e.preventDefault()
+   const submit=form.querySelector('button')
+   if(submit.disabled)return
+   submit.disabled=true
+   $('#loginError').textContent=''
+   try{
+     const result=await api('confirm',Object.fromEntries(new FormData(form)))
+     if(remotePanel){
+       if(!result.session)throw Error('Не удалось открыть сеанс. Повторите вход.');
+       tabSession=result.session
+     }
+     form.reset()
+     await refresh()
+   }catch(e){
+     if($('#loginError'))$('#loginError').textContent=e.message||'Не удалось сохранить вход. Проверьте, разрешены ли cookie для панели.'
+     form.elements.password.value=''
+     form.elements.password.focus()
+   }finally{submit.disabled=false}
+ }
+}
+async function refresh(){
+  db=await api('state');
+  clearTimeout(expires)
+  expires=setTimeout(signin,Math.max(1000,db.ttl))
+
+  byId=new Map(db.products.map(p=>[p.id,p]));
+  terms=new Map(db.terms.map(t=>[t.id,t]));
+  for(let p of db.products){
+    p.search=norm([p.name,p.code,p.summary,p.description,p.details.tags,p.details.recipe,...p.terms.map(id=>terms.get(id)?.name)].join(' '));
+  }
+  chosen.clear();
+  const linked=location.hash.match(/^#photo\/([a-f0-9]{64}\.(?:jpg|png|webp))$/);
+  if(linked||location.hash==='#photos')here='photos';
+  await render();
+  if(linked&&db)showOriginal(linked[1])
+}
+function nav(k,i){return btn('page:'+k,pages[k],i,here===k?'selected':'')}
+async function render(){
+  document.body.classList.remove('navopen');
+  document.title=pages[here]+' · 1flower.by';
+  app.innerHTML=`<div class="shade" data-act="nav"></div><aside>${brand}
+  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}</div>
+  <div class="nav-title">Подборки</div><div class="nav shortcuts">${btn('preset:sale','Акции','percent')}${btn('preset:noCat','Без категории <span class="badge">'+db.products.filter(p=>p.status==='active'&&!category(p).length).length+'</span>','folder') }${btn('preset:noFlower','Без состава','flower-2')}${btn('preset:review','На проверку <span class="badge">'+db.products.filter(needsReview).length+'</span>','circle-alert')}</div>
+  <div class="nav-title">Управление</div><div class="nav">${nav('log','history')}${nav('config','settings')}</div>
+  <div class="side-art"></div><div class="sidebar-foot">${db.user.admin?`<a href="/api/backup" class="side-backup" download>${ic('database-backup')} Каталог в JSON</a>`:''}</div></aside>
+  <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt="">1flower.by</div><div class="desktop flex" id="head-tools"><span>${['items','photos','groups','terms'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
+  <div class="flex">${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> Тестовая версия</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.admin?'Администратор':db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
+  <section id="main"></section></main>`;
+  if(here==='photos'){
+    history.replaceState(null,'','#photos');
+    photoLibrary().catch(error)
+  }else if(location.hash==='#photos')history.replaceState(null,'',location.pathname);
+  if(here==='items')catalog();
+  if(here==='groups'||here==='terms')directory();
+  if(here==='log')await historyList();
+  if(here==='config')config()
+}
+const title=(t,actions='',count='')=>`<div class="between title"><h1>${esc(t)}${count!==''?`<span class="num">${count}</span>`:''}</h1><div class="actions">${actions}</div></div>`;
+const optionsOf=kind=>Object.fromEntries(db.terms.filter(t=>t.kind===kind).map(t=>[t.id,t.name]));
+function catalog(){
+  $("#head-tools").replaceChildren();
+  $('#main').innerHTML=title('Товары',btn('export','<span class="desktop">Экспорт</span>','download','','aria-label="Экспорт"')+(db.user.edit?btn('new','<span class="desktop">Добавить товар</span><span class="only-mobile">Добавить</span>','plus','primary'):''),db.products.length)+
+  `<div class="tabbar">${Object.entries(tabs).map(([k,t])=>btn('tab:'+k,`${t}<span class="badge">${k==='all'?db.products.length:db.products.filter(p=>p.status===k).length}</span>`,'',tab===k?'on':'')).join('')}</div>
+  <div class="products"><div class="toolbar">
+  <div class="find">${ic('search')}<input type="search" id="search" placeholder="Поиск по названию, артикулу или составу" aria-label="Поиск" value="${esc(filters.q)}"><kbd>/</kbd></div>
+  <select id="category" aria-label="Категория"><option value="">Все категории</option>${opts(optionsOf('category'),filters.cat)}</select>
+  ${btn('filters','Фильтры','sliders-horizontal')}
+  <div class="orders"><button data-act="sortmenu" id="orderMode">${ic('arrow-down')}<span>${sorts[order+':'+direction]||'Порядок'}</span>${ic('chevron-down',true)}</button></div>
+  <div class="view">${icon('view:list','Список','list','flat '+(view==='list'?'on':''))}${icon('view:tiles','Плитка','layout-grid','flat '+(view==='tiles'?'on':''))}</div></div>
+  <div id="chips"></div><div id="selection"></div><div id="listing"></div></div>`;
+  placeSearch();
+  $('#search').oninput=e=>{filters.q=e.target.value;resetSelection()};
+  $('#category').onchange=e=>{filters.cat=e.target.value;resetSelection()};
+  showList()
+}
+function placeSearch(){
+  if(!$('#search'))return;
+  const mobile=innerWidth<=710;
+  const host=mobile?$('.toolbar'):$('#head-tools');
+  if($('#search').parentElement.parentElement!==host){
+    if(!mobile)host.replaceChildren();
+    host.prepend($('#search').parentElement);
+  }
+  $('#search').placeholder=mobile?'Поиск товаров':'Поиск по названию, артикулу или составу'
+}
+window.addEventListener('resize',placeSearch);
+function resetSelection(){chosen.clear();page=1;showList()}
+function stock(p,shop=''){
+  if(shop)return p.availability[shop]||'check';
+  const values=Object.keys(db.shops).map(k=>p.availability[k]||'check');
+  return new Set(values).size>1?'mixed':values[0]
+}
+function category(p){
+  let group=p.terms.map(k=>terms.get(k)).filter(t=>t.kind==='category');
+  const main=['cat:88','cat:120','cat:89','cat:96','cat:95','cat:125'];
+  const rank=t=>main.includes(t.source)?main.indexOf(t.source):t.metadata.parent==='20'?15:10;
+  group.sort((a,b)=>rank(a)-rank(b));
+  return group
+}
+function priced(p){
+  const d=p.details;
+  return !!(d.sale&&(!d.start||d.start<=db.today)&&(!d.end||d.end>=db.today))
+}
+const priceOf=p=>Number(priced(p)?p.details.sale:p.price);
+function matches(p){
+  if(tab!=='all'&&p.status!==tab)return false;
+  const f=filters;
+  const query=norm(f.q);
+  if(query.startsWith('id:')?String(p.legacy||'')!==query.slice(3).trim():!query.split(/\s+/).every(w=>p.search.includes(w)))return false;
+  if(['cat','flower','color','size','occasion'].some(k=>f[k]&&!p.terms.includes(+f[k])))return false;
+  if((f.min&&priceOf(p)<+f.min)||(f.max&&priceOf(p)>+f.max))return false;
+  if(f.stock&&stock(p,f.shop)!==f.stock)return false;
+  if(f.issue==='noCat'&&category(p).length)return false;
+  if(f.issue==='review'&&!needsReview(p))return false;
+  if(f.issue==='noPhoto'&&p.photos.length)return false;
+  if(f.issue==='noFlower'&&p.terms.some(k=>terms.get(k).kind==='flower'))return false;
+  if(f.issue==='sale'&&!priced(p))return false;
+  if(f.issue==='season'&&!(p.details.season_from||p.details.season_to))return false;
+  if(f.issue==='noSeo'&&p.details.title&&p.details.meta)return false;
+  return true
+}
+const needsReview=p=>p.details.notes?.includes('Уточнить состав по фото у флориста.');
+const issues={review:'На проверку',noCat:'Без категории',noPhoto:'Без фото',noFlower:'Без состава',noSeo:'Без SEO-полей',sale:'Акция сейчас',season:'Сезонные'};
+const image=(p)=>p.photos.length?`<img class="thumb" loading="lazy" ${picture(p.photos[0])} alt="${esc(p.name)}" data-act="photo:${p.id}">`:`<span class="thumb">${ic('image')}</span>`;
+const pill=p=>`<span class="pill ${p.status}"><span class="dot"></span>${statuses[p.status]}</span>`;
+const priceTag=p=>`<span class="price">${priced(p)?`<del>${fmt(p.price)}</del>`:''}${fmt(priceOf(p))} <small>BYN</small></span>`;
+const price=p=>db.user.edit?btn('price:'+p.id,priceTag(p),'','inline-price','title="Изменить цену"'):priceTag(p);
+const check=p=>`<input type="checkbox" data-choose="${p.id}" aria-label="Выбрать ${esc(p.name)}" ${chosen.has(p.id)?'checked':''}>`;
+const more=p=>icon('more:'+p.id,'Действия · '+p.name,'ellipsis');
+function row(p){
+  let c=category(p), stockVal=stock(p,filters.shop);
+  const cDisplay=c.length?esc(c[0].name)+(c.length>1?` <span class="badge" title="${esc(c.map(t=>t.name).join(', '))}">+${c.length-1}</span>`:''):'<small>Без категории</small>';
+  const open=`data-open="${p.id}"`;
+  if(view==='tiles')return `<div class="tile ${chosen.has(p.id)?'checked':''}" ${open}>
+  <div class="tile-cover">${check(p)}${image(p)}${pill(p)}${icon('open:'+p.id,db.user.edit?'Редактировать':'Открыть',db.user.edit?'pencil':'eye','edit-hover')}</div>
+  <div class="tile-content"><div class="between"><button class="item-title" data-act="open:${p.id}" title="${esc(p.name)}">${esc(p.name)}</button>${more(p)}</div>
+  <div class="tile-sub ell">${esc(c[0]?.name||'Без категории')}<span> · </span>Арт. ${esc(p.code)}</div>
+  <div class="between tile-bottom">${price(p)}${btn('stock:'+p.id,states[stockVal]+(db.user.edit?ic('chevron-down',true):''),'','stock '+stockVal)}</div></div></div>`;
+  return `<tr ${open} class="${chosen.has(p.id)?'chosen':''}"><td>${check(p)}</td><td class="name"><div class="flex item">${image(p)}
+  <div><button class="item-title" data-act="open:${p.id}">${esc(p.name)}</button><small>Арт. ${esc(p.code)}</small><div class="only-mobile line">${pill(p)}</div></div></div></td>
+  <td class="group colgroup">${cDisplay}</td><td>${price(p)}</td><td class="colstatus">${pill(p)}</td>
+  <td class="colstock">${btn('stock:'+p.id,states[stockVal]+(db.user.edit?ic('chevron-down',true):''),'','stock '+stockVal)}</td><td>${more(p)}</td></tr>`
+}
+const pageCheck=()=>`<input type="checkbox" id="pageCheck" aria-label="Выбрать страницу" ${!db.user.edit?'disabled':''}>`;
+function showList(){
+  const o=$('#orderMode span');
+  if(o)o.textContent=sorts[order+':'+direction]||'Порядок';
+  if($('#orderMode'))$('#orderMode').title='Сортировка: '+o.textContent;
+  $$('.shortcuts button').forEach(el=>el.classList.toggle('selected',el.dataset.act==='preset:'+filters.issue));
+  $('.toolbar [data-act="filters"]').classList.toggle('isFiltered',!!Object.entries(filters).find(([k,v])=>v&&k!=='q'&&k!=='cat'));
+
+  const controls=Object.entries(filters).filter(([k,v])=>v&&k!=='q'&&k!=='cat');
+  const filterLabel=(k,v)=>({min:'От '+v+' BYN',max:'До '+v+' BYN',stock:states[v],shop:db.shops[v],issue:issues[v]})[k]||terms.get(+v)?.name;
+  $('#chips').innerHTML=(controls.length||filters.q||filters.cat)?`<div class="quick flex wrap">${controls.map(([k,v])=>btn('unfilter:'+k,esc(filterLabel(k,v))+ic('x',true),'','chip')).join('')}${btn('reset','Сбросить всё','','link')}</div>`:'';
+  const value=p=>order==='showcase'?defaultRank(p):order==='price'?priceOf(p):p[order];
+  result=db.products.filter(matches).sort((a,b)=>direction*(typeof value(a)==='number'?value(a)-value(b):String(value(a)).localeCompare(value(b),'ru',{numeric:true})));
+  const total=result.length, pages=Math.max(1,Math.ceil(total/limit));
+  page=Math.min(page,pages);
+  let from=(page-1)*limit;
+  $('#chips').querySelector('.quick')?.insertAdjacentHTML('afterbegin','<span class="muted">Найдено: '+total+'</span>');
+  part=result.slice(from,from+limit);
+  const sort=(k,t)=>btn('sort:'+k,t+ic(order===k?(direction>0?'arrow-up':'arrow-down'):'chevrons-up-down',true),'','flat');
+  let head=`<table><thead><tr><th>${pageCheck()}</th><th>${sort('name','Товар')}</th><th class="colgroup">Категория</th><th>${sort('price','Цена')}</th><th class="colstatus">${sort('status','Статус')}</th><th class="colstock">${esc(db.shops[filters.shop]||'Наличие')}</th><th></th></tr></thead><tbody>`;
+  let pager=Array.from({length:pages},(_,i)=>i+1).filter(i=>i===1||i===pages||Math.abs(i-page)<=1||page<=3&&i<=4||page>=pages-2&&i>=pages-3);
+  $('#listing').innerHTML=total?(view==='list'?head+part.map(row).join('')+'</tbody></table>':`<div class="tiles">${part.map(row).join('')}</div>`)+
+    `<div class="between pager"><small>${from+1}–${from+part.length} из ${total}</small><div class="flex">${btn('prev','','chevron-left','icon flat','aria-label="Назад" '+(page===1?'disabled':''))}${pager.map((i,n)=>(n&&i>pager[n-1]+1?'…':'')+btn('go:'+i,i,'','icon flat '+(i===page?'current':''))).join('')}${btn('next','','chevron-right','icon flat','aria-label="Далее" '+(page===pages?'disabled':''))}</div>
+    <select id="perPage" aria-label="На странице">${opts({24:'По 24',48:'По 48',96:'По 96'},limit)}</select></div>`:
+    `<div class="empty">${ic('search')}<h3>Товаров не найдено</h3><p>Попробуйте другие условия</p>${btn('reset','Сбросить фильтры','','link')}</div>`;
+  document.querySelector('#tilesSelect')?.remove();
+  if(total&&view==='tiles'&&db.user.edit) $('.orders').insertAdjacentHTML('beforebegin',`<label class="flex" id="tilesSelect">${pageCheck()} <span>Выбрать страницу</span></label>`);
+  if(total){
+    $('#perPage').onchange=e=>{limit=+e.target.value;page=1;showList();scrollTo(0,0)};
+    if($('#pageCheck'))$('#pageCheck').onchange=e=>{part.forEach(p=>e.target.checked?chosen.add(p.id):chosen.delete(p.id));showList()};
+    $$('[data-choose]').forEach(c=>{
+      c.disabled=!db.user.edit;
+      c.onchange=()=>{c.checked?chosen.add(+c.dataset.choose):chosen.delete(+c.dataset.choose);c.closest('[data-open]').classList.toggle(view==='list'?'chosen':'checked',c.checked);syncSelection()}
+    })
+  }
+  syncSelection()
+}
+function syncSelection(){
+  let count=part.filter(p=>chosen.has(p.id)).length;
+  if($('#pageCheck')){$('#pageCheck').checked=count>0&&count===part.length;$('#pageCheck').indeterminate=count>0&&count<part.length}
+  $('#selection').innerHTML=chosen.size?`<div class="selection flex"><b>Выбрано ${chosen.size}</b><div class="grow">${chosen.size<result.length?btn('choose-all','Выбрать все ('+result.length+')','','link'):''}</div>${btn('batch','Изменить','square-pen','primary')}${btn('clear','Снять выбор','','flat')}</div>`:''
+}
+
+function closeModal(){
+  dirty=false;modal.close();modal.innerHTML='';editor=null
+}
+function dismiss(){
+  if(!busy&&(!dirty||confirm('Закрыть без сохранения изменений?')))closeModal()
+}
+modal.oncancel=e=>{e.preventDefault();dismiss()};
+modal.addEventListener('click',e=>{if(e.target===modal){let r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss()}});
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+function dialog(title,content,submit='',onSubmit=null,{drawer=false,top='',left='',cancel='Отмена',track=false}={}){
+  dirty=false;pop.hidden=true;toast.hidden=true;
+  modal.className=drawer?'drawer':'';
+  modal.innerHTML=`<form novalidate><div class="between modalhead"><h2>${esc(title)}</h2>${icon('close','Закрыть','x')}</div>${top}<div class="modalbody">${content}</div><div class="err" role="alert"></div>
+  <div class="modalfoot">${left?`<div class="grow">${left}</div>`:''}${btn('close',cancel)}${submit?`<button type="submit" class="primary">${submit}</button>`:''}</div></form>`;
+  if(!modal.open)modal.showModal();
+  modal.querySelector('.modalbody').scrollTop=0;
+  const form=modal.querySelector('form');
+  if(track)form.oninput=()=>{dirty=true};
+  form.onsubmit=async e=>{
+    e.preventDefault();if(busy||!onSubmit)return;
+    const save=form.querySelector('button[type=submit]');
+    form.querySelector('.err').textContent='';
+    if(!form.checkValidity()){
+      const first=form.querySelector(':invalid');
+      if(first.closest('[data-panel]'))switchEditor(first.closest('[data-panel]').dataset.panel);
+      first.reportValidity();return
+    }
+    busy=true;save.disabled=true;
+    try{await onSubmit(Object.fromEntries(new FormData(form)),form)}
+    catch(e){error(e)}
+    finally{busy=false;save.disabled=false}
+  }
+}
+function filterPanel(){
+  const f=filters;
+  const pick=(k,options,label,any='Все')=>field(label,`<select name="${k}"><option value="">${any}</option>${opts(options,f[k])}</select>`);
+  dialog('Фильтры',`<div class="fields">
+    ${field('Цена от, BYN',input('min',f.min,'type="number" step=".01" min="0"'))}
+    ${field('Цена до, BYN',input('max',f.max,'type="number" step=".01" min="0"'))}
+    ${pick('flower',optionsOf('flower'),'Состав')+pick('color',optionsOf('color'),'Цвет')}
+    ${pick('occasion',optionsOf('occasion'),'Повод')+pick('size',optionsOf('size'),'Длина')}
+    ${pick('shop',db.shops,'Магазин')+pick('stock',states,'Наличие')}
+    <div class="wide">${pick('issue',issues,'Подборка')}</div>
+    </div>`,'Применить',v=>{
+    if(v.min&&v.max&&+v.min>+v.max)throw Error('Минимальная цена больше максимальной.');
+    Object.assign(filters,v);closeModal();resetSelection()
+  },{left:btn('reset','Сбросить всё','','link')})
+}
+function picks(kind,label,product){
+  const list=db.terms.filter(t=>t.kind===kind);
+  const mini=kind==='category';
+  if(mini)list.sort((a,b)=>Number(product.terms.includes(b.id))-Number(product.terms.includes(a.id))||Number(['cat:88','cat:120','cat:89','cat:95','cat:96','cat:132'].includes(b.source))-Number(['cat:88','cat:120','cat:89','cat:95','cat:96','cat:132'].includes(a.source)));
+  return `<div class="wide"><div class="between section-label">${label}${mini?btn('expand','Все категории ('+list.length+')','','link'):''}</div><div class="picks ${mini?'short':''}">${list.map(t=>`<label><input type="checkbox" name="terms" value="${t.id}" ${product.terms.includes(t.id)?'checked':''}>${ic('check',true)}${esc(t.name)}</label>`).join('')||'<small>Добавьте значения в разделе «Характеристики».</small>'}</div></div>`
+}
+const todayAttr='type="date"';
+const moneyAttr='type="number" min=".01" step=".01" max="99999999.99"';
+const editTabs={main:'Основное',recipe:'Состав',price:'Цены и даты',stock:'Наличие',seo:'SEO'};
+function switchEditor(k){
+  $$('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==k);
+  $$('.editor-tabs button').forEach(b=>b.classList.toggle('on',b.dataset.act==='editor:'+k));
+  $('.modalbody').scrollTop=0
+}
+function edit(id=0,copy=false,focus='main'){
+  let p=id?structuredClone(byId.get(id)):{name:'',code:'',status:'draft',price:'',summary:'',description:'',photos:[],terms:[],availability:{},details:{}};
+  if(copy){
+    delete p.id;delete p.version;delete p.legacy;
+    p.code='';p.status='draft';p.name='Копия · '+p.name;p.availability={};
+    for(let k of ['alias','title','meta','h1','sale','start','end','season_from','season_to'])delete p.details[k]
+  }
+  editor=p;
+  const d=p.details,ro=!db.user.edit;
+  const extra=(k,t,wide=false,attr='')=>field(t,input(k,d[k],attr),wide);
+  const title=ro?p.name:copy?'Копия товара':id?'Редактирование товара':'Новый товар';
+  const panes={
+    main:`<div class="wide hero-edit"><div id="gallery" class="gallery"></div><div class="fields summary-fields">
+    ${field('Название *',input('name',p.name,'required maxlength="180" placeholder="Например, Букет №1800"'),true)}
+    ${field('Артикул *',input('code',p.code,'required maxlength="80" placeholder="Уникальный код"'))}
+    ${field('Цена, BYN *',input('price',p.price,moneyAttr+' required'))}
+    ${field('Статус',select('status',statuses,p.status))}
+    ${extra('minutes','Время сборки, мин',false,'type="number" min="1" max="9999"')}
+    </div></div><div id="gallery-extra" class="gallery wide"></div>
+    ${picks('category','Категории',p)}
+    ${field('Краткое описание',area('summary',p.summary,'maxlength="5000"'),true)}
+    ${field('Описание товара',area('description',p.description,'maxlength="30000"'),true)}
+    ${p.legacy?`<small class="wide">ID OpenCart ${p.legacy} · Изменено ${time(p.updated)}</small>`:''}`,
+    recipe:picks('flower','Цветы',p)+picks('color','Цветовая гамма',p)+picks('size','Длина стебля',p)+picks('occasion','Поводы',p)+
+    extra('diameter','Диаметр, см')+extra('height','Высота, см')+
+    field('Рецептура и упаковка',area('recipe',d.recipe,'placeholder="Цветы, количество стеблей, упаковка"'),true)+
+    field('Допустимые замены',area('replace',d.replace),true)+field('Заметка для сотрудников',area('notes',d.notes),true),
+    price:`<div class="wide hint">Основная цена задаётся во вкладке «Основное». Акция действует включительно по дату окончания, по времени Минска. Пустая граница означает отсутствие ограничения.</div>
+    ${extra('sale','Акционная цена, BYN',true,moneyAttr)}
+    ${extra('start','Начало акции',false,todayAttr)+extra('end','Конец акции',false,todayAttr)}
+    <div class="wide">${btn('no-sale','Очистить акцию','','link')}</div>
+    <h3 class="wide">Сезон продажи</h3>
+    ${extra('season_from','Начало сезона',false,todayAttr)+extra('season_to','Конец сезона',false,todayAttr)}
+    <small class="wide">Даты используются для планирования ассортимента в панели. Статус карточки меняется вручную.</small>`,
+    stock:`<p class="hint wide">В исходной базе нет достоверных остатков по точкам. Выберите, где и когда флорист может собрать товар.</p>
+    ${Object.entries(db.shops).map(([k,t])=>field(esc(t),select(k,Object.fromEntries(Object.entries(states).slice(0,4)),stock(p,k)),true)).join('')}`,
+    seo:extra('alias','Адресная часть товара',true,'maxlength="300"')+extra('title','Заголовок страницы · Title',true)+extra('h1','Заголовок H1',true)+field('Описание страницы · Description',area('meta',d.meta),true)+extra('alt','Описание основного фото · Alt',true)+extra('tags','Поисковые метки',true)+
+    '<p class="hint wide">Метаданные сохраняются только в тестовой базе.</p>'
+  };
+  const top=`<div class="tabbar editor-tabs">${Object.entries(editTabs).map(([k,t])=>btn('editor:'+k,t)).join('')}</div>`;
+  dialog(title,Object.entries(panes).map(([k,body])=>`<div class="fields" data-panel="${k}" hidden>${body}</div>`).join(''),ro?'':'Сохранить',ro?null:async(v,form)=>{
+    const details={};
+    for(let k of ['minutes','diameter','height','recipe','replace','notes','sale','start','end','season_from','season_to','alias','title','h1','meta','alt','tags'])if(v[k])details[k]=v[k];
+    const item={id:p.id,version:p.version,photos:p.photos,terms:new FormData(form).getAll('terms').map(Number),details,availability:{}};
+    for(let k of ['name','code','price','status','summary','description'])item[k]=v[k];
+    for(let k of Object.keys(db.shops))if(v[k]!=='check')item.availability[k]=v[k];
+    await commit({item})
+  },{drawer:true,top,track:!ro,cancel:ro?'Закрыть':'Отмена',left:p.id?btn('product-log:'+p.id,'История','history','flat'):''});
+  if(ro)$$('.modalbody input,.modalbody textarea,.modalbody select,.modalbody button').forEach(el=>el.disabled=true);
+  gallery();switchEditor(focus)
+}
+function gallery(){
+  const p=editor;
+  const pics=p.photos.map((f,i)=>`<div class="photo"><a target="_blank" rel="noopener" href="${photoBase+f}"><img ${picture(f)} alt="Фото ${i+1}"></a>${i===0?'<span>Обложка</span>':''}
+  ${db.user.edit?`<div class="flex">${i?icon('cover:'+i,'Сделать обложкой','star'):''}${icon('remove-photo:'+i,'Убрать из карточки','trash-2')}</div>`:''}</div>`);
+  const add=(db.user.edit&&p.photos.length<15?`<label class="add-photo">${ic('camera')}Добавить фото<input type="file" id="file" hidden accept="image/jpeg,image/png,image/webp" multiple></label>`:'');
+  $('#gallery').innerHTML=pics.length?pics[0]+add:add||'<small>Нет фотографии</small>';
+  $('#gallery-extra').innerHTML=pics.slice(1).join('');
+  if($('#file'))$('#file').onchange=async e=>{
+    const files=[...e.target.files];
+    if(!files.length)return;
+    const submit=modal.querySelector('[type=submit]');
+    busy=true;submit.disabled=true;
+    modal.querySelector('.err').textContent='';
+    $('.add-photo').textContent='Загрузка…';
+    try{
+      for(let file of files){
+        if(p.photos.length>=15)throw Error('Максимум 15 фото.');
+        const form=new FormData();form.append('photo',file);
+        let {key}=await api('upload',form);
+        if(!p.photos.includes(key)){p.photos.push(key);dirty=true}
+      }
+    }catch(e){error(e)}finally{busy=false;submit.disabled=false;if(modal.open)gallery()}
+  }
+}
+function compare(before,after){
+  if(!before||!after)return esc(!before?'Создание товара':'Снятие созданной карточки');
+  let lines=[];
+  function diff(k,t,show=v=>v||'—'){
+    if(JSON.stringify(before[k])!==JSON.stringify(after[k]))lines.push(t+': '+show(before[k])+' → '+show(after[k]))
+  }
+  diff('price','Цена',v=>fmt(v)+' BYN');diff('status','Статус',v=>statuses[v]);
+  for(const [k,name] of Object.entries(db.shops)){
+    const a=before.availability[k]||'check',b=after.availability[k]||'check';
+    if(a!==b)lines.push(name+' · '+states[a]+' → '+states[b])
+  }
+  diff('terms','Группы',v=>v.map(i=>terms.get(i)?.name).join(', ')||'—');
+  diff('name','Название');diff('code','Артикул');
+  diff('description','Описание');diff('summary','Анонс');
+  if(JSON.stringify(before.photos)!==JSON.stringify(after.photos))lines.push('Фотографии изменены');
+  if(before.details.sale!==after.details.sale||before.details.start!==after.details.start||before.details.end!==after.details.end){
+    const sale=d=>d.sale?fmt(d.sale)+' BYN '+(d.start||'…')+' — '+(d.end||'…'):'без скидки';
+    lines.push('Акция: '+sale(before.details)+' → '+sale(after.details))
+  }
+  for(const [key,label] of Object.entries({recipe:'Состав',replace:'Замены',minutes:'Сборка, мин',diameter:'Диаметр',height:'Высота',notes:'Заметки',title:'Title',h1:'H1',meta:'Description',alt:'Alt',alias:'URL',tags:'Метки',season_from:'Начало сезона',season_to:'Конец сезона'})){
+    const a=before.details[key],b=after.details[key];
+    if(a!==b)lines.push(label+' · '+(a||'—')+' → '+(b||'—'))
+  }
+  return esc(lines.join('\n'))
+}
+const changesHTML=rows=>rows.map(r=>`<div class="preview-row"><b>${esc((r.after||r.before).name)}</b><small>${compare(r.before,r.after)}</small></div>`).join('');
+async function commit(payload){
+  const r=await api('save',payload);
+  closeModal();
+  if(payload.item&&!payload.item.id){tab=payload.item.status;filters=emptyFilter();order='id';direction=-1;page=1}
+  await refresh();
+  notify(payload.item?'Товар сохранён':'Изменено товаров: '+r.items.length,false,r.operation)
+}
+function batch(ids,kind='price'){
+  const items=ids.map(id=>({id,version:byId.get(id).version}));
+  const actionKinds={price:'Изменить цену',stock:'Изменить наличие',status:'Изменить статус',add:'Добавить категорию или свойство',remove:'Убрать категорию или свойство',sale:'Назначить скидку',no_sale:'Убрать скидку'};
+  dialog('Изменение товаров',`<div class="stack"><div class="hint">Выбрано товаров: ${ids.length}. Перед применением вы увидите все изменения.</div>${field('Действие',select('kind',actionKinds,kind))}<div id="args" class="stack"></div></div>`,'Предпросмотр',async v=>{
+    if(['add','remove'].includes(v.kind))v.value=Number(v.value);
+    const payload={items,action:v};
+    const r=await api('save',{...payload,preview:true});
+    dialog('Проверка изменений',`<div class="hint">${actionKinds[v.kind]} · изменится ${r.preview.length} из ${items.length}. Только в тестовой копии.</div>`+changesHTML(r.preview),'Применить ('+r.preview.length+')',()=>commit(payload),{left:btn('back-batch:'+v.kind,'Назад','arrow-left','flat')})
+  });
+  const control=modal.querySelector('[name=kind]');
+  control.onchange=()=>{
+    const k=control.value;
+    const values=Object.fromEntries(Object.entries(states).slice(0,4));
+    $('#args').innerHTML=({
+      price:field('Способ',select('mode',{percent:'Изменить на %',add:'Прибавить BYN',fixed:'Установить цену в BYN'}))+field('Значение',input('value','','type="number" step=".01" placeholder="Например, 10 или −5" required')),
+      stock:field('Магазин',select('shop',{all:'Все магазины',...db.shops}))+field('Наличие',select('value',values,'today')),
+      status:field('Статус',select('value',statuses,'active')),
+      sale:field('Скидка, %',input('value','10','type="number" step=".01" min=".01" max="99.99" required'))+field('С какого дня',input('start',db.today,todayAttr))+field('По какое число',input('end','',todayAttr)),
+      no_sale:'<p>Акционная цена и сроки акции будут очищены.</p>'
+    })[k]||field('Категория или свойство',`<select name="value">${Object.entries(kinds).map(([g,t])=>`<optgroup label="${t}">${opts(optionsOf(g))}</optgroup>`).join('')}</select>`)
+  };control.onchange()
+}
+
+async function undo(id){
+  dialog('Отменить операцию №'+id+'?',`<p>Панель вернёт прежние данные для всей операции. Если товары менялись позже, отмена будет заблокирована.</p>`,'Вернуть данные',async()=>{
+    await api('undo',{id});closeModal();await refresh();notify('Изменения отменены')
+  },{cancel:'Оставить'})
+}
+
+function directory(){
+  const k=here==='groups'?'category':groupType;
+  const list=db.terms.filter(t=>t.kind===k);
+  $('#main').innerHTML=title(pages[here],db.user.edit?btn('term:0','Добавить','plus','primary'):'',list.length)+
+  (here==='terms'?`<div class="tabbar">${Object.entries(kinds).filter(([id])=>id!=='category').map(([id,t])=>btn('kind:'+id,t,'',id===k?'on':'')).join('')}</div>`:'')+
+  `<div class="directory">${list.map(t=>{
+    const ps=db.products.filter(p=>p.terms.includes(t.id)),pictures=ps.filter(p=>p.photos.length).slice(0,3);
+    return `<div class="card pad"><div class="between"><h3 class="ell" title="${esc(t.name)}">${esc(t.name)}</h3>${db.user.edit?icon('term:'+t.id,'Переименовать','pencil'):''}</div>
+    <div class="term-pic">${[0,1,2].map(n=>pictures[n]?`<img loading="lazy" ${picture(pictures[n].photos[0])} alt="">`:'<div></div>').join('')}</div>
+    <div class="between"><small>Активных ${ps.filter(p=>p.status==='active').length} из ${ps.length}</small>${btn('browse:'+t.id,'Товары','chevron-right','link')}</div></div>`
+  }).join('')||'<p class="muted">Пока нет значений</p>'}</div>`
+}
+function editTerm(id){
+  const t=terms.get(id),kind=t?.kind||(here==='groups'?'category':groupType);
+  let contents=field('Название',input('name',t?.name,'required maxlength="120"'));
+  if(kind==='category'){
+    const m=t?.metadata||{};
+    contents+=field('Описание',area('intro',m.intro))+field('Подробный текст',area('body',m.body))+field('Заголовок страницы · Title',input('title',m.title))+field('Заголовок H1',input('h1',m.h1))+field('Описание страницы · Description',area('description',m.description))
+  }
+  dialog(kinds[kind]+' · '+(t?'Редактирование':'Новое значение'),'<div class="stack">'+contents+'</div>','Сохранить',async v=>{
+    await api('term',{...v,id,kind,before:t?.name,original:t?.metadata});closeModal();await refresh();notify('Справочник сохранён')
+  },{track:true})
+}
+async function historyList(){
+  const h=await api('history?offset='+historyOffset+'&product='+historyProduct);
+  if(here!=='log')return;
+  $('#main').innerHTML=title('История изменений','',h.total)+
+  (historyProduct?`<div class="flex wrap quick">${btn('all-ops',esc(byId.get(historyProduct)?.name||'Товар')+ic('x',true),'','chip')}</div>`:'')+
+  `<div class="card pad">${h.ops.map(o=>`<div class="entry flex"><div class="stamp">${ic(({import:'database',undo:'undo-2',term:'layers',access:'shield-check'})[o.kind]||'pencil')}</div>
+  <div class="grow"><b>${esc(o.title)}</b>${o.undone?' <span class="chip">Отменено</span>':''}<small>№${o.id} · ${time(o.at)} · ${esc(o.author)} · Записей: ${o.size}</small></div>
+  <div class="actions">${['change','undo'].includes(o.kind)?btn('changes:'+o.id,'Подробнее','','flat'):''}
+  ${db.user.edit&&o.kind==='change'&&!o.undone?btn('undo:'+o.id,'Отменить','undo-2','tiny'):''}</div></div>`).join('')||'<div class="empty">Изменений пока нет</div>'}
+  ${h.total>40?`<div class="between pager">${btn('older','Раньше','','flat',historyOffset+40>=h.total?'disabled':'')}${btn('newer','Позже','','flat',historyOffset===0?'disabled':'')}</div>`:''}</div>`
+}
+function config(){
+  $('#main').innerHTML=title('Настройки')+`<div class="settings">
+  <div class="card pad stack"><h3 class="flex">${ic('database')} Тестовый каталог</h3>
+  <div class="hint">Тестовая версия · ${db.products.length} товаров<br>Изменения не передаются на 1flower.by и в локальную базу.</div>
+  <h3 class="flex">${ic('file-spreadsheet')} Excel</h3>
+  <p>Скачайте каталог, внесите правки в Excel и загрузите файл обратно. Ссылки на все снимки есть на листе «Фотографии». Для просмотра войдите в панель.</p>
+  ${btn('excel-all','Скачать каталог Excel (.xlsx)','download','primary')}
+  ${db.user.edit?btn('excel-import','Загрузить изменения из Excel','upload'):''}
+  <h3>Другие форматы</h3>
+  <p>В JSON входят товары, справочники и ключи фотографий. Сами снимки хранятся отдельно.</p>
+  <a class="btn" href="/api/backup" download>${ic('database-backup')} Скачать каталог в JSON</a>
+  ${btn('export-all','Выгрузить все товары в CSV','download')}</div>
+  <div class="card pad stack"><h3 class="flex">${ic('store')} Магазины</h3>${Object.values(db.shops).map(t=>`<div class="flex"><i class="dot"></i>${esc(t)}</div>`).join('')}
+  <p>Наличие задаётся вручную в карточке товара или сразу для группы товаров.</p><h3>Доступ к панели</h3>
+  <p>${remotePanel?'Сеанс действует один час или до перезагрузки вкладки. Для обновления используйте меню профиля.':'Вход по логину и паролю действует один час в этом браузере.'} На общем устройстве завершайте сеанс после работы.</p><button type="button" data-act="logout">Выйти</button></div></div>`
+}
+function excelTask(products,file){
+  return new Promise((resolve,reject)=>{
+    const worker=new Worker('./static/excel.js');
+    const stop=()=>{clearTimeout(timeout);worker.terminate()};
+    const fail=msg=>{stop();reject(Error(msg))};
+    const timeout=setTimeout(()=>fail('Обработка заняла слишком много времени. Попробуйте меньший файл.'),60000);
+    worker.onerror=()=>fail('Не удалось запустить обработку Excel. Обновите страницу.');
+    worker.onmessage=({data})=>{
+      stop();
+      if(data.error)reject(Error(data.error));
+      else resolve(data.result)
+    };
+    worker.postMessage({products,file,media:photoBase,shops:db.shops,terms:db.terms,kinds,statuses,states})
+  })
+}
+async function downloadExcel(rows){
+  const session=db;
+  busy=true;
+  notify('Готовим файл Excel…');
+  try{
+    const bytes=await excelTask(rows);
+    if(db!==session)return;
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    a.download='1flower-'+db.today+'-'+rows.length+'.xlsx';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    toast.hidden=true
+  }finally{busy=false}
+}
+function uploadExcel(){
+  const session=db;
+  dialog('Загрузка из Excel',`<div class="stack">
+    <p>Выберите выгрузку из этой панели. На листе «Товары» сохраните заголовки и столбцы с серыми ячейками. Вместо формул вставьте значения.</p>
+    <p>Категории и характеристики берите с листа «Справочники». Несколько значений разделяйте знаком <b>|</b>.</p>
+    <div class="hint">Обновляются только существующие товары. Пропущенные строки останутся без изменений. Пустая ячейка очистит необязательное поле.</div>
+    ${field('Книга Excel (.xlsx, до 10 МБ)','<input type="file" name="file" accept=".xlsx" required>')}
+    </div>`,'Проверить',async({file},form)=>{
+      if(!/\.xlsx$/i.test(file.name)||!file.size||file.size>10*1024*1024)throw Error('Выберите непустой файл .xlsx до 10 МБ.');
+      const submit=form.querySelector('button[type=submit]');
+      submit.textContent='Проверяем…';
+      try{
+        const items=await excelTask(session.products,file);
+        if(db!==session)return;
+        const payload={items,action:{kind:'excel'}};
+        const {preview}=await api('save',{...payload,preview:true});
+        if(db!==session)return;
+        dialog('Изменения из Excel',`<div class="hint">Товаров с изменениями: ${preview.length}. Правки попадут только в тестовый каталог. Их можно отменить в истории изменений.</div>`+changesHTML(preview),'Применить ('+preview.length+')',()=>commit(payload))
+      }finally{submit.textContent='Проверить'}
+    })
+}
+function download(rows){
+  const columns=['ID','ID OpenCart','Артикул','Название','Статус','Цена BYN','Цена со скидкой BYN','Начало акции','Конец акции','Начало сезона','Конец сезона',...Object.values(kinds),...Object.values(db.shops),'Краткое описание','Описание','Состав','Замены','Сборка, мин','Высота','Диаметр','Заметки','Title','H1','Description','Alt','URL','Метки','Фотографии'];
+  const values=rows.map(p=>{
+    const d=p.details;
+    return [p.id,p.legacy,p.code,p.name,statuses[p.status],p.price.replace('.',','),d.sale?.replace('.',','),d.start,d.end,d.season_from,d.season_to,...Object.keys(kinds).map(k=>p.terms.map(i=>terms.get(i)).filter(t=>t.kind===k).map(t=>t.name).join(' | ')),...Object.keys(db.shops).map(k=>states[stock(p,k)]),p.summary,p.description,d.recipe,d.replace,d.minutes,d.height,d.diameter,d.notes,d.title,d.h1,d.meta,d.alt,d.alias,d.tags,p.photos.map(key=>photoBase+key).join(' | ')]
+  });
+  const sanitize=x=>{let s=String(x??'');return '"'+(/^\s*[=+@-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"'};
+  const text=[columns,...values].map(line=>line.map(sanitize).join(';')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'}));a.download='1flower-'+db.today+'-'+rows.length+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+function popup(el,body){
+  pop.innerHTML=body;pop.hidden=false;
+  const r=el.getBoundingClientRect();
+  pop.style.left=Math.max(7,Math.min(innerWidth-pop.offsetWidth-9,r.right-pop.offsetWidth))+'px';
+  pop.style.top=(r.bottom+pop.offsetHeight+12>innerHeight?Math.max(7,r.top-pop.offsetHeight-4):r.bottom+4)+'px'
+}
+function productHistory(id){
+  if(dirty&&!confirm('Перейти к истории без сохранения изменений?'))return;
+  if(modal.open)closeModal();
+  historyProduct=id;historyOffset=0;here='log';return render()
+}
+async function act(button){
+  const [a,k,arg]=button.dataset.act.split(':'),id=Number(k),p=byId?.get(id);
+  if(a==='original')return showOriginal(k);
+  if(a==='copy-link')return copyPhoto(k,button);
+  if(a==='nav')return document.body.classList.toggle('navopen');
+  if(a==='close')return dismiss();
+  if(a==='page'){if(k==='items'&&here==='items'){tab='all';page=1;filters=emptyFilter();chosen.clear()}here=k;historyProduct='';historyOffset=0;scrollTo(0,0);return render()}
+  if(a==='profile')return popup(button,btn('page:config','Настройки','settings')+btn('refresh','Обновить данные','rotate-ccw')+btn('logout','Выйти','log-out'));
+  if(a==='refresh')return refresh();
+  if(a==='logout'){await api('lock',{});location.replace('./');return}
+  if(a==='tab'){tab=k;page=1;chosen.clear();return catalog()}
+  if(a==='filters')return filterPanel();
+  if(a==='reset'){if(modal.open)closeModal();filters=emptyFilter();tab='all';page=1;chosen.clear();return catalog()}
+  if(a==='unfilter'){filters[k]='';return resetSelection()}
+  if(a==='view'){localStorage.flowerView=view=k;return catalog()}
+  if(a==='sortmenu')return popup(button,Object.entries(sorts).slice(0,7).map(([v,t])=>btn('order:'+v,t,order+':'+direction===v?'check':'')).join(''));
+  if(a==='sort'||a==='order'){direction=a==='order'?Number(arg):order===k?-direction:1;order=k;localStorage.sortKey=k;localStorage.sortDir=direction;page=1;return showList()}
+  if(a==='preset'){tab=k==='review'?'all':'active';filters=emptyFilter();filters.issue=k;page=1;here='items';chosen.clear();scrollTo(0,0);return render()}
+  if(['go','prev','next'].includes(a)){page=a==='go'?id:page+(a==='prev'?-1:1);showList();scrollTo(0,0);return}
+  if(a==='choose-all'){chosen=new Set(result.map(p=>p.id));return showList()}
+  if(a==='clear'){chosen.clear();return showList()}
+  if(a==='batch'||a==='back-batch')return batch([...chosen],k);
+  if(a==='price'){
+    dialog('Изменить цену','<div class="stack"><b>'+esc(p.name)+'</b>'+field('Основная цена, BYN',input('value',p.price,moneyAttr+' required'))+(p.details.sale?'<div class="hint">Акционная цена: '+fmt(p.details.sale)+' BYN</div>':'')+'</div>','Сохранить',v=>commit({items:[{id,version:p.version}],action:{kind:'price',mode:'fixed',value:v.value}}),{track:true});
+    modal.querySelector('[name=value]').select();return
+  }
+  if(a==='new')return edit();
+  if(a==='open'||a==='copy')return edit(id,a==='copy');
+  if(a==='photo')return showOriginal(p.photos[0],p);
+  if(a==='from-photo'){closeModal();return edit(id)}
+  if(a==='more')return popup(button,btn('open:'+id,db.user.edit?'Редактировать':'Посмотреть','pencil')+(db.user.edit?btn('copy:'+id,'Дублировать','copy')+btn('set-status:'+id,p.status==='archive'?'Восстановить':'В архив',p.status==='archive'?'rotate-ccw':'archive'):'')+btn('product-log:'+id,'История товара','history'));
+  if(a==='set-status'){
+    const status=p.status==='archive'?'active':'archive';
+    return dialog(status==='active'?'Восстановить товар?':'Перенести в архив?',`<p>${esc(p.name)} · ${esc(p.code)}</p><p class="muted">Фотографии и история сохранятся.</p>`,'Подтвердить',()=>commit({items:[{id,version:p.version}],action:{kind:'status',value:status}}))
+  }
+  if(a==='stock'){
+    if(!db.user.edit)return edit(id,false,'stock');
+    return popup(button,`<span class="muted">${esc(db.shops[filters.shop]||'Все магазины')}</span>`+Object.entries(states).slice(0,4).map(([v,n])=>btn('set-stock:'+id+':'+v,n,stock(p,filters.shop)===v?'check':'')).join('')+btn('shops:'+id,'По магазинам','store'))
+  }
+  if(a==='shops')return edit(id,false,'stock');
+  if(a==='set-stock'){
+    const payload={items:[{id,version:p.version}],action:{kind:'stock',shop:filters.shop||'all',value:arg}};
+    if(!filters.shop&&stock(p)==='mixed')return dialog('Изменить наличие во всех магазинах?',esc(p.name)+' · '+states[arg],'Применить',()=>commit(payload));
+    return commit(payload)
+  }
+  if(a==='expand'){
+    const short=button.closest('.wide').querySelector('.picks').classList.toggle('short');
+    button.textContent=short?'Все категории ('+db.terms.filter(t=>t.kind==='category').length+')':'Свернуть';return
+  }
+  if(a==='editor')return switchEditor(k);
+  if(a==='no-sale'){for(let name of ['sale','start','end'])modal.querySelector('[name='+name+']').value='';dirty=true;return}
+  if(['cover','remove-photo'].includes(a)&&!busy){
+    const removed=editor.photos.splice(id,1);
+    if(a==='cover')editor.photos.unshift(...removed);dirty=true;return gallery()
+  }
+  if(a==='kind'){groupType=k;return directory()}
+  if(a==='term')return editTerm(id);
+  if(a==='browse'){
+    const t=terms.get(id);filters=emptyFilter();filters[t.kind==='category'?'cat':t.kind]=String(id);page=1;here='items';tab='all';chosen.clear();scrollTo(0,0);return render()
+  }
+  if(a==='excel-import'&&db.user.edit)return uploadExcel();
+  if(a==='excel-all')return downloadExcel(db.products);
+  if(a==='excel')return downloadExcel(chosen.size?result.filter(p=>chosen.has(p.id)):result);
+  if(a==='export-all')return download(db.products);
+  if(a==='export'){
+    const rows=chosen.size?result.filter(p=>chosen.has(p.id)):result;
+    const scope=(chosen.size?'выбранные':'по фильтру')+' ('+rows.length+')';
+    const all='весь каталог ('+db.products.length+')';
+    const subset=rows.length&&(chosen.size||rows.length<db.products.length);
+    return popup(button,(subset?btn('excel','Excel · '+scope,'file-spreadsheet'):'')+
+      btn('excel-all','Excel · '+all,'file-spreadsheet')+
+      (db.user.edit?btn('excel-import','Загрузить из Excel','upload'):'')+
+      (subset?btn('csv','CSV · '+scope,'download'):'')+btn('export-all','CSV · '+all,'download')+
+      (db.user.admin?btn('page:config','Каталог в JSON','database-backup'):''))
+  }
+  if(a==='csv')return download(chosen.size?result.filter(p=>chosen.has(p.id)):result);
+  if(a==='undo')return undo(id);
+  if(a==='product-log'||a==='all-ops')return productHistory(id||'');
+  if(a==='older'||a==='newer'){historyOffset+=a==='older'?40:-40;scrollTo(0,0);return historyList()}
+  if(a==='changes'){let r=await api('history?id='+id);return dialog('Операция №'+id,changesHTML(r.changes),'',null,{cancel:'Закрыть'})}
+
+}
+document.addEventListener('click',e=>{
+  pop.hidden=true;
+  const b=e.target.closest('[data-act]');
+  if(b){if(!busy)act(b).catch(error);return}
+  const row=e.target.closest('[data-open]');
+  if(row&&!e.target.closest('input,button,label,a'))edit(+row.dataset.open)
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){pop.hidden=true;document.body.classList.remove('navopen')}
+  if(!modal.open&&e.key==='/'&&$('#search')&&e.target.tagName!=='INPUT'){e.preventDefault();$('#search').focus()}
+});
+window.addEventListener('resize',()=>pop.hidden=true);
+window.addEventListener('scroll',()=>pop.hidden=true);
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+async function start(){
+  if(remotePanel){
+    if(window.top!==window.self){
+      app.textContent='Откройте панель в отдельной вкладке.';
+      return
+    }
+    return signin()
+  }
+  await refresh()
+}
+start().catch(e=>{if(e.message)error(e)});
