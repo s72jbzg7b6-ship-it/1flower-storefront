@@ -33,7 +33,7 @@ const qty=()=>Object.values(cart).reduce((s,q)=>s+q,0)
 const deliveryCost=()=>order.method==='pickup'||total()>=150?0:15
 function updateCounts(){
   for(const el of document.querySelectorAll('[data-count]')){
-    const num=el.dataset.count==='cart'?qty():favorites.length
+    const num=el.dataset.count==='cart'?qty():el.dataset.count==='favorites'?favorites.length:0
     el.hidden=!num
     el.textContent=num>99?'99+':num
   }
