@@ -208,6 +208,17 @@ select{appearance:auto}
 textarea{resize:vertical;height:auto;min-height:76px}
 #form .check{display:flex;align-items:center;gap:10px;min-height:32px}
 .check input{width:19px;height:19px;accent-color:var(--wine);flex-shrink:0}
+.checkout-panel .p-foot .summary{margin-bottom:5px}
+.privacy-check{display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-size:14px;line-height:1.42;padding:6px 0 13px}
+.privacy-check input{margin-top:1px;cursor:pointer}
+.privacy-check .privacy-link{text-decoration-thickness:1px}
+.privacy-error{color:#a11642;font-size:14px;margin:-4px 0 12px}
+.privacy-check input[aria-invalid=true]{outline:2px solid var(--wine);outline-offset:2px}
+@media(max-height:500px){
+ .checkout-panel .p-foot{padding-block:6px calc(7px + var(--safe))}
+ .checkout-panel .p-foot .summary{margin:0}
+ .privacy-check{padding:3px 0 6px}
+}
 .when{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
 #form .when label{margin:0 0 6px}
 #form .summary{font-size:14px}

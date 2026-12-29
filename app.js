@@ -355,7 +355,13 @@ function checkout(){
     ${check('photo','Прислать фото перед отправкой')}
     <label>Комментарий к заказу<textarea rows="2" name="message" maxlength="300" placeholder="Пожелания флористу">${esc(order.message)}</textarea></label>
     <div class="summary"><span>${items(qty())}</span>${money(total())}</div><div class="summary"><span>${pick?'Самовывоз':'Доставка'}</span>${cost?money(cost):'Бесплатно'}</div>
-    </form>`+foot(`<div class="summary"><span>Итого</span><strong>${money(total()+cost)}</strong></div><button type="submit" form="form" class="primary wide">Оформить тестовый заказ</button>`)
+    </form>`+foot(`<div class="summary"><span>Итого</span><strong>${money(total()+cost)}</strong></div>
+      <label class="check privacy-check">
+        <input type="checkbox" required form="form" name="privacy" autocomplete="off" aria-describedby="privacy-error" ${order.privacy?'checked':''}>
+        <span>Даю согласие на обработку персональных данных согласно <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener noreferrer">политике магазина</a></span>
+      </label>
+      <p class="privacy-error" id="privacy-error" role="alert" hidden>Для оформления заказа отметьте согласие.</p>
+      <button type="submit" form="form" class="primary wide">Оформить тестовый заказ</button>`)
 }
 function renderPanel(){
   const [key,id]=current.split('-'),p=byId.get(+id)
@@ -501,6 +507,10 @@ function edit(e){
   if(el.form?.id==='form'&&el.name){
     const k=el.name
     order[k]=el.type==='checkbox'?el.checked:el.value
+    if(k==='privacy'){
+      get('privacy-error').hidden=true
+      el.removeAttribute('aria-invalid')
+    }
     if(k==='shop')get('pickup-map').innerHTML=mapLink(shops[el.selectedIndex])
     el.setCustomValidity('')
     if(['ask','other'].includes(k))draw(true)
@@ -508,6 +518,7 @@ function edit(e){
 }
 function finish(e){
   e.preventDefault()
+  if(!e.target.elements.privacy?.checked){e.target.reportValidity();return}
   for(const el of e.target.querySelectorAll('input[required]')){
     if(!el.value.trim()||el.type==='tel'&&!/^\+?[\d ()-]+$/.test(el.value)||el.type==='tel'&&![10,11,12,13,9].includes(el.value.replace(/\D/g,'').length)){
       el.setCustomValidity(el.type==='tel'?'Введите номер телефона с кодом оператора':'Заполните поле')
@@ -538,6 +549,15 @@ function start(data){
   document.addEventListener('input',edit)
   document.addEventListener('change',e=>{if(e.target.name==='date'&&e.target.value)draw(true)})
   document.addEventListener('submit',finish)
+  panel.addEventListener('invalid',e=>{
+    const el=e.target
+    if(el.name!=='privacy')return
+    e.preventDefault()
+    if(el.form.querySelector(':invalid'))return
+    el.setAttribute('aria-invalid','true')
+    get('privacy-error').hidden=false
+    el.focus({preventScroll:true})
+  },true)
   document.addEventListener('keydown',e=>{if(e.target.id==='find'&&e.key==='Enter'&&get('allFound').textContent)dispatch('results')})
   panel.addEventListener('cancel',e=>{e.preventDefault();back()})
   panel.addEventListener('click',e=>{
