@@ -209,7 +209,7 @@ function photoReview(){
    if(covers.has(key))pairs.unshift({ids:[covers.get(key),p.id],kind:'exact',reason:'Один файл используется как обложка двух товаров.'});
    else covers.set(key,p.id)
  }
- const titles={exact:'Общая обложка',photo:'Повтор фотографии',likely:'Возможный дубль',similar:'Варианты оформления',number:'Совпал номер'};
+ const titles={archived:'Дубль в архиве',exact:'Общая обложка',photo:'Повтор фотографии',likely:'Возможный дубль',similar:'Варианты оформления',number:'Совпал номер'};
  const card=p=>`<div class="pair-item">
    ${btn('photo:'+p.id,`<img loading="lazy" ${picture(p.photos[0])} alt="${esc(p.name)}">`,'','pair-photo','aria-label="Увеличить фото · '+esc(p.name)+'"')}
    <small>${statuses[p.status]} · арт. ${esc(p.code)}</small>
@@ -219,7 +219,8 @@ function photoReview(){
    <div class="pair-grid">${r.ids.map(id=>card(byId.get(id))).join('')}</div>
    <p>${esc(r.reason)}</p></article>`;
  const missing=db.products.filter(photoChecks.photoMissing[1]).length;
- const primary=pairs.filter(r=>r.kind!=='similar'&&r.kind!=='number'),numbers=pairs.filter(r=>r.kind==='number'),other=pairs.filter(r=>r.kind==='similar');
+ const archived=pairs.filter(r=>r.kind==='archived');
+ const primary=pairs.filter(r=>!['similar','number','archived'].includes(r.kind)),numbers=pairs.filter(r=>r.kind==='number'),other=pairs.filter(r=>r.kind==='similar');
  const different=db.products.filter(photoChecks.photoNumber[1]).length;
  const count=db.products.length-missing;
  $('#main').innerHTML=title('Сверка фото')+
@@ -230,6 +231,7 @@ function photoReview(){
  <h2>Проверить на дубли</h2><p class="review-copy">Откройте снимок для увеличения. У похожих композиций могут различаться сорта, размер и упаковка. Перед изменением карточек согласуйте с флористом, какой артикул оставить.</p>
  <div class="pair-list">${primary.map(block).join('')||'<p>Совпадений нет.</p>'}</div>
  ${other.length?`<details class="other-pairs"><summary>Похожие варианты · ${other.length}</summary><div class="pair-list">${other.map(block).join('')}</div></details>` :''}
+ ${archived.length?`<details class="other-pairs"><summary>В архиве после сверки · ${archived.length}</summary><div class="pair-list">${archived.map(block).join('')}</div></details>`:''}
  <h2>Проверить номера</h2><p class="review-copy">Один номер в названии может относиться к разным артикулам.</p>
  ${different?btn('drafts:photoNumber:all','Различаются номер и артикул · '+different,'list','tiny'):''}
  <div class="pair-list">${numbers.map(block).join('')}</div>`

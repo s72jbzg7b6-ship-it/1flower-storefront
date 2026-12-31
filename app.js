@@ -15,7 +15,7 @@ function productMetadata(p){
   if(hrefForProduct(p.id)===initialCanonical){
     for(const k of Object.keys(originalMetadata))if(!p[k]&&originalMetadata[k])p[k]=originalMetadata[k]
   }else if(!metadataRequest){
-    metadataRequest=fetch('product-details.json?v=13',{referrerPolicy:'no-referrer'}).then(r=>{
+    metadataRequest=fetch('product-details.json?v=14',{referrerPolicy:'no-referrer'}).then(r=>{
       if(!r.ok)throw Error()
       return r.json()
     }).then(rows=>{
@@ -1080,7 +1080,7 @@ function start(data,names={}){
   }else get('bar').classList.add('scrolled')
   if(location.hash==='#catalog'||location.hash==='#instagram')readURL()
 }
-Promise.all([fetch('./catalog.json?v=13').then(r=>r.json()),english?fetch('./assets/catalog-en.json').then(r=>r.json()).catch(()=>({})):{}]).then(args=>start(...args)).catch(err=>{
+Promise.all([fetch('./catalog.json?v=14').then(r=>r.json()),english?fetch('./assets/catalog-en.json?v=14').then(r=>r.json()).catch(()=>({})):{}]).then(args=>start(...args)).catch(err=>{
   console.error(err)
   get('products').innerHTML='<div class="empty"><p>Не удалось загрузить каталог.</p><a class="phone-link" href="tel:+375291650055">+375 29 165-00-55</a><p><a href="">Повторить загрузку</a></p></div>'
 })

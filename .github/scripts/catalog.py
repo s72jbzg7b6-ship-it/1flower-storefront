@@ -100,3 +100,20 @@ for p in goods:
  make(page(p),c,[crumbs([(cat(k),meta[k]['heading']),(page(p),name)]),schema],menu,prod=p)
 (site/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join('<url><loc>'+u+'</loc></url>\n' for u in urls)+'</urlset>\n')
 print('SEO pages',len(urls))
+# Keep inbound bookmarks working while removing the duplicate from structured data.
+redirects=json.loads((site/'product-redirects.json').read_text())
+for source_id,target_id in redirects.items():
+ target=next(p for p in goods if p['id']==target_id)
+ assert not any(str(p['id'])==source_id for p in goods)
+ dest=base+page(target)
+ link_label=escape(productName(target))
+ url='../'+str(target_id)+'/'
+ page_dir=site/'products'/source_id
+ page_dir.mkdir(parents=True,exist_ok=True)
+ (page_dir/'index.html').write_text(f'''<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{link_label} | 1flower.by</title><meta name="robots" content="noindex,follow">
+<link rel="canonical" href="{dest}"><meta http-equiv="refresh" content="0;url={url}">
+</head><body><p>Карточка переехала. <a href="{url}">{link_label}</a></p></body></html>
+''')

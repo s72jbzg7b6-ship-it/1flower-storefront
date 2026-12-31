@@ -15,7 +15,18 @@ titles=set()
 descs=set()
 reached=set()
 allhtml=list(site.rglob('*.html'))
-assert len(allhtml)==len(sitemap)+3
+redirects=json.loads((site/'product-redirects.json').read_text())
+assert len(allhtml)==len(sitemap)+3+len(redirects)
+for key,to in redirects.items():
+ assert key.isdigit() and int(key) not in products and to in products
+ assert base+'products/'+key+'/' not in sitemap
+ path=site/'products'/key/'index.html'
+ doc=BeautifulSoup(path.read_text(),'html.parser')
+ assert doc.select_one('link[rel=canonical]')['href']==base+'products/'+str(to)+'/'
+ assert doc.select_one('meta[http-equiv=refresh]')['content']=='0;url=../'+str(to)+'/'
+ assert doc.a['href']=='../'+str(to)+'/' and 'noindex' in doc.select_one('meta[name=robots]')['content']
+ assert not doc.select('script[type="application/ld+json"]')
+ allhtml.remove(path)
 assert 'noindex' in (site/'admin/index.html').read_text()
 for file in allhtml:
  if file.parent.name=="admin":continue
@@ -61,5 +72,8 @@ for path in links:
  f=site/path
  assert f.exists(),f
  if f.is_dir():assert (f/'index.html').is_file(),f
-assert len(list((site/'photos').glob('*.webp')))==len(products) and len(list((site/'thumbs').glob('*.webp')))==len(products)
+for folder in ['photos','thumbs']:
+ assert {int(f.stem) for f in (site/folder).glob('*.webp')}==set(products)|set(map(int,redirects))
+assert not any('products/'+k+'/' in links for k in redirects)
+assert len({metadata[k]['seoDescription'].casefold() for k in metadata})==len(products)
 print('OK',len(titles),'unique titles and descriptions, H1, noindex;',len(links),'unique site paths;',len(sitemap),'canonicals & JSON-LD including',len(reached),'linked products')
