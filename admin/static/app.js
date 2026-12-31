@@ -17,7 +17,7 @@ const brand=`<div class="brand"><img src="./static/flower.svg" alt=""><div>1flow
 const kinds={category:'Категории',flower:'Цветы',color:'Цвета',size:'Длина',occasion:'Поводы'};
 const statuses={active:'Активен',draft:'Черновик',archive:'В архиве'};
 const states={check:'Уточнить',today:'Сегодня',order:'Под заказ',pause:'На паузе',mixed:'По точкам'};
-const pages={quality:'Качество каталога',stats:'Статистика',staff:'Сотрудники',items:'Товары',photos:'Фотографии',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
+const pages={review:'Сверка фото',quality:'Качество каталога',stats:'Статистика',staff:'Сотрудники',items:'Товары',photos:'Фотографии',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
 const tabs={all:'Все товары',active:'Активные',draft:'Черновики',archive:'Архив'};
 // The overview mixes formats from the store's 27 featured items. No merchandising fields are written.
 const overview=[1741,1666,1724,1723,1737,1745,1578,1612,1781,1699,1705,1597,1634,1790,1774,1614,1482,1436,1444,1422,1345,1122,1498,1344,1390,1353,1683];
@@ -105,11 +105,12 @@ async function refresh(){
   byId=new Map(db.products.map(p=>[p.id,p]));
   terms=new Map(db.terms.map(t=>[t.id,t]));
   for(let p of db.products){
-    p.search=norm([p.name,p.code,p.summary,p.description,p.details.tags,p.details.recipe,p.ingredients?.length?recipeText(p.ingredients):"",...p.terms.map(id=>terms.get(id)?.name)].join(' '));
+    p.search=norm([p.name,p.code,p.summary,p.description,p.details.tags,p.details.recipe,p.photoDraft?.composition,p.photoDraft?.tone,p.ingredients?.length?recipeText(p.ingredients):"",...p.terms.map(id=>terms.get(id)?.name)].join(' '));
   }
   chosen.clear();
   const linked=location.hash.match(/^#photo\/([a-f0-9]{64}\.(?:jpg|png|webp))$/);
   if(linked||location.hash==='#photos')here='photos';
+  if(location.hash==='#review')here='review';
   await render();
   if(linked&&db)showOriginal(linked[1])
 }
@@ -118,8 +119,8 @@ async function render(){
   document.body.classList.remove('navopen');
   document.title=pages[here]+' · 1flower.by';
   app.innerHTML=`<div class="shade" data-act="nav"></div><aside>${brand}
-  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+(db.user.admin?btn('orders','Заказы','box'):'')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}</div>
-  <div class="nav-title">Подборки</div><div class="nav shortcuts">${btn('preset:sale','Акции','percent')}${btn('preset:noCat','Без категории <span class="badge">'+db.products.filter(p=>p.status==='active'&&!category(p).length).length+'</span>','folder') }${btn('preset:noFlower','Без отметок о цветах','flower-2')}${db.units?btn('preset:noRecipe','Без рецептуры <span class="badge">'+db.products.filter(p=>!p.ingredients?.length).length+'</span>','list'):''}${btn('preset:review','На проверку <span class="badge">'+db.products.filter(needsReview).length+'</span>','circle-alert')}</div>
+  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+nav('review','flower-2')+(db.user.admin?btn('orders','Заказы','box'):'')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}</div>
+  <div class="nav-title">Подборки</div><div class="nav shortcuts">${btn('preset:sale','Акции','percent')}${btn('preset:noCat','Без категории <span class="badge">'+db.products.filter(p=>p.status==='active'&&!category(p).length).length+'</span>','folder') }${btn('preset:noFlower','Без отметок о цветах','flower-2')}${db.units?btn('preset:noRecipe','Нет норм расхода <span class="badge">'+db.products.filter(p=>!p.ingredients?.length).length+'</span>','list'):''}${btn('preset:review','Метки состава <span class="badge">'+db.products.filter(needsReview).length+'</span>','circle-alert')}</div>
   <div class="nav-title">Управление</div><div class="nav">${db.user.admin?nav('stats','list')+nav('staff','circle-user-round')+nav('log','history')+nav('config','settings'):btn('logout','Выйти','log-out')}</div>
   <div class="side-art"></div><div class="sidebar-foot">${db.user.admin?`<a href="/api/backup" class="side-backup" download>${ic('database-backup')} Каталог в JSON</a>`:''}</div></aside>
   <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt="">1flower.by</div><div class="desktop flex" id="head-tools"><span>${['items','photos','groups','terms'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
@@ -128,9 +129,11 @@ async function render(){
   if(here==='photos'){
     history.replaceState(null,'','#photos');
     photoLibrary().catch(error)
-  }else if(location.hash==='#photos')history.replaceState(null,'',location.pathname);
+  }else if(here==='review')history.replaceState(null,'','#review');
+  else if(['#photos','#review'].includes(location.hash))history.replaceState(null,'',location.pathname);
   if(here==='items')catalog();
   if(here==='quality')qualityBoard();
+  if(here==='review')photoReview();
   if(here==='groups'||here==='terms')directory();
   if(here==='log')await historyList();
   if(here==='stats'&&db.user.admin)await statistics();
@@ -184,8 +187,83 @@ function priced(p){
   return !!(d.sale&&(!d.start||d.start<=db.today)&&(!d.end||d.end>=db.today))
 }
 const priceOf=p=>Number(priced(p)?p.details.sale:p.price);
+// Suggestions remain separate from measured dimensions, filters and stock deductions.
+const photoChecks={
+ photoUncertain:['Сложный состав',p=>p.photoDraft?.uncertain&&!p.photoDraft.verified,'recipe'],
+ photoPending:['Ожидают сверки',p=>p.photoDraft&&!p.photoDraft.verified,'recipe'],
+ photoChecked:['Сверены флористом',p=>p.photoDraft?.verified,'recipe'],
+ photoNumber:['Расхождение номеров',p=>{
+   const n=p.name.match(/№\s*(\d+)/)?.[1],code=p.code.match(/^\d+/)?.[0];
+   return !!n&&!!code&&n!==code
+ },'main'],
+ photoMissing:['Нет оценки для обложки',p=>!p.photoDraft,'recipe']
+};
+function photoReview(){
+ const pending=db.products.filter(photoChecks.photoPending[1]);
+ const tile=(key,scope,label)=>btn('drafts:'+key+':'+scope,
+   '<strong>'+db.products.filter(p=>(scope==='all'||p.status===scope)&&photoChecks[key][1](p)).length+'</strong><span>'+label+'</span>','','work-kpi');
+ const pairs=[...(db.photoPairs||[])],covers=new Map();
+ for(const p of db.products){
+   const key=p.photos[0];
+   if(!key)continue;
+   if(covers.has(key))pairs.unshift({ids:[covers.get(key),p.id],kind:'exact',reason:'Один файл используется как обложка двух товаров.'});
+   else covers.set(key,p.id)
+ }
+ const titles={exact:'Общая обложка',photo:'Повтор фотографии',likely:'Возможный дубль',similar:'Варианты оформления',number:'Совпал номер'};
+ const card=p=>`<div class="pair-item">
+   ${btn('photo:'+p.id,`<img loading="lazy" ${picture(p.photos[0])} alt="${esc(p.name)}">`,'','pair-photo','aria-label="Увеличить фото · '+esc(p.name)+'"')}
+   <small>${statuses[p.status]} · арт. ${esc(p.code)}</small>
+   <b>${esc(p.name)}</b>${priceTag(p)}
+   ${btn('recipe:'+p.id,p.photoDraft?.verified?'Сверено':'Состав',p.photoDraft?.verified?'check':'flower-2','tiny')}</div>`;
+ const block=r=>`<article class="card pair-card"><h3>${titles[r.kind]}</h3>
+   <div class="pair-grid">${r.ids.map(id=>card(byId.get(id))).join('')}</div>
+   <p>${esc(r.reason)}</p></article>`;
+ const missing=db.products.filter(photoChecks.photoMissing[1]).length;
+ const primary=pairs.filter(r=>r.kind!=='similar'&&r.kind!=='number'),numbers=pairs.filter(r=>r.kind==='number'),other=pairs.filter(r=>r.kind==='similar');
+ const different=db.products.filter(photoChecks.photoNumber[1]).length;
+ const count=db.products.length-missing;
+ $('#main').innerHTML=title('Сверка фото')+
+ `<div class="review-intro"><div><b>Сверено флористами ${count-pending.length} из ${count}</b>
+ <p>Откройте подборку, исправьте состав и размеры во вкладке «Состав» и отметьте проверку. Оценки видны только сотрудникам.</p></div>
+ ${missing?btn('drafts:photoMissing:all','Без оценки · '+missing):''}</div>
+ <div class="work-grid">${tile('photoUncertain','all','Сложный состав')}${tile('photoPending','active','К сверке · активные')}${tile('photoPending','archive','К сверке · архив')}${tile('photoChecked','all','Сверены флористом')}</div>
+ <h2>Проверить на дубли</h2><p class="review-copy">Откройте снимок для увеличения. У похожих композиций могут различаться сорта, размер и упаковка. Перед изменением карточек согласуйте с флористом, какой артикул оставить.</p>
+ <div class="pair-list">${primary.map(block).join('')||'<p>Совпадений нет.</p>'}</div>
+ ${other.length?`<details class="other-pairs"><summary>Похожие варианты · ${other.length}</summary><div class="pair-list">${other.map(block).join('')}</div></details>` :''}
+ <h2>Проверить номера</h2><p class="review-copy">Один номер в названии может относиться к разным артикулам.</p>
+ ${different?btn('drafts:photoNumber:all','Различаются номер и артикул · '+different,'list','tiny'):''}
+ <div class="pair-list">${numbers.map(block).join('')}</div>`
+}
+function draftPanel(p){
+ const d=p.photoDraft;
+ if(!d)return '';
+ const size=(k,label)=>field(label,input('estimate'+k[0].toUpperCase()+k.slice(1),d[k],'maxlength="24" placeholder="25–35"'));
+ return `<section class="wide estimate">
+ <div class="estimate-info">
+ <a href="${photoBase+d.photo}" target="_blank" rel="noopener" title="Открыть исходный снимок"><img ${picture(d.photo,'original')} alt="${esc(p.name)}"></a>
+ <div><small>${esc(p.name)} · ${esc(p.code)}</small><h3>Оценка по фото</h3>
+ ${d.uncertain&&!d.verified?'<b>Уточнить состав</b>':''}
+ <p>${esc(d.format)}. Размеры с оформлением. На фото нет масштаба. Высоту нужно уточнить при сборке.</p></div></div>
+ ${field('Предполагаемый состав',area('estimateComposition',d.composition,'maxlength="1500" rows="3"'),true)}
+ <div class="estimate-sizes">${size('width','Ширина, см')}${size('height','Высота, см')}</div>
+ ${field('Цветовые акценты',input('estimateTone',d.tone,'maxlength="120"'))}
+ ${field('Комментарий к фото',area('estimateNote',d.note,'rows="2" maxlength="800" placeholder="Что уточнить при сборке"'))}
+ <label class="flex"><input type="checkbox" name="estimateVerified" ${d.verified?'checked':''}> Сверено флористом</label>
+ <small>Только для сотрудников. Оценка по фото и описанию не меняет витрину, складскую рецептуру и замеры.</small></section>
+ <div class="wide hint" id="replaced-photo" hidden>Обложка изменилась. Оценка относится к прежней фотографии.</div>`
+}
+function readDraft(p,v,form){
+ const d=p.photoDraft;
+ if(!d||!can('recipe'))return;
+ const next={...d,composition:v.estimateComposition,tone:v.estimateTone,note:v.estimateNote,
+   width:v.estimateWidth,height:v.estimateHeight,verified:form.elements.estimateVerified.checked};
+ if(JSON.stringify(next)===JSON.stringify(d))return;
+ if(p.photos[0]!==d.photo)throw Error('Сначала сохраните исправления к исходной фотографии. Затем смените обложку.');
+ return next
+}
+
 const checks={
- review:['Проверить состав',p=>needsReview(p),'recipe','Сверьте с фото и удалите пометку после проверки.'],
+ review:['Проверить метки состава',p=>needsReview(p),'recipe','Сверьте цветы для фильтров. Снимите пометку в заметках, когда будете готовы обновить витрину.'],
  noCat:['Нет категории',p=>!category(p).length,'main','Укажите формат, чтобы товар появился в нужном разделе.'],
  noSeo:['Нет заголовка или описания для поиска',p=>!p.details.title||!p.details.meta,'seo','Заполните пустые поля и посмотрите пример выдачи.'],
  unconfirmed:['Наличие не проверено',p=>Object.keys(db.shops).some(k=>stock(p,k)==='check'),'stock','Проверьте доступность в каждой точке.'],
@@ -194,14 +272,15 @@ const checks={
  onePhoto:['Одно фото',p=>p.photos.length===1,'main','Добавьте второй ракурс или фото в руках для масштаба.'],
  noAlt:['Нет подписи к фото',p=>!p.details.alt,'seo','Проверьте автоматически предложенное описание.'],
  noTime:['Нет времени сборки',p=>!p.details.minutes,'main','Оцените обычную длительность сборки в минутах.'],
- held:['На паузе во всех точках',p=>stock(p)==='pause','stock','Скрыты из выдачи при обновлении витрины.']
+ held:['На паузе во всех точках',p=>stock(p)==='pause','stock','Скрыты из выдачи при обновлении витрины.'],
+ ...photoChecks
 };
 function qualityBoard(){
  const list=db.products.filter(p=>p.status==='active');
- const groups=Object.entries(checks).map(([k,[name,test,pane,hint]])=>({k,name,pane,hint,rows:list.filter(test)}));
+ const groups=Object.entries(checks).filter(([k])=>!Object.hasOwn(photoChecks,k)).map(([k,[name,test,pane,hint]])=>({k,name,pane,hint,rows:list.filter(test)}));
  const feature=(label,n,key)=>btn('queue:'+key,'<strong>'+n+'</strong><span>'+label+'</span>','','work-kpi');
- $('#main').innerHTML=title('Качество каталога',db.user.admin?btn('orders','Заказы','package','primary'):'')+
- `<div class="work-grid">${feature('Активные',list.length,'')}${feature('Проверить состав',groups[0].rows.length,'review')}${feature('Без SEO',groups[2].rows.length,'noSeo')}${feature('Уточнить наличие',groups[3].rows.length,'unconfirmed')}</div>
+ $('#main').innerHTML=title('Качество каталога',btn('page:review','Сверка фото','flower-2','primary')+(db.user.admin?btn('orders','Заказы','package'):''))+
+ `<div class="work-grid">${feature('Активные',list.length,'')}${feature('Метки состава',groups[0].rows.length,'review')}${feature('Без SEO',groups[2].rows.length,'noSeo')}${feature('Уточнить наличие',groups[3].rows.length,'unconfirmed')}</div>
  <div class="card pad work-board"><h2>Очередь проверки</h2><p>Только активные позиции. Один товар может попасть в несколько списков.</p>
  ${groups.map(g=>`<div class="work-row"><div><strong>${g.name}</strong><small>${g.hint}</small></div>
  <div><progress aria-label="${g.name}" max="${list.length||1}" value="${g.rows.length}"></progress></div>
@@ -247,7 +326,7 @@ function matches(p){
   return true
 }
 const needsReview=p=>p.details.notes?.includes('Уточнить состав по фото у флориста.');
-const issues={...Object.fromEntries(Object.entries(checks).map(([k,v])=>[k,v[0]])),review:'На проверку',noCat:'Без категории',noPhoto:'Без фото',noFlower:'Без отметок о цветах',noRecipe:'Без рецептуры',recipe:'С рецептурой',noSeo:'Без SEO-полей',sale:'Акция сейчас',season:'Сезонные'};
+const issues={...Object.fromEntries(Object.entries(checks).map(([k,v])=>[k,v[0]])),review:'Метки состава',noCat:'Без категории',noPhoto:'Без фото',noFlower:'Без отметок о цветах',noRecipe:'Без рецептуры',recipe:'С рецептурой',noSeo:'Без SEO-полей',sale:'Акция сейчас',season:'Сезонные'};
 const image=(p)=>p.photos.length?`<img class="thumb" loading="lazy" ${picture(p.photos[0])} alt="${esc(p.name)}" data-act="photo:${p.id}">`:`<span class="thumb">${ic('image')}</span>`;
 const pill=p=>`<span class="pill ${p.status}"><span class="dot"></span>${statuses[p.status]}</span>`;
 const priceTag=p=>`<span class="price">${priced(p)?`<del>${fmt(p.price)}</del>`:''}${fmt(priceOf(p))} <small>BYN</small></span>`;
@@ -428,7 +507,7 @@ function switchEditor(k){
 function edit(id=0,copy=false,focus='main'){
   let p=id?structuredClone(byId.get(id)):{name:'',code:'',status:'draft',price:'',summary:'',description:'',photos:[],terms:[],availability:{},details:{}};
   if(copy){
-    delete p.id;delete p.version;delete p.legacy;
+    delete p.id;delete p.version;delete p.legacy;delete p.photoDraft;
     p.code='';p.status='draft';p.name='Копия · '+p.name;p.availability={};
     for(let k of ['alias','title','meta','h1','sale','start','end','season_from','season_to'])delete p.details[k]
   }
@@ -448,8 +527,8 @@ function edit(id=0,copy=false,focus='main'){
     ${field('Краткое описание',area('summary',p.summary,'maxlength="5000"'),true)}
     ${field('Описание товара',area('description',p.description,'maxlength="30000"'),true)}
     ${p.legacy?`<small class="wide">ID OpenCart ${p.legacy} · Изменено ${time(p.updated)}</small>`:''}`,
-    recipe:recipePanel()+field('Описание состава и упаковки',area('recipe',d.recipe,'placeholder="Описание для флориста"'),true)+picks('flower','Цветы для фильтров',p)+picks('color','Цветовая гамма',p)+picks('size','Длина стебля',p)+picks('occasion','Поводы',p)+
-    extra('diameter','Диаметр, см')+extra('height','Высота, см')+
+    recipe:draftPanel(p)+recipePanel()+field('Описание состава и упаковки',area('recipe',d.recipe,'placeholder="Описание для флориста"'),true)+picks('flower','Цветы для фильтров',p)+picks('color','Цветовая гамма',p)+picks('size','Длина стебля',p)+picks('occasion','Поводы',p)+
+    '<h3 class="wide">Замеры для витрины</h3>'+extra('diameter','Диаметр, см')+extra('height','Высота, см')+
     field('Допустимые замены',area('replace',d.replace),true)+field('Заметка для сотрудников',area('notes',d.notes),true),
     price:`<div class="wide hint">Основная цена задаётся во вкладке «Основное». Акция действует включительно по дату окончания, по времени Минска. Пустая граница означает отсутствие ограничения.</div>
     ${extra('sale','Акционная цена, BYN',true,moneyAttr)}
@@ -475,6 +554,8 @@ function edit(id=0,copy=false,focus='main'){
     for(let k of ['name','code','price','status','summary','description'])item[k]=v[k];
     for(let k of Object.keys(db.shops))if(v[k]!=='check')item.availability[k]=v[k];
     if(db.units)item.ingredients=readIngredients();
+    const revision=readDraft(p,v,form);
+    if(revision)item.photoDraft=revision;
     if(!db.user.admin){
       if(!p.id)for(const key of ['alias','title','h1','meta','alt','tags'])delete details[key];
       if(p.id&&!can('stock'))item.availability=p.availability
@@ -500,6 +581,10 @@ async function photoPreview(file){
 }
 function gallery(){
   const p=editor;
+  if(p.photoDraft){
+    const changed=p.photos[0]!==p.photoDraft.photo;
+    $('.estimate').hidden=changed;$('#replaced-photo').hidden=!changed
+  }
   const pics=p.photos.map((f,i)=>`<div class="photo"><a target="_blank" rel="noopener" href="${photoBase+f}"><img ${picture(f)} alt="Фото ${i+1}"></a>${i===0?'<span>Обложка</span>':''}
   ${can('photos')?`<div class="flex">${i?icon('cover:'+i,'Сделать обложкой','star'):''}${icon('remove-photo:'+i,'Убрать из карточки','trash-2')}</div>`:''}</div>`);
   const add=(can('photos')&&p.photos.length<10?`<label class="add-photo">${ic('camera')}Добавить фото · ${p.photos.length}/10<input type="file" id="file" hidden accept="image/jpeg,image/png,image/webp" multiple></label>`:'');
@@ -537,6 +622,7 @@ function compare(before,after){
     if(a!==b)lines.push(name+' · '+states[a]+' → '+states[b])
   }
   diff('ingredients','Рецептура',recipeText);
+  diff('photoDraft','Сверка фото',v=>v?[v.composition,v.tone,v.width+' × '+v.height+' см',v.note,v.verified?'Сверено':'Черновик'].filter(Boolean).join(' · '):'Исходная оценка');
   diff('terms','Группы',v=>v.map(i=>terms.get(i)?.name).join(', ')||'—');
   diff('name','Название');diff('code','Артикул');
   diff('description','Описание');diff('summary','Анонс');
@@ -855,6 +941,7 @@ async function act(button){
   if(a==='view'){localStorage.flowerView=view=k;return catalog()}
   if(a==='sortmenu')return popup(button,Object.entries(sorts).slice(0,7).map(([v,t])=>btn('order:'+v,t,order+':'+direction===v?'check':'')).join(''));
   if(a==='sort'||a==='order'){direction=a==='order'?Number(arg):order===k?-direction:1;order=k;localStorage.sortKey=k;localStorage.sortDir=direction;page=1;return showList()}
+  if(a==='drafts'){filters=emptyFilter();filters.issue=k;tab=arg;here='items';page=1;chosen.clear();scrollTo(0,0);return render()}
   if(a==='queue'){filters=emptyFilter();filters.issue=k;tab='active';here='items';page=1;chosen.clear();scrollTo(0,0);return render()}
   if(a==='preset'){tab=['review','noRecipe'].includes(k)?'all':'active';filters=emptyFilter();filters.issue=k;page=1;here='items';chosen.clear();scrollTo(0,0);return render()}
   if(['go','prev','next'].includes(a)){page=a==='go'?id:page+(a==='prev'?-1:1);showList();scrollTo(0,0);return}
