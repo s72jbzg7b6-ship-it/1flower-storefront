@@ -7,6 +7,7 @@ const money = v=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:2})+' 
 const forms=(v,one,two,many)=>v+' '+(v%100>10&&v%100<15?many:v%10===1?one:v%10>1&&v%10<5?two:many)
 const items=n=>english?n+' item'+(n===1?'':'s'):forms(n,'товар','товара','товаров')
 const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]+/g,' ').trim()
+const initialCanonical=document.querySelector('link[rel=canonical]').href
 const seoData=JSON.parse(get('catalog-meta').textContent)
 const categories=[[0,'Все цветы'],[88,'Букеты',1741],[120,'В коробке',1745],[96,'В корзине',1705],[95,'В сумочке',1666],[89,'Свадебные',1780],[132,'VIP',1634],[125,'Зимние',1790]]
 const flowers=[[74,'Розы'],[59,'Пионовидные розы'],[70,'Пионы'],[62,'Гортензия'],[67,'Герберы'],[65,'Орхидеи'],[71,'Эустома'],[66,'Хризантемы'],[72,'Гвоздики'],[68,'Альстромерия'],[61,'Ромашки'],[69,'Ирисы']]
@@ -15,7 +16,7 @@ const slugs={88:'bukety',120:'v-korobke',96:'v-korzine',95:'v-sumochke',89:'svad
 const baseURL=new URL('./',document.baseURI)
 $('base').href=baseURL.href
 const hrefForCategory=k=>new URL(k?'catalog/'+slugs[k]+'/':'./',baseURL).href
-const hrefForProduct=id=>new URL('products/'+id+'/',baseURL).href
+const hrefForProduct=id=>new URL(byId.get(+id)?.dynamic?'#product-'+id:'products/'+id+'/',baseURL).href
 const panelURL=key=>key.startsWith('product-')?hrefForProduct(key.slice(8)):hrefForCategory(category)+'#'+key
 function tagHeading(element,name){
   if(element.tagName===name.toUpperCase())return
@@ -28,6 +29,18 @@ function pageState(){
   const p=current.startsWith('product-')?byId.get(+current.slice(8)):null
   const c=category&&seoData.categories[category]
   const target=p?hrefForProduct(p.id):hrefForCategory(category)
+  const data=$('script[type="application/ld+json"]')
+  if(!data.dataset.initial)data.dataset.initial=data.textContent
+  const onOriginal=target===initialCanonical&&!p?.dynamic
+  if(p){
+    const place=categories.find(([k])=>k&&p.tags.includes(k))?.[0]
+    const path=[['Главная',baseURL.href],...(place?[[seoData.categories[place].heading,hrefForCategory(place)]]:[]),[p.title,target]]
+    const graph=[{'@type':'BreadcrumbList',itemListElement:path.map(([name,item],i)=>({'@type':'ListItem',name,item,position:i+1}))},
+      {'@type':'Product',name:p.title+' №'+p.number,sku:p.number,url:target,image:photoList(p).map(src=>new URL(src,baseURL).href),description:p.about||p.seoDescription||p.title}]
+    if(!p.unavailable)graph[1].offers={'@type':'Offer',price:p.price.toFixed(2),priceCurrency:'BYN',url:target,seller:{'@type':'Organization',name:'ООО «Цикас»'}}
+    data.textContent=JSON.stringify({'@context':'https://schema.org','@graph':graph})
+  }else if(onOriginal)data.textContent=data.dataset.initial
+  else data.textContent=JSON.stringify({'@context':'https://schema.org','@type':c?'CollectionPage':'WebSite',name:c?.heading||'1flower.by',url:target})
   tagHeading(get('hero-heading'),p||category?'div':'h1')
   tagHeading(get('heading'),category&&!p?'h1':'h2')
   const title=p?(p.seoTitle||p.title+' №'+p.number+' в Минске | 1flower.by'):c?.title||seoData.title
@@ -35,8 +48,8 @@ function pageState(){
   document.title=english?(p?p.title+' · 1flower.by':'Flowers in Minsk · 1flower.by'):title
   $('link[rel=canonical]').href=target
   $('meta[name=description]').content=description
-  for(const [name,value] of Object.entries({title,description,url:target,type:p?'product':'website',image:new URL(p?'photos/'+p.id+'.webp':c?.image||'assets/hero-1200.webp',baseURL).href}))$('meta[property="og:'+name+'"]').content=value
-  if(!current&&location.href!==target&&!['#instagram','#catalog'].includes(location.hash))history.replaceState(null,'',target)
+  for(const [name,value] of Object.entries({title,description,url:target,type:p?'product':'website',image:new URL(p?photoList(p)[0]:c?.image||'assets/hero-1200.webp',baseURL).href}))$('meta[property="og:'+name+'"]').content=value
+  if(!current&&!/^#product-\d+$/.test(location.hash)&&location.href!==selectionURL()&&!['#instagram','#catalog'].includes(location.hash))history.replaceState(null,'',selectionURL())
 }
 function updateCatalogTitle(){
   const c=category&&seoData.categories[category]
@@ -142,15 +155,16 @@ function social(){
     profile.classList.add('ready')
   })
 }
-const blank=()=>({min:'',max:'',flowers:[],events:[]})
+const blank=()=>({min:'',max:'',flowers:[],events:[],colors:[],delivered:false})
 let goods=[],byId=new Map(),category=0,sort=0,query='',filters=blank(),draft,limit=20
-let cart={},favorites=[],current='',searchTerm='',order={},lastOrder=null,toastTimer,focusOrigin
+let cartNotice=''
+let pendingBag={},pendingFav=[],cart={},favorites=[],current='',searchTerm='',order={},lastOrder=null,toastTimer,focusOrigin
 const panel=get('panel')
 function read(name,fallback){
   try{return JSON.parse(localStorage['1flower.'+name])??fallback}catch{return fallback}
 }
 function save(){
-  try{localStorage['1flower.bag']=JSON.stringify(cart);localStorage['1flower.fav']=JSON.stringify(favorites)}catch{}
+  try{localStorage['1flower.bag']=JSON.stringify({...pendingBag,...cart});localStorage['1flower.fav']=JSON.stringify([...new Set([...pendingFav,...favorites])])}catch{}
 }
 const entries=()=>Object.entries(cart).reverse().map(([id,q])=>[byId.get(+id),q])
 const total=()=>entries().reduce((s,[p,q])=>s+Math.round(p.price*100)*q,0)/100
@@ -174,20 +188,86 @@ function navigation(){
   const actions=nav('favorites','heart','Избранное')+nav('cart','shopping-bag','Корзина')
   get('actions').innerHTML=actions
   get('bar').innerHTML=nav('home','house','Главная')+nav('catalog','layout-grid','Каталог')+actions
-  get('categories').innerHTML=categories.map(([id,n,p])=>`<a class="chip" href="${hrefForCategory(id)}" data-cat="${id}">${p?`<img src="thumbs/${p}.webp" alt="">`:icon('layout-grid')}${n}</a>`).join('')
+  get('categories').innerHTML=categories.map(([id,n,p])=>`<a class="chip" href="${hrefForCategory(id)}" data-cat="${id}">${p?`<img width="100" height="100" src="assets/nav-${p}.webp" alt="">`:icon('layout-grid')}${n}</a>`).join('')
 }
-function match(p,q){
-  return norm(q).split(' ').every(k=>/^\d+$/.test(k)?p.number.includes(k):p.search.includes(k))
+const tr=(ru,en)=>english?en:ru
+const withCourier=price=>Math.round((price+(price<150?15:0))*100)/100
+const quote=(p,f=filters)=>f.delivered?withCourier(p.price):p.price
+const palettes=[['Розовый','Pink'],['Белый','White'],['Кремовый','Cream'],['Красный','Red'],['Бордовый','Burgundy'],['Персиковый','Peach'],['Сиреневый','Lilac'],['Голубой','Sky blue'],['Оранжевый','Orange'],['Зеленый','Green'],['Фиолетовый','Violet'],['Малиновый','Raspberry'],['Синий','Blue'],['Коричневый','Brown'],['Микс','Mixed']]
+const colorLabel=id=>palettes[id]?.[english?1:0]||''
+const ranges=[[0,100],[100,150],[150,250],[250,0]]
+const rangeLabel=([lo,hi])=>!lo?tr('До ','Up to ')+hi:!hi?tr('От ','From ')+lo:lo+' – '+hi
+const queryWords=q=>norm(q).split(' ').filter(Boolean).map(k=>k.replace(/^роз(а|ы|у|е|ой|ам|ами|ах)$/,'роз').replace(/^(пион|гербер|хризантем|гортензи|эустом|орхиде|гвоздик|тюльпан|альстромери|ранункулюс|ромашк|ирис)(и|ы|а|ов|ей|я|ю|ами|у|е|й|ой)$/,'$1').replace(/^букет(ы|ов|а)?$/,'букет'))
+let seen=[],finderCat=0
+const aliases=new Map([['роз','rose'],['пион','peony'],['гербер','gerbera'],['гортензи','hydrangea'],['букет','bouquet'],['эустом','lisianthus'],['орхиде','orchid'],['хризантем','chrysanthemum'],['коробк','box'],['свадеб','bridal'],['ирис','iris'],['гвоздик','carnation'],['сумочк','bag'],['корзин','basket']])
+// Only intentionally selected catalog options go in a shared link. Never copy free text or checkout data.
+function selectionURL(){
+ const url=new URL(hrefForCategory(category)),s=url.searchParams
+ for(const k of ['min','max','flowers','events','colors'])if(String(filters[k]))s.set(k,String(filters[k]))
+ if(sort)s.set('sort',String(sort))
+ if(filters.delivered)s.set('courier','1')
+ return url.href
+}
+function restoreSelection(){
+ const s=new URL(location.href).searchParams
+ for(const k of ['min','max']){
+   const raw=s.get(k)
+   if(raw&&/^\d{1,6}(\.\d{1,2})?$/.test(raw))filters[k]=raw
+ }
+ for(const [k,allowed] of [['flowers',flowers],['events',events],['colors',palettes.map((_,i)=>[i])]]){
+   const requested=new Set((s.get(k)||'').split(',').filter(Boolean))
+   filters[k]=allowed.filter(([n])=>requested.has(String(n))).map(([n])=>n)
+ }
+ if(/^[1-3]$/.test(s.get('sort')))sort=Number(s.get('sort'))
+ filters.delivered=s.get('courier')==='1'
+}
+function priceStrip(){
+ const selected=([l,h])=>+filters.min===l&&+filters.max===h
+ get('budget').innerHTML=`<div class="budget-list"><span>BYN</span>${ranges.map(r=>`<button data-budget="${r}" aria-pressed="${selected(r)}">${rangeLabel(r)}</button>`).join('')}</div>
+ <button class="delivery-toggle" data-go="quote" role="switch" aria-checked="${filters.delivered}"><i></i>${tr('С доставкой','Include delivery')}</button>`
+}
+function featureRow(list){
+ return list.map(p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}"><img src="${cover(p)}" loading="lazy" decoding="async" width="160" height="160" alt="${esc(p.title)}"><span>№${esc(p.number)}</span><b>${money(p.price)}</b></a>`).join('')
+}
+function remember(p){
+ seen=[p,...seen.filter(t=>t!==p)].slice(0,6)
+ const el=get('seen')
+ el.hidden=false
+ el.innerHTML=`<div class="row"><h2>${tr('Вы смотрели','Recently viewed')}</h2><button data-go="forget">${tr('Очистить','Clear')}</button></div><div class="suggestions">${featureRow(seen)}</div>`
+}
+function productInfo(p){
+ const attrs=[[p.diameter,tr('Диаметр','Diameter'),tr('см','cm')],[p.height,tr('Высота','Height'),tr('см','cm')],[p.minutes,tr('Сборка','Preparation'),tr('мин','min')]].filter(v=>v[0])
+ const box=p.tags.some(t=>[120,96,95].includes(t))
+ const care=box?tr('Держите композицию вдали от батарей и солнца. Если внутри есть флористическая губка, понемногу добавляйте воду прямо на неё.','Keep away from heat and sun. If there is floral foam inside, gently add water directly to the foam.'):
+ tr('Подрежьте стебли перед тем, как поставить букет в чистую вазу. Уберите листья ниже уровня воды. Меняйте воду ежедневно.','Trim stems before placing them in a clean vase. Remove submerged leaves and change the water daily.')
+ const availability={today:tr('Сегодня','Today'),order:tr('Под заказ','By order'),check:tr('Уточнить','Check first'),pause:tr('Недоступно','Unavailable')}
+ const score=x=>p.tags.filter(k=>x.tags.includes(k)).length*12-Math.abs(x.price-p.price)/10
+ const similar=goods.filter(x=>x.id!==p.id&&!x.unavailable&&x.tags.some(k=>p.tags.includes(k))).sort((a,b)=>score(b)-score(a)).slice(0,3)
+ return `<div class="product-charges"><span>${tr('С доставкой по Минску','With Minsk delivery')}</span><b>${money(withCourier(p.price))}</b></div>
+ ${attrs.length?`<p class="facts">${attrs.map(([v,k,u])=>k+' '+esc(v)+' '+u).join(' · ')}</p>`:''}
+ ${p.stock?`<details class="care"><summary>${tr('Наличие в салонах','Store availability')}</summary>${shops.map(([s],i)=>`<div class="product-charges"><span>${esc(translate(s))}</span><b>${availability[p.stock[i]]}</b></div>`).join('')}</details>`:''}
+ <details class="care"><summary>${tr('Как ухаживать за цветами','Flower care')}</summary><p>${care}</p></details>
+ ${similar.length?`<section class="alternatives"><h3>${tr('Похожие варианты','You may also like')}</h3><div class="suggestions">${featureRow(similar)}</div></section>`:''}`
+}
+function textIndex(p,names){
+ p.search=norm([p.title,p.name,...(names||[]),...p.tags.flatMap(t=>[labels.get(t),translate(labels.get(t))]),...p.extra].join(' '))
+}
+function match(p,words){
+ return words.every(k=>/^\d+$/.test(k)?p.number.includes(k):p.search.includes(k)||[...aliases].some(([ru,en])=>(k===en||k===en+'s'||k===en+'es'||en==='peony'&&k==='peonies')&&p.search.includes(ru)))
 }
 function selected(f=filters,q=query,cat=category){
-  const list=goods.filter(p=>(!cat||p.tags.includes(cat))&&(!q||match(p,q))&&
-    (!f.min||p.price>=+f.min)&&(!f.max||p.price<=+f.max)&&
+ const words=queryWords(q)
+ const list=goods.filter(p=>!p.unavailable&&(!cat||p.tags.includes(cat))&&match(p,words)&&
+    (!f.min||quote(p,f)>=+f.min)&&(!f.max||quote(p,f)<=+f.max)&&
+    (!f.colors.length||f.colors.some(k=>p.extra.includes(palettes[k][0])))&&
     [f.flowers,f.events].every(group=>!group.length||group.some(k=>p.tags.includes(k))))
-  if(sort)list.sort((a,b)=>sort===1?a.price-b.price:sort===2?b.price-a.price:b.id-a.id)
-  return list
+ if(sort)list.sort((a,b)=>sort===1?quote(a,f)-quote(b,f):sort===2?quote(b,f)-quote(a,f):b.id-a.id)
+ else if(words.length===1&&/^\d+$/.test(words[0]))list.sort((a,b)=>Number(b.number===words[0])-Number(a.number===words[0]))
+ return list
 }
 function fav(p){return `<button type="button" class="round fav" data-fav="${p.id}" aria-label="В избранное">${icon('heart')}</button>`}
 function control(p){
+  if(p.unavailable)return '<span class="unavailable">'+tr('Недоступно','Unavailable')+'</span>'
   const q=cart[p.id]||0
   return q?`<div class="step"><button data-change="-1" data-id="${p.id}" aria-label="${q===1?'Удалить из корзины':'Уменьшить количество'}">${icon(q===1?'trash-2':'minus')}</button><b>${q}</b><button data-change="1" data-id="${p.id}" aria-label="Увеличить количество" ${q>=99?'disabled':''}>${icon('plus')}</button></div>`:
     `<button class="add" data-add="${p.id}" aria-label="Добавить ${esc(p.name)} в корзину">${icon('plus')}<span>В корзину</span></button>`
@@ -196,17 +276,34 @@ function cardControl(p){
   return control(p)+(cart[p.id]?`<button class="in-bag" data-go="cart" aria-label="В корзине ${cart[p.id]}">${icon('shopping-bag')}<i>${cart[p.id]}</i></button>`:'')
 }
 function card(p,i){
+  const first=i<(innerWidth>760?4:2)
+  const amount=quote(p)
+  const stockLabel=p.unavailable?tr('Недоступно','Unavailable'):p.stock?.includes('today')?tr('Сегодня','Today'):p.stock?.every(v=>v==='order')?tr('Под заказ','By order'):''
   return `<article class="card" role="listitem">
     <a class="open" href="${hrefForProduct(p.id)}" data-go="product-${p.id}">
-      <div class="image"><img width="560" height="560" src="${cover(p)}" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${i<4?'eager':'lazy'}" decoding="async"></div>
+      <div class="image"><img width="560" height="560" ${first||current==='favorites'?'src':'data-src'}="${cover(p)}" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${first?'eager':'lazy'}" decoding="async">${stockLabel||p.regular?`<span class="flag">${stockLabel||'−'+Math.round(100*(1-p.price/p.regular))+'%'}</span>`:''}</div>
       <small>№${esc(p.number)}</small><h3>${esc(p.title)}</h3>
     </a>
     ${fav(p)}
-    <div class="buy row"><strong>${money(p.price)}</strong><div data-control="${p.id}">${cardControl(p)}</div></div>
+    <div class="buy row"><div class="price-unit"><strong>${money(amount)}</strong>${filters.delivered?`<span>${tr('С доставкой','With delivery')}</span>`:p.regular?`<s>${money(p.regular)}</s>`:''}</div><div data-control="${p.id}">${cardControl(p)}</div></div>
   </article>`
 }
 function empty(ico,title,note,cta,go){
   return `<div class="empty">${icon(ico)}<h3>${title}</h3><p>${note}</p><button class="primary" data-go="${go}">${cta}</button></div>`
+}
+const lazyObserver=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
+  for(const entry of entries)if(entry.isIntersecting){
+    const img=entry.target
+    img.src=img.dataset.src;lazyObserver.unobserve(img)
+  }
+},{rootMargin:'380px 0px'})
+function lazyGrid(){
+  if(!lazyObserver){
+    for(const img of document.querySelectorAll('#products img[data-src]'))img.src=img.dataset.src
+    return
+  }
+  lazyObserver.disconnect()
+  for(const img of document.querySelectorAll('#products img[data-src]'))lazyObserver.observe(img)
 }
 function render(reset=true){
   if(reset)limit=20
@@ -215,7 +312,8 @@ function render(reset=true){
   const list=selected()
   get('count').textContent=list.length
   get('sortName').textContent=sorts[sort]
-  const n=filters.flowers.length+filters.events.length+Number(!!(filters.min||filters.max))
+  priceStrip()
+  const n=filters.flowers.length+filters.events.length+filters.colors.length+Number(!!(filters.min||filters.max))
   $('#filter i').hidden=!n
   $('#filter i').textContent=n
   get('filter').classList.toggle('active',!!n)
@@ -223,9 +321,11 @@ function render(reset=true){
   const tag=(k,t)=>`<button data-remove="${k}">${esc(t)} ${icon('x')}</button>`
   const price=[filters.min?'от '+filters.min:'',filters.max?'до '+filters.max:''].join(' ').trim()
   get('applied').innerHTML=(query?tag('search','«'+query+'»'):'')+(price?tag('price',price+' BYN'):'')+
-    [...filters.flowers,...filters.events].map(k=>tag(k,labels.get(k))).join('')+
-    (n||query?'<button class="clear" data-go="reset">Сбросить всё</button>':'')
+    [...filters.flowers,...filters.events].map(k=>tag(k,labels.get(k))).join('')+filters.colors.map(k=>tag('color-'+k,colorLabel(k))).join('')+
+    (n||query?'<button class="clear" data-go="reset">Сбросить всё</button>':'')+
+    (!query&&(n||filters.delivered||sort)?`<button class="share-set" data-go="share-set">${icon('share-2')}${tr('Ссылка на подборку','Copy selection link')}</button>`:'')
   get('products').innerHTML=list.length?list.slice(0,limit).map(card).join(''):empty('search','Ничего не нашли','Попробуйте другой запрос или измените фильтры.','Сбросить всё','reset')
+  lazyGrid()
   get('more').innerHTML=list.length>limit?`<button class="outlined" data-go="more">Показать ещё ${Math.min(list.length-limit,20)} ${icon('chevron-down')}</button><small>Показано ${limit} из ${list.length}</small>`:''
   updateCounts()
 }
@@ -278,7 +378,7 @@ function analytics(){
   window.addEventListener('pageshow',e=>{
     if(e.persisted)try{syncChoice(localStorage.getItem(analyticsKey))}catch{syncChoice(null)}
   })
-  get('privacy-settings').onclick=()=>{choice.hidden=false;choice.querySelector('button').focus()}
+  get('privacy-settings').onclick=()=>{choice.hidden=false;choice.scrollIntoView({block:'center'});choice.querySelector('button').focus()}
   choice.onclick=e=>{
     const action=e.target.closest('[data-stats]')?.dataset.stats
     if(!action)return
@@ -296,26 +396,70 @@ function analytics(){
   visit()
 }
 async function loadAlbums(){
-  if(location.hostname==='127.0.0.1')return
-  try{
-    const response=await fetch(shopAPI+'/api/albums',{credentials:'omit',referrerPolicy:'no-referrer'})
-    if(!response.ok)return
-    const albums=await response.json()
-    let changed=false
-    for(const [id,keys] of Object.entries(albums)){
-      const p=byId.get(+id)
-      if(!p||!Array.isArray(keys)||!keys.length||keys.length>10||!keys.every(k=>k==='cover'||/^[a-f0-9]{64}\.(jpg|webp|png)$/.test(k)))continue
-      p.gallery=keys.map(k=>k==='cover'?'photos/'+p.id+'.webp':shopAPI+'/api/shop-photo/'+k)
-      changed=true
-    }
-    if(changed){
-      render(false)
-      if(panel.querySelector('[data-gallery]')||current==='cart'||current==='favorites')draw(true)
-    }
-  }catch{/* The static storefront works even if the panel is unavailable. */}
+ if(location.hostname==='127.0.0.1'&&!location.pathname.startsWith('/shop/'))return
+ const warn=get('availability-note')
+ try{
+   const r=await fetch(shopAPI+'/api/showcase',{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(6000)})
+   if(!r.ok)throw Error()
+   const {albums,changes,removed}=await r.json()
+   if(!Array.isArray(removed)||!changes||!albums)throw Error()
+   let changed=false,bagChanged=false
+   for(const id of removed){
+     const p=byId.get(id)
+     if(!p)continue
+     p.unavailable=true
+     if(cart[id]){delete cart[id];bagChanged=true}
+     changed=true
+   }
+   for(const [key,fields] of Object.entries(changes)){
+     const id=Number(key)
+     if(!Number.isSafeInteger(id)||id<1)continue
+     let p=byId.get(id)
+     if(!p){
+       if(!albums[key]?.length||!fields.title||!fields.name||!(fields.price>0))continue
+       p={id,tags:[],extra:[],number:String(fields.number||id),dynamic:true}
+       byId.set(id,p);goods.unshift(p)
+     }
+     if(cart[id]&&fields.price&&fields.price!==p.price)bagChanged=true
+     for(const k of ['name','title','about','price','regular','alt','seoTitle','seoDescription','stock','diameter','height','minutes','extra','tags']){
+       if(fields[k]!==undefined&&!(english&&!p.dynamic&&['name','title','about'].includes(k)))p[k]=fields[k]
+     }
+     if(!p.dynamic&&fields.tags&&!p.tags.some(k=>slugs[k]))p.tags.push(...p.baseTags.filter(k=>slugs[k]))
+     if(!p.dynamic&&fields.name&&!english)p.number=String(fields.name.split('№')[1]||p.number)
+     textIndex(p,p.namesEn)
+     changed=true
+   }
+   for(const [id,keys] of Object.entries(albums)){
+     const p=byId.get(+id)
+     if(!p||!Array.isArray(keys)||!keys.length||keys.length>10||!keys.every(k=>k==='cover'||/^[a-f0-9]{64}\.(jpg|webp|png)$/.test(k)))continue
+     p.gallery=keys.map(k=>k==='cover'?'photos/'+p.id+'.webp':shopAPI+'/api/shop-photo/'+k)
+     changed=true
+   }
+   for(const [id,count] of Object.entries(pendingBag)){
+     const p=byId.get(+id)
+     if(p&&!p.unavailable)cart[id]=count
+     bagChanged=true
+   }
+   for(const id of pendingFav)if(byId.has(id)&&!favorites.includes(id))favorites.push(id)
+   pendingBag={};pendingFav=[]
+   if(changed||bagChanged){
+     if(bagChanged){
+       save();warn.hidden=false
+       cartNotice=tr('Корзина обновлена. Проверьте состав и сумму заказа.','Cart updated. Review the items and total.')
+       warn.textContent=cartNotice
+     }
+     render(false)
+     if(current==='checkout'&&bagChanged){history.replaceState(history.state,'',panelURL('cart'));readURL()}
+     else if(['cart','favorites','product','zoom','filter','finder','search'].includes(current.split('-')[0]))draw(true)
+     else if(!current&&/^#product-\d+$/.test(location.hash))readURL()
+   }
+ }catch{
+   warn.hidden=false;warn.textContent=tr('Не удалось обновить наличие. Открыта сохранённая версия.','Availability update failed. Showing the saved catalog.')
+   const retry=document.createElement('button');retry.dataset.go='retry';retry.textContent=tr('Повторить','Retry');warn.append(' ',retry)
+ }
 }
 function change(id,by){
-  if(!byId.has(id))return
+  if(!byId.has(id)||byId.get(id).unavailable&&by>0)return
   const count=Math.max(0,Math.min(99,(cart[id]||0)+by))
   const delta=count-(cart[id]||0)
   if(delta)metric(delta>0?'add':'remove',id,Math.abs(delta))
@@ -324,7 +468,7 @@ function change(id,by){
   if(!qty())order={}
   save()
   for(const el of document.querySelectorAll(`[data-control="${id}"]`))el.innerHTML=cardControl(byId.get(id))
-  if(current==='cart')draw(true)
+  if(current==='cart'||current==='favorites')draw(true)
   else if(current==='product-'+id)draw(true)
   else if(!current&&by>0&&count===1)toast('Добавлено в корзину',true)
   updateCounts()
@@ -356,7 +500,7 @@ function photoList(p){
 const cover=p=>p.gallery?.length||p.photos?.length?photoList(p)[0]:'thumbs/'+p.id+'.webp'
 const photoIndex=new Map()
 function galleryView(p,zoom=false){
-  const photos=photoList(p),index=photoIndex.get(p.id)||0
+  const photos=photoList(p),index=Math.min(photoIndex.get(p.id)||0,photos.length-1)
   const image=`<img class="slide-image" src="${photos[index]}" draggable="false" alt="${esc(p.alt||p.title+' №'+p.number)}">`
   const controls=photos.length>1?`<div class="slide-controls">
     <button class="round" data-slide="-1" aria-label="Предыдущее фото">${icon('chevron-left')}</button>
@@ -419,15 +563,17 @@ function bindSwipes(){
   })
 }
 function product(p){
+  if(p.unavailable)return head(p.name?esc(p.name):'1flower.by')+empty('flower-2',tr('Сейчас недоступно','Currently unavailable'),tr('Посмотрите другие варианты.','Explore other arrangements.'),tr('Вернуться в каталог','Browse catalog'),'catalog')
   const n=cart[p.id]||0
   return `<div class="product">
     <div class="over row">${round('back','arrow-left','Назад')}<div class="row">${round('copy','share-2','Скопировать ссылку')+fav(p)+round('close','x','Закрыть')}</div></div>
     <div class="p-scroll">
       ${galleryView(p)}
       <div class="product-text">
+        <button class="to-family" data-family="${p.tags.find(k=>slugs[k])||0}">${icon('chevron-left')}${esc(translate(categories.find(([k])=>k&&p.tags.includes(k))?.[1]||'Все цветы'))}</button>
         <small>${esc(p.name)}</small>
         <h1 id="dialogTitle">${esc(p.title)}</h1>
-        <strong class="bigprice">${money(p.price)}</strong>
+        <strong class="bigprice">${money(p.price)}</strong>${p.regular?` <s>${money(p.regular)}</s>`:''}
         ${p.about?`<p>${esc(p.about)}</p>`:''}
         <p>Флорист уточнит наличие цветов и согласует с вами возможные замены. Оттенки могут немного отличаться от фото.</p>
         <div class="details">
@@ -435,6 +581,7 @@ function product(p){
           ${linkRow('shops','store','Самовывоз из трёх магазинов')}
           ${linkRow('service','mail','Открытка и фото букета в подарок')}
         </div>
+        ${productInfo(p)}
       </div>
     </div>
     ${foot(n?control(p)+next('cart','Корзина · '+money(total())):`<button class="primary wide" data-add="${p.id}">${icon('shopping-bag')} Добавить · ${money(p.price)}</button>`)}
@@ -442,12 +589,14 @@ function product(p){
 }
 const compact=p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}" class="mini"><img src="${cover(p)}" alt=""><span><small>${esc(p.name)}</small>${esc(p.title)}<strong>${money(p.price)}</strong></span></a>`
 function bag(){
-  if(!qty())return head('Корзина')+empty('shopping-bag','Корзина пуста','Добавьте цветы из каталога, чтобы собрать заказ.','Перейти в каталог','catalog')
+  if(!qty())return head('Корзина')+empty('shopping-bag','Корзина пуста',cartNotice||'Добавьте цветы из каталога, чтобы собрать заказ.','Перейти в каталог','catalog')
   const rows=entries().map(([p,q])=>`<article class="bag-item">${compact(p)}${q>1?`<button data-delete="${p.id}" aria-label="Удалить все экземпляры">${icon('trash-2')}</button>`:''}<div class="row">${control(p)}<b>${money(p.price*q)}</b></div></article>`).join('')
   return head('Корзина')+`<div class="p-scroll pad">
+    ${cartNotice?'<div role="status" class="notice">'+esc(cartNotice)+'</div>':''}
     <div class="notice row">${icon('truck')}${total()<150?`До бесплатной доставки ещё ${money(150-total())}`:shipping(total())}</div>
     ${rows}
-    <button class="morelink" data-go="catalog">${icon('plus')} Добавить цветы</button>
+    <div class="bag-estimate"><div><span>${tr('С курьером по Минску','Minsk delivery')}</span><b>${money(withCourier(total()))}</b></div><div><span>${tr('Самовывоз','Pickup')}</span><b>${money(total())}</b></div></div>
+    <button class="morelink"  data-go="catalog">${icon('plus')} Добавить цветы</button>
     <p class="hint">Состав тестового заказа увидит администратор. Оплаты и доставки нет.</p>
     </div>`+foot(`<div class="summary"><span>${items(qty())}</span><b>${money(total())}</b></div>`+next('checkout','Перейти к оформлению'))
 }
@@ -461,15 +610,20 @@ function searchResults(){
   get('matches').scrollTop=0
   get('allFound').innerHTML=results.length?foot(next('results','Показать '+items(results.length))):''
 }
-const filterCount=()=>selected(draft).length
+const filterCount=()=>selected(draft,current==='finder'?'':query,current==='finder'?finderCat:category).length
 function filtersPanel(){
   const opt=(arr,group)=>arr.map(([k,t])=>`<button data-group="${group}" data-k="${k}" aria-pressed="${draft[group].includes(k)}">${t}</button>`).join('')
-  return head('Фильтры')+`<div class="p-scroll pad">
+  const finder=current==='finder'
+  const colors=palettes.map((v,i)=>[i,colorLabel(i)]).filter(([i])=>goods.some(p=>p.extra.includes(palettes[i][0])))
+  return head(finder?tr('Подобрать букет','Find a bouquet'):'Фильтры')+`<div class="p-scroll pad">
+    ${finder?`<h3>${tr('Формат','Arrangement')}</h3><div class="tags options">${categories.map(([id,n])=>`<button data-format="${id}" aria-pressed="${finderCat===id}">${n}</button>`).join('')}</div>`:''}
     <h3>Цена, BYN</h3>
+    <label class="check quote-check"><input type="checkbox" id="include-cost" ${draft.delivered?'checked':''}>${tr('Включить доставку по Минску','Include Minsk delivery')}</label>
     <div class="range row"><label>От<input type="number" min="0" step="any" inputmode="decimal" id="min" value="${draft.min}" placeholder="60"></label><span>—</span><label>До<input type="number" min="0" step="any" inputmode="decimal" id="max" value="${draft.max}" placeholder="4 000"></label></div>
     <div class="tags options">${[[0,100],[100,150],[150,250],[250,0]].map(([l,h])=>`<button data-range="${l},${h}">${!l?'До '+h:!h?'От '+l:l+' – '+h}</button>`).join('')}</div>
     <p id="rangeError" role="alert"></p>
     <h3>Цветы</h3><div class="tags options">${opt(flowers,'flowers')}</div>
+    ${colors.length?`<h3>${tr('Палитра','Palette')}</h3><div class="tags options">${opt(colors,'colors')}</div><small>${tr('Только товары с отмеченным цветом.','Only items with a color label.')}</small>`:''}
     <h3>Повод</h3><div class="tags options">${opt(events,'events')}</div>
     </div>`+foot('<button class="clear" data-go="clear-filter">Сбросить</button><button class="primary" data-go="apply" id="apply"></button>')
 }
@@ -500,7 +654,7 @@ function about(key){
   if(key==='shops')return head('Магазины в Минске')+`<div class="p-scroll pad"><div class="notice row">${icon('clock')} Ежедневно с 9:00 до 21:00</div>
     ${branchCards()}${sellerInfo}</div>`
   if(key==='delivery')return head('Доставка и оплата')+`<div class="p-scroll pad info">
-    <h3>Курьером по Минску</h3><p>От 150 BYN доставим бесплатно. Для заказов на меньшую сумму доставка стоит 15 BYN.</p>
+    <h3>Курьером по Минску</h3><small>Предварительный расчёт. Точную стоимость подтвердит флорист.</small><p>От 150 BYN доставим бесплатно. Для заказов на меньшую сумму доставка стоит 15 BYN.</p>
     <p>Если адрес неизвестен, до оплаты уточните у флориста возможность и стоимость доставки по телефону получателя.</p>
     <h3>Самовывоз</h3><p>Бесплатно из любого из трёх магазинов. Выберите удобный адрес при оформлении.</p>
     ${linkRow('shops','map-pin','Адреса и телефоны')}
@@ -529,17 +683,21 @@ function checkout(){
   const field=(k,label,ph='',type='text')=>`<label>${label}<input required type="${type}" name="${k}" placeholder="${ph}" value="${esc(order[k])}" maxlength="${type==='tel'?24:100}" minlength="2" autocomplete="off"></label>`
   const select=(k,label,options)=>`<label>${label}<select name="${k}">${options.map(v=>`<option value="${esc(v)}" ${order[k]===v?'selected':''}>${v}</option>`).join('')}</select></label>`
   const cost=deliveryCost()
+  const blocked=i=>entries().some(([p])=>p.stock?.[i]==='pause')
+  const shopOptions=shops.map(([s],i)=>`<option value="${esc(s)}" ${blocked(i)?'disabled':''} ${!blocked(i)&&s===order.shop?'selected':''}>${esc(translate(s))}${blocked(i)?tr(' · нет в наличии',' · unavailable'):''}</option>`).join('')
+  const defaultShop=shops.find((s,i)=>s[0]===order.shop&&!blocked(i))||shops.find((_,i)=>!blocked(i))
+  const noPickup=pick&&!defaultShop
   return head('Оформление')+`<form id="form" class="p-scroll pad" autocomplete="off" method="dialog">
-    <div class="notice">Введите вымышленные данные. Сервер получит состав и параметры заказа, администратор — уведомление в Telegram. Контакты и адрес останутся в браузере. <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">О персональных данных</a><button type="button" class="morelink" data-go="sample">Заполнить пример</button></div>
+    <div class="notice"><b>${tr('Тест без оплаты и доставки.','Test only. No charges or delivery.')}</b> Введите вымышленные данные. Сервер получит состав и параметры заказа, администратор — уведомление в Telegram. Контакты и адрес останутся в браузере. <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">О персональных данных</a><button type="button" class="morelink" data-go="sample">Заполнить пример</button></div>
     <h3>Как получить цветы</h3>
     <div class="switch row recipient-mode" role="group" aria-label="Как получить цветы"><button type="button" data-method="courier" aria-pressed="${!pick&&!other}">Мне</button><button type="button" data-method="surprise" aria-pressed="${other}">Другому человеку</button><button type="button" data-method="pickup" aria-pressed="${pick}">Самовывоз</button></div>
     ${other?'<small>Для теста придумайте имя и телефон получателя.</small>':''}
-    ${pick?select('shop','Магазин в Минске',shops.map(s=>s[0]))+`<div id="pickup-map">${mapLink(shops.find(s=>s[0]===order.shop)||shops[0])}</div>`:(other?check('ask','Уточнить адрес у получателя'):'')+(other&&order.ask?'':field('address','Адрес в Минске','Улица, дом, квартира'))}
+    ${pick?`<label>Магазин в Минске<select name="shop" required>${shopOptions}</select></label><div id="pickup-map">${defaultShop?mapLink(defaultShop):tr('Нет общего пункта выдачи. Выберите курьера.','No shared pickup location. Choose delivery.')}</div>`:(other?check('ask','Уточнить адрес у получателя'):'')+(other&&order.ask?'':field('address','Адрес в Минске','Улица, дом, квартира'))}
     <div class="when">
       <label>Дата<input type="date" name="date" required min="${iso(first)}" value="${esc(order.date)}"></label>
       ${select('time','Время',times)}
     </div>
-    <small>Время минское. Интервалы в тестовой версии примерные.</small>
+    <small>${times[0]==='По согласованию'?tr('Праздничная дата. Вручение до 22:00 по Минску после звонка получателю.','Holiday delivery by 10 pm Minsk time, after a call.'):tr('Время минское. Интервал подтвердит флорист.','Minsk time. The florist will confirm your time slot.')}</small>
     <h3>Контакты</h3>
     ${field('name','Ваше имя','Имя')+field('phone','Ваш телефон','+375 00 000-00-00','tel')}
     ${other?field('recipient','Имя получателя')+field('recipientPhone','Телефон получателя','+375 00 000-00-00','tel'):''}
@@ -558,7 +716,7 @@ function checkout(){
         <span>Согласен на передачу тестового заказа согласно <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener noreferrer">политике магазина</a></span>
       </label>
       <p class="privacy-error" id="privacy-error" role="alert" hidden>Для оформления заказа отметьте согласие.</p>
-      <p class="privacy-error" id="order-error" role="alert" hidden></p><button type="submit" form="form" class="primary wide">Оформить тестовый заказ</button>`)
+      <p class="privacy-error" id="order-error" role="alert" hidden></p><button type="submit" form="form" class="primary wide" ${noPickup?'disabled':''}>Оформить тестовый заказ</button>`)
 }
 function renderPanel(){
   const [key,id]=current.split('-'),p=byId.get(+id)
@@ -570,7 +728,7 @@ function renderPanel(){
     case 'checkout':return checkout()
     case 'done':return head('Готово')+empty('circle-check','Тестовый заказ оформлен',`<strong>№T${lastOrder.id}</strong><br>${lastOrder.count} · ${money(lastOrder.sum)}<br>${lastOrder.recipient}<br>${lastOrder.payment}<br>Заказ сохранён на тестовом сервере. Оплаты и доставки нет.`,'Вернуться в магазин','home')
     case 'sort':return head('Сортировка')+`<div class="p-scroll pad">${sorts.map((s,i)=>`<button class="linkrow" data-sort="${i}" aria-pressed="${i===sort}"><span>${s}</span>${sort===i?icon('check'):''}</button>`).join('')}</div>`
-    case 'filter':return filtersPanel()
+    case 'finder':case 'filter':return filtersPanel()
     case 'search':return searchPanel()
     default:return about(key)
   }
@@ -581,7 +739,7 @@ function draw(keep=false){
   panel.innerHTML=renderPanel()
   if(!panel.open)panel.showModal()
   if(current==='search'){searchResults();get('find').focus({preventScroll:true})}
-  else if(current==='filter')syncFilters()
+  else if(['filter','finder'].includes(current))syncFilters()
   if($('.p-scroll'))$('.p-scroll').scrollTop=scroll
   updateCounts()
 }
@@ -590,7 +748,7 @@ function readURL(){
   const itemPath=location.pathname.match(/\/products\/(\d+)\/$/)
   let key=location.hash.slice(1)||(itemPath?'product-'+itemPath[1]:'')
   const isProduct=/^(product|zoom)-\d+$/.test(key)&&byId.has(+key.split('-')[1])
-  if(!isProduct&&!['favorites','cart','search','filter','sort','delivery','service','shops','checkout','menu','done'].includes(key))key=''
+  if(!isProduct&&!['favorites','cart','search','filter','finder','sort','delivery','service','shops','checkout','menu','done'].includes(key))key=''
   if(key==='done'&&!lastOrder)key=''
   if(key==='checkout'&&!qty())key='cart'
   // A shared product URL needs a catalog entry underneath it for Back and checkout.
@@ -599,6 +757,7 @@ function readURL(){
     history.pushState({depth:1},'',panelURL(key))
   }
   if(key==='filter')draft=structuredClone(filters)
+  if(key==='finder'){draft=blank();draft.delivered=filters.delivered;finderCat=0}
   if(key==='search'&&!current)searchTerm=query
   if(!key){
     if(panel.open){panel.close();panel.replaceChildren()}
@@ -617,7 +776,7 @@ function readURL(){
   }
   if(!current)focusOrigin=document.activeElement
   current=key
-  if(isProduct&&current.startsWith('product-'))visit()
+  if(isProduct&&current.startsWith('product-')){visit();remember(byId.get(+current.slice(8)))}
   pageState()
   get('toast').classList.remove('visible')
   draw()
@@ -648,14 +807,30 @@ function dispatch(go,el){
     case 'close':closeAll();break
     case 'back':back();break
     case 'reset':resetList();applyList();break
-    case 'more':{const y=window.scrollY;limit+=20;render(false);window.scrollTo(0,y);break}
-    case 'clear-filter':draft=blank();draw();break
-    case 'apply':filters=draft;applyList();break
+    case 'more':{
+      const y=window.scrollY,first=limit
+      limit+=20;render(false);window.scrollTo(0,y)
+      get('products').children[first]?.querySelector('a')?.focus({preventScroll:true});break
+    }
+    case 'forget':seen=[];get('seen').replaceChildren();get('seen').hidden=true;break
+    case 'refresh-cart':
+      history.replaceState(null,'',baseURL.href+'#cart')
+      location.reload();break
+    case 'retry':get('availability-note').hidden=true;loadAlbums();break
+    case 'quote':filters.delivered=!filters.delivered;render();break
+    case 'clear-filter':draft=blank();finderCat=0;draw();break
+    case 'apply':if(current==='finder'){resetList();category=finderCat}filters=draft;applyList();break
     case 'erase':searchTerm=get('find').value='';get('find').focus();searchResults();break
     case 'results':resetList();query=searchTerm.trim();applyList();break
     case 'sample':
       Object.assign(order,english?{name:'Example Customer',phone:'+375 00 000-00-00',recipient:'Recipient',recipientPhone:'+375 00 000-00-01',address:'1 Example Street'}:{name:'Тестовый клиент',phone:'+375 00 000-00-00',recipient:'Получатель',recipientPhone:'+375 00 000-00-01',address:'Тестовая улица, д. 1'})
       draw(true);el=get('form');el.querySelector('[data-go=sample]').textContent='Пример заполнен ✓';break
+    case 'share-set':{
+      const url=selectionURL()
+      if(navigator.clipboard)navigator.clipboard.writeText(url).then(()=>toast(tr('Ссылка скопирована','Link copied'))).catch(()=>prompt(tr('Ссылка на подборку','Selection link'),url))
+      else prompt(tr('Ссылка на подборку','Selection link'),url)
+      break
+    }
     case 'copy':
       if(!navigator.clipboard){prompt('Ссылка на товар',location.href);break}
       navigator.clipboard.writeText(location.href).then(()=>{el.innerHTML=icon('check');el.setAttribute('aria-label','Ссылка скопирована');setTimeout(()=>el.innerHTML=icon('share-2'),1800)}).catch(()=>prompt('Ссылка на товар',location.href));break
@@ -670,6 +845,7 @@ function click(e){
   if(d.slide)slide(Number(d.slide))
   else if(d.widget==='instagram')setInstagram(!instagramActive)
   else if(d.go)dispatch(d.go,el)
+  else if('family'in d){resetList();category=+d.family;applyList()}
   else if('cat'in d){category=+d.cat;metric('category',category);applyList()}
   else if(d.fav){
     const id=+d.fav
@@ -682,11 +858,20 @@ function click(e){
   else if(d.sort){sort=+d.sort;applyList()}
   else if(d.remove){
     if(d.remove==='search')query=''
+    else if(d.remove.startsWith('color-'))filters.colors=filters.colors.filter(k=>k!==Number(d.remove.slice(6)))
     else if(d.remove==='price')filters.min=filters.max=''
     else for(const k of ['flowers','events'])filters[k]=filters[k].filter(id=>id!==+d.remove)
     applyList()
   }else if(d.suggest){searchTerm=get('find').value=translate(d.suggest);searchResults()}
-  else if(d.group){
+  else if(d.budget){
+    const [a,b]=d.budget.split(',').map(Number),off=el.getAttribute('aria-pressed')==='true'
+    filters.min=off?'':a||'';filters.max=off?'':b||''
+    render()
+  }else if('format' in d){
+    finderCat=+d.format
+    panel.querySelectorAll('[data-format]').forEach(x=>x.setAttribute('aria-pressed',String(+x.dataset.format===finderCat)))
+    syncFilters()
+  }else if(d.group){
     const a=draft[d.group],id=+d.k
     if(a.includes(id))a.splice(a.indexOf(id),1);else a.push(id)
     el.setAttribute('aria-pressed',String(a.includes(id)));syncFilters()
@@ -700,6 +885,7 @@ function click(e){
 }
 function edit(e){
   const el=e.target
+  if(el.id==='include-cost'){draft.delivered=el.checked;syncFilters()}
   if(el.id==='find'){searchTerm=el.value;searchResults()}
   if(el.id==='min'||el.id==='max'){draft[el.id]=el.value;syncFilters()}
   if(el.form?.id==='form'&&el.name){
@@ -728,7 +914,7 @@ async function finish(e){
   const form=e.target,fields=form.elements
   const method=order.method||'courier'
   const snapshot={test:true,consent:true,method,lines:entries().map(([p,q])=>[p.id,q]),total:Math.round((total()+deliveryCost())*100),
-    shop:fields.shop?.selectedIndex,date:fields.date.value,time:fields.time.value,payment:fields.payment.value,
+    shop:fields.shop?.selectedIndex,date:fields.date.value,time:fields.time.value==='By arrangement'||fields.time.value==='By agreement'?'По согласованию':fields.time.value,payment:fields.payment.value,
     ask:!!fields.ask?.checked,photo:fields.photo.checked,card:!!fields.card.value.trim(),note:!!fields.message.value.trim()}
   const signature=JSON.stringify(snapshot)
   if(signature!==attempt?.signature)attempt={key:crypto.randomUUID(),signature}
@@ -746,27 +932,41 @@ async function finish(e){
     if(!form.isConnected||JSON.stringify(entries().map(([p,q])=>[p.id,q]))!==JSON.stringify(snapshot.lines)){
       toast((english?'Test order saved · ':'Тестовый заказ сохранён · ')+'№T'+result.id);return
     }
-    cart={};order={};save();render(false)
+    if(cartNotice)get('availability-note').hidden=true
+    cartNotice='';cart={};order={};save();render(false)
     closeAll(()=>openPanel('done'))
   }catch(err){
     const message=err.message==='409'?(english?'Check product availability and prices.':'Проверьте наличие и цену товаров.'):
       err.message==='429'?(english?'Too many tests. Try again later.':'Слишком много тестов. Повторите позже.'):
       err.message==='422'?(english?'Check the date and cart (up to 30 items).':'Проверьте дату и корзину (до 30 позиций).'):
       (english?'No confirmation. Retry with this cart.':'Нет подтверждения. Повторите с этой корзиной.')
-    if(warn.isConnected){warn.textContent=message;warn.hidden=false}else toast(message)
+    if(warn.isConnected){
+      warn.textContent=message;warn.hidden=false
+      if(err.message==='409'){
+        const refresh=document.createElement('button')
+        refresh.type='button';refresh.dataset.go='refresh-cart';refresh.className='morelink'
+        refresh.textContent=tr('Обновить корзину и заново заполнить форму','Refresh cart and restart checkout')
+        warn.append(' ',refresh)
+      }
+    }else toast(message)
   }finally{
     submitting=false;submit.disabled=false;submit.textContent=english?'Place test order':'Оформить тестовый заказ'
   }
 
 }
 function start(data,names={}){
-  $('.demo span').textContent=english?' · no payment':' · без оплаты'
-  $('.legal-line p').textContent=english?'1flower.by · Minsk · Test orders only. No payments.':'1flower.by · Минск · Только тестовые заказы. Без оплаты.'
+  document.addEventListener('error',e=>{
+    const img=e.target
+    if(img instanceof HTMLImageElement&&img.closest('.image,.mini,.suggestions,[data-gallery]')&&!img.dataset.fallback){
+      img.dataset.fallback='true';img.src='assets/flower.svg';img.classList.add('no-photo')
+    }
+  },true)
   goods=data
   for(const p of goods){
-    p.number=p.name.split('№').pop()
+    p.baseTags=p.tags; p.number=p.name.split('№').pop()
     const namesEn=names[p.id]
-    p.search=norm([p.title,p.name,...(namesEn||[]),...p.tags.flatMap(t=>[labels.get(t),translate(labels.get(t))]),...p.extra].join(' '))
+    p.namesEn=namesEn
+    textIndex(p,namesEn)
     if(english&&namesEn){
       p.name=namesEn[0]+' №'+p.number
       p.title=namesEn[1]
@@ -775,15 +975,23 @@ function start(data,names={}){
     }
     byId.set(p.id,p)
   }
-  cart=Object.fromEntries(Object.entries(read('bag',{})).filter(([id,q])=>byId.has(+id)&&Number.isInteger(q)&&q>=1&&q<=99))
+  for(const [id,q] of Object.entries(read('bag',{}))){
+    if(!/^[1-9]\d*$/.test(id)||!Number.isInteger(q)||q<1||q>99)continue
+    if(byId.has(+id))cart[id]=q
+    else pendingBag[id]=q
+  }
   const liked=read('fav',[])
-  if(Array.isArray(liked))favorites=liked.filter(id=>byId.has(id))
+  if(Array.isArray(liked)){
+    favorites=liked.filter(id=>byId.has(id))
+    pendingFav=liked.filter(id=>Number.isSafeInteger(id)&&!byId.has(id))
+  }
   const route=location.pathname.match(/\/catalog\/([a-z-]+)\/$/)
   if(route)category=+Object.keys(slugs).find(k=>slugs[k]===route[1])||0
+  restoreSelection()
   navigation()
   bindSwipes()
   $('footer .legal-line').insertAdjacentHTML('beforeend','<button class="privacy-link" id="privacy-settings">Настройки статистики</button>')
-  document.body.insertAdjacentHTML('beforeend',`<section class="analytics-choice" id="analytics-choice" aria-label="Статистика" hidden>
+  $('footer .legal-line').insertAdjacentHTML('beforebegin',`<section class="analytics-choice" id="analytics-choice" aria-label="Статистика" hidden>
     <p>Разрешить подсчёт просмотров, кликов и действий с корзиной? Сервер за рубежом может получить ваш IP. Витрина работает и без статистики. <a href="./privacy.html#stats" target="_blank" rel="noopener">Подробнее</a></p>
     <div><button data-stats="no">Отказаться</button><button data-stats="yes">Разрешить</button></div></section>`)
   $('footer .legal-line').insertAdjacentHTML('beforebegin','<section class="shop-info">'+sellerInfo+'<div><a class="privacy-link" href="./offer.html#payment">Способы оплаты и возврат</a>'+payLogos+'</div></section>')
@@ -816,11 +1024,13 @@ function start(data,names={}){
     if(e.deltaX||row.scrollWidth<=row.clientWidth)return
     if(e.deltaY>0?row.scrollLeft+row.clientWidth<row.scrollWidth-1:row.scrollLeft>0){row.scrollLeft+=e.deltaY;e.preventDefault()}
   },{passive:false})
+  if(typeof IntersectionObserver!=='undefined'){
   const observe=new IntersectionObserver(([entry])=>get('bar').classList.toggle('scrolled',!entry.isIntersecting||!!category),{rootMargin:'-70px 0px 0px 0px'})
   observe.observe($('.hero'))
+  }else get('bar').classList.add('scrolled')
   if(location.hash==='#catalog'||location.hash==='#instagram')readURL()
 }
-Promise.all([fetch('./catalog.json').then(r=>r.json()),english?fetch('./assets/catalog-en.json').then(r=>r.json()):{}]).then(args=>start(...args)).catch(err=>{
+Promise.all([fetch('./catalog.json').then(r=>r.json()),english?fetch('./assets/catalog-en.json').then(r=>r.json()).catch(()=>({})):{}]).then(args=>start(...args)).catch(err=>{
   console.error(err)
-  get('products').innerHTML='<p>Не удалось загрузить каталог. <a href="./">Обновить страницу</a></p>'
+  get('products').innerHTML='<div class="empty"><p>Не удалось загрузить каталог.</p><a class="phone-link" href="tel:+375291650055">+375 29 165-00-55</a><p><a href="">Повторить загрузку</a></p></div>'
 })

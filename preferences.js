@@ -207,9 +207,32 @@ const messages=new Map(`Перейти к товарам|Skip to products
 Вернуться в магазин|Return to store
 Настройки статистики|Analytics settings
 Статистика|Analytics
-Разрешить подсчёт просмотров, кликов и действий с корзиной? Сервер за рубежом может получить ваш IP. Витрина работает и без статистики.|Allow us to count views, clicks and cart activity? A server abroad may receive your IP address. Declining does not limit the preview.
+Разрешить подсчёт просмотров, кликов и действий с корзиной? Сервер за рубежом может получить ваш IP. Витрина работает и без статистики.|Allow us to count views, clicks and cart activity? A server abroad may receive your IP address. Declining does not limit the store.
 Разрешить|Allow
-Отказаться|Decline`.split('\n').map(line=>line.split('|')))
+Отказаться|Decline
+В каталог|Browse flowers
+Подобрать букет|Find a bouquet
+Доставка от 150 BYN бесплатно.|Free delivery from BYN 150.
+Самовывоз из трёх салонов.|Pick up at any of our three stores.
+Вход для сотрудников|Staff sign in
+Предварительный расчёт. Точную стоимость подтвердит флорист.|Estimated total. Your florist will confirm the final price.
+О заказе и доставке|Ordering and delivery
+© 1flower.by · Минск|© 1flower.by · Minsk
+Показать публикации|Show posts
+Открытка в подарок|Free greeting card
+Добавьте свои пожелания|Write a personal message
+Цветы в коробке|Flowers in a box
+Цветы в корзине|Flowers in a basket
+Цветы в сумочке|Flowers in a bag
+Зимние композиции|Winter arrangements
+Как узнать полную стоимость букета?|How much will my bouquet cost?
+Включите «С доставкой» в каталоге. Для одного букета дешевле 150 BYN к цене прибавится 15 BYN. В корзине доставка рассчитывается один раз на весь заказ. Самовывоз бесплатный. Расчёт предварительный.|Choose “Include delivery” in the catalog. For a single bouquet under BYN 150, the estimate includes BYN 15 for delivery. Delivery is charged once per order. Store pickup is free.
+Можно ли сделать сюрприз без адреса?|Can I send a surprise without the address?
+Выберите «Другому человеку» и «Уточнить адрес у получателя». Перед оплатой обсудите с флористом дату, район и что можно сказать получателю при звонке.|Select “Someone else” and ask us to confirm the address with the recipient. Before payment, agree on the date, area and what we can tell the recipient when we call.
+Увижу ли я букет перед отправкой?|Can I see the bouquet before delivery?
+Отметьте «Прислать фото перед отправкой». Если нужных цветов нет в наличии, флорист согласует с вами замену и итоговую стоимость.|Request a photo before dispatch. If any flowers are unavailable, the florist will discuss substitutions and the final price with you.
+Как выбрать время вручения?|Can I select a delivery time?
+В форме выберите дату и интервал по Минску. На 14 февраля, 7 и 8 марта, 30 и 31 декабря точное время не назначается. В эти дни вручение согласуют по телефону до 22:00.|Choose a date and a time slot in Minsk time. On 14 February, 7–8 March and 30–31 December we agree on delivery by phone up to 10 pm. Exact time slots are unavailable on those dates.`.split('\n').map(line=>line.split('|')))
 function translate(value){
   if(!english||!value||!/[а-яё]/i.test(value))return value
   const key=value.trim().replace(/\s+/g,' ')

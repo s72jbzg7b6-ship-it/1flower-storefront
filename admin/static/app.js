@@ -17,7 +17,7 @@ const brand=`<div class="brand"><img src="./static/flower.svg" alt=""><div>1flow
 const kinds={category:'Категории',flower:'Цветы',color:'Цвета',size:'Длина',occasion:'Поводы'};
 const statuses={active:'Активен',draft:'Черновик',archive:'В архиве'};
 const states={check:'Уточнить',today:'Сегодня',order:'Под заказ',pause:'На паузе',mixed:'По точкам'};
-const pages={stats:'Статистика',staff:'Сотрудники',items:'Товары',photos:'Фотографии',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
+const pages={quality:'Качество каталога',stats:'Статистика',staff:'Сотрудники',items:'Товары',photos:'Фотографии',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
 const tabs={all:'Все товары',active:'Активные',draft:'Черновики',archive:'Архив'};
 // The overview mixes formats from the store's 27 featured items. No merchandising fields are written.
 const overview=[1741,1666,1724,1723,1737,1745,1578,1612,1781,1699,1705,1597,1634,1790,1774,1614,1482,1436,1444,1422,1345,1122,1498,1344,1390,1353,1683];
@@ -118,18 +118,19 @@ async function render(){
   document.body.classList.remove('navopen');
   document.title=pages[here]+' · 1flower.by';
   app.innerHTML=`<div class="shade" data-act="nav"></div><aside>${brand}
-  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}</div>
+  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+(db.user.admin?btn('orders','Заказы','box'):'')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}</div>
   <div class="nav-title">Подборки</div><div class="nav shortcuts">${btn('preset:sale','Акции','percent')}${btn('preset:noCat','Без категории <span class="badge">'+db.products.filter(p=>p.status==='active'&&!category(p).length).length+'</span>','folder') }${btn('preset:noFlower','Без отметок о цветах','flower-2')}${db.units?btn('preset:noRecipe','Без рецептуры <span class="badge">'+db.products.filter(p=>!p.ingredients?.length).length+'</span>','list'):''}${btn('preset:review','На проверку <span class="badge">'+db.products.filter(needsReview).length+'</span>','circle-alert')}</div>
   <div class="nav-title">Управление</div><div class="nav">${db.user.admin?nav('stats','list')+nav('staff','circle-user-round')+nav('log','history')+nav('config','settings'):btn('logout','Выйти','log-out')}</div>
   <div class="side-art"></div><div class="sidebar-foot">${db.user.admin?`<a href="/api/backup" class="side-backup" download>${ic('database-backup')} Каталог в JSON</a>`:''}</div></aside>
   <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt="">1flower.by</div><div class="desktop flex" id="head-tools"><span>${['items','photos','groups','terms'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
-  <div class="flex">${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> Тестовая версия</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.admin?'Администратор':db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
+  <div class="flex">${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> Витрина GitHub</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.admin?'Администратор':db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
   <section id="main"></section></main>`;
   if(here==='photos'){
     history.replaceState(null,'','#photos');
     photoLibrary().catch(error)
   }else if(location.hash==='#photos')history.replaceState(null,'',location.pathname);
   if(here==='items')catalog();
+  if(here==='quality')qualityBoard();
   if(here==='groups'||here==='terms')directory();
   if(here==='log')await historyList();
   if(here==='stats'&&db.user.admin)await statistics();
@@ -183,10 +184,53 @@ function priced(p){
   return !!(d.sale&&(!d.start||d.start<=db.today)&&(!d.end||d.end>=db.today))
 }
 const priceOf=p=>Number(priced(p)?p.details.sale:p.price);
+const checks={
+ review:['Проверить состав',p=>needsReview(p),'recipe','Сверьте с фото и удалите пометку после проверки.'],
+ noCat:['Нет категории',p=>!category(p).length,'main','Укажите формат, чтобы товар появился в нужном разделе.'],
+ noSeo:['Нет заголовка или описания для поиска',p=>!p.details.title||!p.details.meta,'seo','Заполните пустые поля и посмотрите пример выдачи.'],
+ unconfirmed:['Наличие не проверено',p=>Object.keys(db.shops).some(k=>stock(p,k)==='check'),'stock','Проверьте доступность в каждой точке.'],
+ noSize:['Нет размера',p=>!p.details.diameter&&!p.details.height,'recipe','Измерьте одну готовую композицию.'],
+ noRecipe:['Нет точной рецептуры',p=>!p.ingredients?.length,'recipe','Укажите количество и единицу для каждого материала.'],
+ onePhoto:['Одно фото',p=>p.photos.length===1,'main','Добавьте второй ракурс или фото в руках для масштаба.'],
+ noAlt:['Нет подписи к фото',p=>!p.details.alt,'seo','Проверьте автоматически предложенное описание.'],
+ noTime:['Нет времени сборки',p=>!p.details.minutes,'main','Оцените обычную длительность сборки в минутах.'],
+ held:['На паузе во всех точках',p=>stock(p)==='pause','stock','Скрыты из выдачи при обновлении витрины.']
+};
+function qualityBoard(){
+ const list=db.products.filter(p=>p.status==='active');
+ const groups=Object.entries(checks).map(([k,[name,test,pane,hint]])=>({k,name,pane,hint,rows:list.filter(test)}));
+ const feature=(label,n,key)=>btn('queue:'+key,'<strong>'+n+'</strong><span>'+label+'</span>','','work-kpi');
+ $('#main').innerHTML=title('Качество каталога',db.user.admin?btn('orders','Заказы','package','primary'):'')+
+ `<div class="work-grid">${feature('Активные',list.length,'')}${feature('Проверить состав',groups[0].rows.length,'review')}${feature('Без SEO',groups[2].rows.length,'noSeo')}${feature('Уточнить наличие',groups[3].rows.length,'unconfirmed')}</div>
+ <div class="card pad work-board"><h2>Очередь проверки</h2><p>Только активные позиции. Один товар может попасть в несколько списков.</p>
+ ${groups.map(g=>`<div class="work-row"><div><strong>${g.name}</strong><small>${g.hint}</small></div>
+ <div><progress aria-label="${g.name}" max="${list.length||1}" value="${g.rows.length}"></progress></div>
+ ${btn('queue:'+g.k,g.rows.length+' из '+list.length,'chevron-right','tiny',g.rows.length?'':'disabled')}</div>`).join('')}</div>`
+}
+function seoTools(p,form){
+ const box=$('#seo-sample');
+ const preview=()=>{
+   const title=form.elements.title.value.trim(),meta=form.elements.meta.value.trim();
+   box.innerHTML=`<small>Пример результата поиска · 1flower.by</small><strong>${esc(title||'Нет заголовка')}</strong><p>${esc(meta||'Нет описания')}</p><small>Title · ${title.length} знаков　 Description · ${meta.length} знаков</small>`
+ };
+ form.addEventListener('input',preview);preview();
+ const fill=$('#suggest-seo');
+ if(fill)fill.onclick=()=>{
+   const values=productSEO({name:form.elements.namedItem('name').value,code:form.elements.code.value,summary:form.elements.summary.value,terms:$$('input[name=terms]:checked').map(el=>Number(el.value)),ingredients:p.ingredients||[]},db.terms);
+   let count=0;
+   for(const k of ['title','h1','meta','alt','tags']){
+     const f=form.elements.namedItem(k);
+     if(!f.disabled&&!f.value.trim()&&values[k]){f.value=values[k];count++}
+   }
+   if(count)dirty=true;
+   fill.textContent=count?'Заполнено полей · '+count:'Нет пустых полей для заполнения';preview()
+ }
+}
 function matches(p){
   if(tab!=='all'&&p.status!==tab)return false;
   const f=filters;
-  const query=norm(f.q);
+  if(Object.hasOwn(checks,f.issue)&&!checks[f.issue][1](p))return false;
+  const query=norm(f.q).replace(/^№\s*/,'');
   if(query.startsWith('id:')?String(p.legacy||'')!==query.slice(3).trim():!query.split(/\s+/).every(w=>p.search.includes(w)))return false;
   if(['cat','flower','color','size','occasion'].some(k=>f[k]&&!p.terms.includes(+f[k])))return false;
   if((f.min&&priceOf(p)<+f.min)||(f.max&&priceOf(p)>+f.max))return false;
@@ -203,7 +247,7 @@ function matches(p){
   return true
 }
 const needsReview=p=>p.details.notes?.includes('Уточнить состав по фото у флориста.');
-const issues={review:'На проверку',noCat:'Без категории',noPhoto:'Без фото',noFlower:'Без отметок о цветах',noRecipe:'Без рецептуры',recipe:'С рецептурой',noSeo:'Без SEO-полей',sale:'Акция сейчас',season:'Сезонные'};
+const issues={...Object.fromEntries(Object.entries(checks).map(([k,v])=>[k,v[0]])),review:'На проверку',noCat:'Без категории',noPhoto:'Без фото',noFlower:'Без отметок о цветах',noRecipe:'Без рецептуры',recipe:'С рецептурой',noSeo:'Без SEO-полей',sale:'Акция сейчас',season:'Сезонные'};
 const image=(p)=>p.photos.length?`<img class="thumb" loading="lazy" ${picture(p.photos[0])} alt="${esc(p.name)}" data-act="photo:${p.id}">`:`<span class="thumb">${ic('image')}</span>`;
 const pill=p=>`<span class="pill ${p.status}"><span class="dot"></span>${statuses[p.status]}</span>`;
 const priceTag=p=>`<span class="price">${priced(p)?`<del>${fmt(p.price)}</del>`:''}${fmt(priceOf(p))} <small>BYN</small></span>`;
@@ -399,7 +443,7 @@ function edit(id=0,copy=false,focus='main'){
     ${field('Цена, BYN *',input('price',p.price,moneyAttr+' required'))}
     ${field('Статус',select('status',statuses,p.status))}
     ${extra('minutes','Время сборки, мин',false,'type="number" min="1" max="9999"')}
-    </div></div><div id="gallery-extra" class="gallery wide"></div><small class="wide">До 10 фото. После сохранения фотографии активного товара доступны на тестовой витрине. Первое фото — обложка.</small>
+    </div></div><div id="gallery-extra" class="gallery wide"></div><small class="wide">До 10 фото. После сохранения активного товара фото и данные появятся на витрине GitHub. Первое фото — обложка.</small>
     ${picks('category','Категории',p)}
     ${field('Краткое описание',area('summary',p.summary,'maxlength="5000"'),true)}
     ${field('Описание товара',area('description',p.description,'maxlength="30000"'),true)}
@@ -416,8 +460,8 @@ function edit(id=0,copy=false,focus='main'){
     <small class="wide">Даты используются для планирования ассортимента в панели. Статус карточки меняется вручную.</small>`,
     stock:`<p class="hint wide">В исходной базе нет достоверных остатков по точкам. Выберите, где и когда флорист может собрать товар.</p>
     ${Object.entries(db.shops).map(([k,t])=>field(esc(t),select(k,Object.fromEntries(Object.entries(states).slice(0,4)),stock(p,k)),true)).join('')}`,
-    seo:(p.id?'':'<p class="hint wide">Поля заполняются автоматически. Введённые вручную значения сохраняются.</p>')+extra('alias','Адресная часть товара',true,'maxlength="300"')+extra('title','Заголовок страницы · Title',true)+extra('h1','Заголовок H1',true)+field('Описание страницы · Description',area('meta',d.meta),true)+extra('alt','Описание основного фото · Alt',true)+extra('tags','Поисковые метки',true)+
-    '<p class="hint wide">Метаданные сохраняются только в тестовой базе.</p>'
+    seo:'<div class="wide" id="seo-sample"></div>'+(p.id&&!ro&&db.user.admin?'<button type="button" class="wide" id="suggest-seo">Заполнить пустые SEO-поля</button>':'')+(p.id?'':'<p class="hint wide">Поля заполняются автоматически. Введённые вручную значения сохраняются.</p>')+extra('alias','Адресная часть товара',true,'maxlength="300"')+extra('title','Заголовок страницы · Title',true)+extra('h1','Заголовок H1',true)+field('Описание страницы · Description',area('meta',d.meta),true)+extra('alt','Описание основного фото · Alt',true)+extra('tags','Поисковые метки',true)+
+    '<p class="hint wide">Title, Description и Alt применяются после загрузки витрины. Для изменения исходного HTML и адресов нужна сборка сайта.</p>'
   };
   const top=`<div class="tabbar editor-tabs">${Object.entries(editTabs).map(([k,t])=>btn('editor:'+k,t)).join('')}</div>`;
   dialog(title,Object.entries(panes).map(([k,body])=>`<div class="fields" data-panel="${k}" hidden>${body}</div>`).join(''),ro?'':'Сохранить',ro?null:async(v,form)=>{
@@ -439,7 +483,7 @@ function edit(id=0,copy=false,focus='main'){
   },{drawer:true,top,track:!ro,cancel:ro?'Закрыть':'Отмена',left:p.id&&db.user.admin?btn('product-log:'+p.id,'История','history','flat'):''});
   if(db.units){p.ingredients?.forEach(addIngredient);recipeTotal()}
   if(ro)$$('.modalbody input,.modalbody textarea,.modalbody select,.modalbody button').forEach(el=>el.disabled=true);
-  gallery();setupProductForm(p);switchEditor(focus)
+  gallery();setupProductForm(p);seoTools(p,modal.querySelector("form"));switchEditor(focus)
 }
 // Preserve the original for employees and Excel. Send a sized copy to the public gallery.
 async function photoPreview(file){
@@ -650,7 +694,7 @@ async function showOrders(change){
  if(!db?.user.admin)return;
  const money=cents=>(cents/100).toFixed(2)+' BYN';
  const states={pending:'Ожидает отправки',sent:'Отправлено',failed:'Ошибка отправки',off:'Выключено'};
- dialog('Тестовые заказы',`<div class="stack"><p>Последние 50 за неделю. Оплата и доставка отключены. Контакты и тексты не передаются.</p>
+ dialog('Заказы · проверка',`<div class="stack"><div class="order-summary"><strong>${orders.length} заказов</strong><span>Telegram · ${enabled?'включён':'выключен'}</span></div><p>Последние 50 за неделю. Оплата и доставка отключены. Контакты и тексты не передаются.</p>
  <div class="flex">${btn('orders','Обновить')} ${btn(enabled?'order-off':'order-on',enabled?'Отключить Telegram для заказов':'Включить Telegram для заказов')}</div>
  <p>Получатель — администратор магазина. Настройки каталога действуют отдельно.</p>
  ${orders.map(({id,created,details:d,delivery})=>`<div class="card pad stack"><strong>№T${id} · ${money(d.total)}</strong>
@@ -658,7 +702,7 @@ async function showOrders(change){
  ${d.lines.map(x=>`<div>${esc(x.name)} × ${x.qty} · ${money(x.price*x.qty)}</div>`).join('')}
  <div>${esc(d.mode)} · ${money(d.fee)}<br>${esc(d.date)} · ${esc(d.time)}<br>${esc(d.payment)}</div>
  <div>${[d.photo&&'Фото',d.card&&'Открытка',d.note&&'Комментарий'].filter(Boolean).join(' · ')}</div>
- <strong>Telegram · ${states[delivery]}</strong></div>`).join('')||'<p>Заказов пока нет.</p>'}</div>`,'',null,{cancel:'Закрыть'})
+ <strong class="status-${delivery}">Telegram · ${states[delivery]}</strong>${delivery==='failed'&&enabled?btn('order-retry:'+id,'Повторить отправку','rotate-ccw'):''}</div>`).join('')||'<p>Заказов пока нет.</p>'}</div>`,'',null,{cancel:'Закрыть'})
 }
 async function telegram(){
  const settings=await api('notifications');
@@ -677,8 +721,8 @@ async function telegram(){
 }
 function config(){
   $('#main').innerHTML=title('Настройки')+`<div class="settings">
-  <div class="card pad stack"><h3 class="flex">${ic('database')} Тестовый каталог</h3>
-  <div class="hint">Тестовая версия · ${db.products.length} товаров<br>Изменения остаются в тестовом каталоге и не передаются на 1flower.by.</div>
+  <div class="card pad stack"><h3 class="flex">${ic('database')} Общий каталог</h3>
+  <div class="hint">${db.products.length} товаров<br>Цены, акции, наличие и галереи обновляются на витрине GitHub после перезагрузки. Действующий магазин 1flower.by работает отдельно.</div>
   <h3 class="flex">${ic('file-spreadsheet')} Excel</h3>
   <p>Скачайте каталог, внесите правки в Excel и загрузите файл обратно. На листе «Рецептура» для каждого сорта или материала отведена отдельная строка. Ссылки на все снимки есть на листе «Фотографии». Для просмотра войдите в панель.</p>
   ${btn('excel-all','Скачать каталог Excel (.xlsx)','download','primary')}
@@ -766,7 +810,12 @@ function productHistory(id){
 }
 async function act(button){
   const [a,k,arg]=button.dataset.act.split(':'),id=Number(k),p=byId?.get(id);
-  if(['orders','order-on','order-off'].includes(a)&&db.user.admin)return showOrders(a==='orders'?undefined:{enabled:a==='order-on'});
+  if(['orders','order-on','order-off','order-retry'].includes(a)&&db.user.admin){
+    if(here==='staff'&&dirty&&!confirm('Открыть заказы без сохранения прав?'))return;
+    document.body.classList.remove('navopen');
+    button.disabled=true;
+    try{return await showOrders(a==='orders'?undefined:a==='order-retry'?{retry:id}:{enabled:a==='order-on'})}finally{button.disabled=false}
+  }
   if(a==='telegram'&&db.user.admin)return telegram();
   if(a==='add-chat'){
     if($$('.recipient').length>=15)throw Error('Максимум 15 получателей.');
@@ -806,6 +855,7 @@ async function act(button){
   if(a==='view'){localStorage.flowerView=view=k;return catalog()}
   if(a==='sortmenu')return popup(button,Object.entries(sorts).slice(0,7).map(([v,t])=>btn('order:'+v,t,order+':'+direction===v?'check':'')).join(''));
   if(a==='sort'||a==='order'){direction=a==='order'?Number(arg):order===k?-direction:1;order=k;localStorage.sortKey=k;localStorage.sortDir=direction;page=1;return showList()}
+  if(a==='queue'){filters=emptyFilter();filters.issue=k;tab='active';here='items';page=1;chosen.clear();scrollTo(0,0);return render()}
   if(a==='preset'){tab=['review','noRecipe'].includes(k)?'all':'active';filters=emptyFilter();filters.issue=k;page=1;here='items';chosen.clear();scrollTo(0,0);return render()}
   if(['go','prev','next'].includes(a)){page=a==='go'?id:page+(a==='prev'?-1:1);showList();scrollTo(0,0);return}
   if(a==='choose-all'){chosen=new Set(result.map(p=>p.id));return showList()}
@@ -821,7 +871,7 @@ async function act(button){
   }
   if(a==='recipe')return edit(id,false,'recipe');
   if(a==='new')return edit();
-  if(a==='open'||a==='copy')return edit(id,a==='copy');
+  if(a==='open'||a==='copy')return edit(id,a==='copy',a==='open'&&checks[filters.issue]?checks[filters.issue][2]:'main');
   if(a==='photo')return showOriginal(p.photos[0],p);
   if(a==='from-photo'){closeModal();return edit(id)}
   if(a==='more')return popup(button,btn('open:'+id,db.user.edit?'Редактировать':'Посмотреть','pencil')+btn('recipe:'+id,'Состав','flower-2')+(db.user.admin?btn('copy:'+id,'Дублировать','copy')+btn('set-status:'+id,p.status==='archive'?'Восстановить':'В архив',p.status==='archive'?'rotate-ccw':'archive')+btn('product-log:'+id,'История товара','history'):''));
