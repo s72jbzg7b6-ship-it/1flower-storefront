@@ -199,7 +199,7 @@ const ranges=[[0,100],[100,150],[150,250],[250,0]]
 const rangeLabel=([lo,hi])=>!lo?tr('До ','Up to ')+hi:!hi?tr('От ','From ')+lo:lo+' – '+hi
 const queryWords=q=>norm(q).split(' ').filter(Boolean).map(k=>k.replace(/^роз(а|ы|у|е|ой|ам|ами|ах)$/,'роз').replace(/^(пион|гербер|хризантем|гортензи|эустом|орхиде|гвоздик|тюльпан|альстромери|ранункулюс|ромашк|ирис)(и|ы|а|ов|ей|я|ю|ами|у|е|й|ой)$/,'$1').replace(/^букет(ы|ов|а)?$/,'букет'))
 let seen=[],finderCat=0
-const aliases=new Map([['роз','rose'],['пион','peony'],['гербер','gerbera'],['гортензи','hydrangea'],['букет','bouquet'],['эустом','lisianthus'],['орхиде','orchid'],['хризантем','chrysanthemum'],['коробк','box'],['свадеб','bridal'],['ирис','iris'],['гвоздик','carnation'],['сумочк','bag'],['корзин','basket']])
+const aliases=new Map([['гербер','gerbera'],['гортензи','hydrangea'],['букет','bouquet'],['эустом','lisianthus'],['орхиде','orchid'],['хризантем','chrysanthemum'],['коробк','box'],['свадеб','bridal'],['ирис','iris'],['гвоздик','carnation'],['сумочк','bag'],['корзин','basket']])
 // Only intentionally selected catalog options go in a shared link. Never copy free text or checkout data.
 function selectionURL(){
  const url=new URL(hrefForCategory(category)),s=url.searchParams
@@ -250,10 +250,17 @@ function productInfo(p){
  ${similar.length?`<section class="alternatives"><h3>${tr('Похожие варианты','You may also like')}</h3><div class="suggestions">${featureRow(similar)}</div></section>`:''}`
 }
 function textIndex(p,names){
+ // Both legacy winter categories feed the single seasonal shelf on the storefront.
+ if(p.tags.includes(135)&&!p.tags.includes(125))p.tags=[...p.tags,125]
  p.search=norm([p.title,p.name,...(names||[]),...p.tags.flatMap(t=>[labels.get(t),translate(labels.get(t))]),...p.extra].join(' '))
 }
 function match(p,words){
- return words.every(k=>/^\d+$/.test(k)?p.number.includes(k):p.search.includes(k)||[...aliases].some(([ru,en])=>(k===en||k===en+'s'||k===en+'es'||en==='peony'&&k==='peonies')&&p.search.includes(ru)))
+ return words.every(k=>{
+   if(/^\d+$/.test(k))return p.number.includes(k)
+   if(['роз','rose','roses'].includes(k))return p.tags.some(t=>t===74||t===59)||/(^| )(роз(а|ы|у|е|ой|ам|ами|ах)?|roses?)( |$)/.test(p.search)
+   if(['пион','peony','peonies'].includes(k))return p.tags.includes(70)||/(^| )(пион(а|ы|ов|у|е|ами|ах)?|peony|peonies)( |$)/.test(p.search)
+   return p.search.includes(k)||[...aliases].some(([ru,en])=>(k===en||k===en+'s'||k===en+'es')&&p.search.includes(ru))
+ })
 }
 function selected(f=filters,q=query,cat=category){
  const words=queryWords(q)
