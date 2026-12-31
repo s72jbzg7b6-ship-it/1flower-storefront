@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/flower-32.png">
   <link rel="icon" sizes="any" type="image/svg+xml" href="./assets/flower-tab.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/flower-180.png">
-  <script src="./preferences.js?v=7"></script>
+  <script src="./preferences.js?v=9"></script>
   <link rel="stylesheet" href="./style.css?v=7">
 </head>
 <body class="policy">
@@ -23,7 +23,7 @@
     <article lang="ru" data-original>
       <small>Тестовая витрина · Редакция от 31 декабря 2026 г.</small>
       <h1>Политика обработки персональных данных</h1>
-      <p class="notice">Здесь можно проверить оформление заказа. Используйте вымышленные имена, адреса и телефоны. Витрина не отправляет заказ в магазин и не принимает оплату.</p>
+      <p class="notice">Здесь можно проверить оформление заказа. Используйте вымышленные имена, адреса и телефоны. Администратор увидит тестовый заказ. Оплата и доставка отключены.</p>
 
       <p><a href="#stats">Настройки статистики</a> · <a href="#widgets">Внешние сервисы</a> · <a href="#rights">Ваши права</a></p>
       <h2>Кто отвечает за витрину</h2>
@@ -34,10 +34,13 @@
       <h2>Что остаётся в браузере</h2>
       <p><strong>Каталог и поиск.</strong> Витрина загружает список товаров. Поиск, фильтрация и сортировка выполняются на устройстве. Строка поиска не отправляется магазину. При просмотре карточки браузер запрашивает файл с фотографией товара у хостинга.</p>
       <p><strong>Корзина и избранное.</strong> Когда вы добавляете товар, сайт сохраняет его номер и, для корзины, количество в локальном хранилище браузера. Это позволяет восстановить выбор при следующем посещении. У записей нет заданного срока истечения. Уберите товары кнопками корзины и избранного или очистите данные сайта в браузере. На общем устройстве ваш выбор могут увидеть другие пользователи этого браузера.</p>
-      <p><strong>Тестовая форма.</strong> Имя, телефон, данные получателя, адрес, выбранные способ оплаты, способ получения, магазин, дата и время, открытка, отметка о фото и комментарий нужны только для показа и проверки формы. Поля обрабатываются в памяти страницы. Чтобы удалить введённое, завершите тест, закройте оформление крестиком или перезагрузите страницу. При возврате на шаг назад данные могут сохраниться до закрытия корзины. Автозаполнением управляет ваш браузер.</p>
-      <p>Для завершения тестового заказа нужно самостоятельно поставить галочку согласия на обработку персональных данных. Отметка действует только для этой формы. Её можно снять до завершения теста. Она не отправляется на сервер и не включает внешние виджеты.</p>
+      <p><strong>Тестовая форма.</strong> Имя, телефон, данные получателя, адрес, текст открытки и комментарий остаются на устройстве. Поля обрабатываются в памяти страницы. Чтобы удалить введённое, завершите тест, закройте оформление крестиком или перезагрузите страницу. При возврате на шаг назад данные могут сохраниться до закрытия корзины. Автозаполнением управляет ваш браузер.</p>
+      <p>Для завершения тестового заказа нужно самостоятельно поставить галочку согласия на обработку персональных данных. Отметка действует только для этой формы. Её можно снять до завершения теста. Сервер проверяет наличие отметки. Она не включает статистику и внешние виджеты.</p>
       <p>Витрина не пересылает эти поля в CRM, курьерам, платёжным системам, Instagram или Яндексу. Она не устанавливает собственные рекламные cookies. Рекламных пикселей нет.</p>
 
+      <h2>Что получает магазин</h2>
+      <p>После подтверждения сервер ChatGPT Sites проверяет цены и сохраняет тестовый заказ. В него входят товары, количество, цены, сумма, параметры получения и оплаты, дата, время, выбранный магазин, отметки о фото, открытке и комментарии. Случайный ключ запроса помогает исключать дубли. Провайдеру виден IP-адрес. Администратор видит заказы за семь дней. Более старые записи удаляются при следующем новом заказе.</p>
+      <p>Для проверки доставки уведомлений бот отправляет администратору в Telegram номер, названия и количество товаров, итог, способ получения и оплаты, дату и время. Данные могут обрабатываться за пределами Беларуси. Копии сообщений остаются в чате до удаления. Если вы не хотите отправлять заказ, закройте форму. По вопросам удаления укажите номер теста.</p>
       <p><strong>Если букет для другого человека.</strong> Используйте вымышленные контакты получателя. Ваша отметка относится только к вашим данным. Не указывайте настоящий код подъезда, сведения о здоровье и другие частные подробности в открытке или комментарии. Тестовая форма не запускает звонок получателю или рассылку.</p>
       <h2 id="stats">Статистика по вашему выбору</h2>
       <p><strong>Статистика отключена по умолчанию.</strong> При первом открытии доступны равнозначные варианты «Разрешить» и «Отказаться». Пока вы не разрешили статистику, счётчики не включаются. Отказ не ограничивает возможности витрины. Измените выбор внизу страницы магазина в разделе «Настройки статистики». Отзыв останавливает дальнейший подсчёт.</p>
@@ -72,13 +75,14 @@
     <article lang="en" data-original>
       <small>Store preview · 31 December 2026</small>
       <h1>Privacy policy</h1>
-      <p class="notice">Use fictional information. This preview does not accept payments or transmit orders to the shop.</p>
+      <p class="notice">Use fictional information. The administrator sees test orders. Payment and delivery are disabled.</p>
       <p><a href="#stats-en">Analytics settings</a> · <a href="#widgets-en">External services</a> · <a href="#rights-en">Your rights</a></p>
       <h2>Who operates the store</h2>
       <p>Cycas LLC (ООО «Цикас»), tax ID 190237218, Trade Register No. 414207, operates this preview and its staff panel. Its <a href="https://1flower.by/contacts/" rel="noreferrer">published address</a> is 9 Chkalova Street, building 2, Minsk, Belarus. The unit number differs from the company application and must be confirmed before launch. See <a href="./offer.html#seller">seller details</a>. Call <a href="tel:+375291650055">+375 29 165-00-55</a> or email <a href="mailto:1flowerby@gmail.com">1flowerby@gmail.com</a> for enquiries.</p>
       <h2>Information on your device</h2>
       <p>Search runs in the browser. The cart holds product IDs and quantities. Favorites, language, theme and analytics preferences stay in your browser until changed or cleared. Anyone with access to this browser may see those preferences.</p>
-      <p>Checkout uses buyer and recipient names, phone numbers, delivery address, store, date, time, delivery and payment preferences, message, photo request and notes solely to demonstrate the form. It keeps this data in page memory until completion, closing the checkout flow or reload. Going back one step may retain entries. Consent is required only to complete a test order. You can uncheck it before completion. No checkout details go to the server, CRM, courier, payment provider or social networks. No advertising pixels are used.</p>
+      <p>Checkout uses buyer and recipient names, phone numbers, delivery address, message and notes solely to demonstrate the form. It keeps this data in page memory until completion, closing the checkout flow or reload. Going back one step may retain entries. Consent is required only to complete a test order. You can uncheck it before completion. Contact details, address and free text remain local. No advertising pixels are used.</p>
+      <h2>Test orders</h2><p>On submission ChatGPT Sites checks the consent flag and prices. It stores a random retry key, items, amounts, totals, payment and delivery choices, store, date, time and flags for a photo, greeting and notes. The host sees your IP. Administrators can view seven days of orders. Older records are removed on the next new order. Telegram alerts include the order number, items, quantities, total, payment method and handover details without personal contacts or addresses. Processing may take place abroad. Messages remain until deleted. Close the form to avoid sending. Quote the test number for deletion requests.</p>
       <p>For a gift, use fictional recipient details. Your consent covers only your own data. Keep access codes, health details and other private information out of messages. This form triggers no calls or marketing.</p>
       <h2 id="stats-en">Optional analytics</h2>
       <p>Analytics only starts after you choose Allow. Declining does not limit the store. Change your choice under Analytics settings in the footer. Withdrawal stops future counting.</p>

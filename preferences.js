@@ -90,13 +90,13 @@ const messages=new Map(`Перейти к товарам|Skip to products
 Самовывоз из трёх магазинов|Pickup from three stores
 Открытка и фото букета в подарок|Free greeting card and bouquet photo
 Открытка и фото|Card and photo
-Тестовая версия. Заказы не отправляются.|Preview only. Orders are not sent.
+Тестовые заказы без оплаты и доставки.|Test orders only. No payment or delivery.
 Корзина пуста|Your cart is empty
 Добавьте цветы из каталога, чтобы собрать заказ.|Choose flowers from the catalog to get started.
 Вернуться в каталог|Back to catalog
 Перейти в каталог|Browse flowers
 Добавить цветы|Add flowers
-Тестовый заказ останется в этом браузере. Магазин его не получит.|Your test order stays in this browser. The store won’t receive it.
+Состав тестового заказа увидит администратор. Оплаты и доставки нет.|The administrator will see the test order items. No payment or delivery.
 Перейти к оформлению|Checkout
 Здесь пока нет цветов|No favorites yet
 Нажмите на сердечко, чтобы отложить понравившиеся букеты.|Tap a heart to save a bouquet here.
@@ -155,7 +155,7 @@ const messages=new Map(`Перейти к товарам|Skip to products
 При оформлении добавьте текст поздравления. Флорист подпишет открытку и вложит её в букет.|Enter your message at checkout. The florist will write it on a card and include it with your bouquet.
 Отметьте при оформлении, если хотите увидеть готовую композицию перед вручением.|Tick the box at checkout to see the finished arrangement before delivery.
 Оформление|Checkout
-Это тест. Используйте вымышленные данные.|This is a test. Please use fictional details.
+Введите вымышленные данные. Сервер получит состав и параметры заказа, администратор — уведомление в Telegram. Контакты и адрес останутся в браузере.|Use fictional details. Order items and options go to the server. An admin gets a Telegram alert. Contacts and addresses stay in the browser.
 О персональных данных|Privacy
 Заполнить пример|Fill example
 Пример заполнен ✓|Example filled ✓
@@ -195,7 +195,7 @@ const messages=new Map(`Перейти к товарам|Skip to products
 Доставка|Delivery
 Бесплатно|Free
 Итого|Total
-Согласен на обработку моих данных в браузере для проверки формы согласно|I agree to local processing of my data to test this form under the
+Согласен на передачу тестового заказа согласно|I agree to submit this test order under the
 политике магазина|store privacy policy
 Для оформления заказа отметьте согласие.|Please check the consent box to continue.
 Оформить тестовый заказ|Place test order
@@ -203,7 +203,7 @@ const messages=new Map(`Перейти к товарам|Skip to products
 Тестовый заказ оформлен|Test order complete
 Сюрприз для получателя|Surprise delivery
 Доставка мне|Delivery to me
-Заказ не отправлен в магазин. Деньги не списаны.|The store did not receive this order. No payment was taken.
+Заказ сохранён на тестовом сервере. Оплаты и доставки нет.|Saved on the test server. No payment or delivery.
 Вернуться в магазин|Return to store
 Настройки статистики|Analytics settings
 Статистика|Analytics

@@ -645,6 +645,21 @@ function setupProductForm(p){
 function recipientRow(r={}){
  return `<div class="recipient flex">${field('Получатель',input('label',r.name,'required maxlength="80" placeholder="Имя"'))}${field('ID чата Telegram',input('chat',r.chat,'required maxlength="17" placeholder="Числовой ID"'))}${icon('drop-chat','Удалить получателя','trash-2')}</div>`
 }
+async function showOrders(change){
+ const {enabled,orders}=await api('orders',change);
+ if(!db?.user.admin)return;
+ const money=cents=>(cents/100).toFixed(2)+' BYN';
+ const states={pending:'Ожидает отправки',sent:'Отправлено',failed:'Ошибка отправки',off:'Выключено'};
+ dialog('Тестовые заказы',`<div class="stack"><p>Последние 50 за неделю. Оплата и доставка отключены. Контакты и тексты не передаются.</p>
+ <div class="flex">${btn('orders','Обновить')} ${btn(enabled?'order-off':'order-on',enabled?'Отключить Telegram для заказов':'Включить Telegram для заказов')}</div>
+ <p>Получатель — администратор магазина. Настройки каталога действуют отдельно.</p>
+ ${orders.map(({id,created,details:d,delivery})=>`<div class="card pad stack"><strong>№T${id} · ${money(d.total)}</strong>
+ <small>${new Date(created).toLocaleString('ru-RU',{timeZone:'Europe/Minsk'})} · Минск</small>
+ ${d.lines.map(x=>`<div>${esc(x.name)} × ${x.qty} · ${money(x.price*x.qty)}</div>`).join('')}
+ <div>${esc(d.mode)} · ${money(d.fee)}<br>${esc(d.date)} · ${esc(d.time)}<br>${esc(d.payment)}</div>
+ <div>${[d.photo&&'Фото',d.card&&'Открытка',d.note&&'Комментарий'].filter(Boolean).join(' · ')}</div>
+ <strong>Telegram · ${states[delivery]}</strong></div>`).join('')||'<p>Заказов пока нет.</p>'}</div>`,'',null,{cancel:'Закрыть'})
+}
 async function telegram(){
  const settings=await api('notifications');
  if(!db?.user.admin)return;
@@ -673,7 +688,7 @@ function config(){
   <a class="btn" href="/api/backup" download>${ic('database-backup')} Скачать каталог в JSON</a>
   ${btn('export-all','Выгрузить все товары в CSV','download')}</div>
   <div class="card pad stack"><h3 class="flex">${ic('store')} Магазины</h3>${Object.values(db.shops).map(t=>`<div class="flex"><i class="dot"></i>${esc(t)}</div>`).join('')}
-  <p>Наличие задаётся вручную в карточке товара или сразу для группы товаров.</p><h3>Telegram</h3><p>Получатели уведомлений о добавлении и изменении товаров.</p>${btn('telegram','Настроить уведомления','settings')}<h3>Доступ к панели</h3>
+  <p>Наличие задаётся вручную в карточке товара или сразу для группы товаров.</p><h3>Тестовые заказы</h3>${btn('orders','Заказы и уведомления')}<h3>Telegram</h3><p>Получатели уведомлений о добавлении и изменении товаров.</p>${btn('telegram','Настроить уведомления','settings')}<h3>Доступ к панели</h3>
   <p>${remotePanel?'Сеанс действует один час или до перезагрузки вкладки. Для обновления используйте меню профиля.':'Вход по логину и паролю действует один час в этом браузере.'} На общем устройстве завершайте сеанс после работы.</p><button type="button" data-act="logout">Выйти</button></div></div>`
 }
 function excelTask(products,file){
@@ -751,6 +766,7 @@ function productHistory(id){
 }
 async function act(button){
   const [a,k,arg]=button.dataset.act.split(':'),id=Number(k),p=byId?.get(id);
+  if(['orders','order-on','order-off'].includes(a)&&db.user.admin)return showOrders(a==='orders'?undefined:{enabled:a==='order-on'});
   if(a==='telegram'&&db.user.admin)return telegram();
   if(a==='add-chat'){
     if($$('.recipient').length>=15)throw Error('Максимум 15 получателей.');

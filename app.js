@@ -448,7 +448,7 @@ function bag(){
     <div class="notice row">${icon('truck')}${total()<150?`До бесплатной доставки ещё ${money(150-total())}`:shipping(total())}</div>
     ${rows}
     <button class="morelink" data-go="catalog">${icon('plus')} Добавить цветы</button>
-    <p class="hint">Тестовый заказ останется в этом браузере. Магазин его не получит.</p>
+    <p class="hint">Состав тестового заказа увидит администратор. Оплаты и доставки нет.</p>
     </div>`+foot(`<div class="summary"><span>${items(qty())}</span><b>${money(total())}</b></div>`+next('checkout','Перейти к оформлению'))
 }
 function searchPanel(){
@@ -496,7 +496,7 @@ const sellerInfo=`<div class="seller"><strong>ООО «Цикас» · УНП 19
   <span>Торговый реестр № 414207 от 03.05.2018</span>
   <a href="mailto:1flowerby@gmail.com">1flowerby@gmail.com</a>${offerLink}</div>`
 function about(key){
-  if(key==='menu')return head('1flower.by')+`<div class="p-scroll pad">${linkRow('catalog','layout-grid','Каталог цветов')+linkRow('delivery','truck','Доставка и оплата')+linkRow('shops','store','Магазины в Минске')+linkRow('service','gift','Открытка и фото')}<p>Ежедневно с 9:00 до 21:00</p><a class="phone-link" href="tel:+375291650055">${icon('phone')}+375 29 165-00-55</a><p class="hint">Тестовая версия. Заказы не отправляются.</p><a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">Политика обработки персональных данных</a>${sellerInfo}</div>`
+  if(key==='menu')return head('1flower.by')+`<div class="p-scroll pad">${linkRow('catalog','layout-grid','Каталог цветов')+linkRow('delivery','truck','Доставка и оплата')+linkRow('shops','store','Магазины в Минске')+linkRow('service','gift','Открытка и фото')}<p>Ежедневно с 9:00 до 21:00</p><a class="phone-link" href="tel:+375291650055">${icon('phone')}+375 29 165-00-55</a><p class="hint">Тестовые заказы без оплаты и доставки.</p><a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">Политика обработки персональных данных</a>${sellerInfo}</div>`
   if(key==='shops')return head('Магазины в Минске')+`<div class="p-scroll pad"><div class="notice row">${icon('clock')} Ежедневно с 9:00 до 21:00</div>
     ${branchCards()}${sellerInfo}</div>`
   if(key==='delivery')return head('Доставка и оплата')+`<div class="p-scroll pad info">
@@ -530,7 +530,7 @@ function checkout(){
   const select=(k,label,options)=>`<label>${label}<select name="${k}">${options.map(v=>`<option value="${esc(v)}" ${order[k]===v?'selected':''}>${v}</option>`).join('')}</select></label>`
   const cost=deliveryCost()
   return head('Оформление')+`<form id="form" class="p-scroll pad" autocomplete="off" method="dialog">
-    <div class="notice">Это тест. Используйте вымышленные данные. <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">О персональных данных</a><button type="button" class="morelink" data-go="sample">Заполнить пример</button></div>
+    <div class="notice">Введите вымышленные данные. Сервер получит состав и параметры заказа, администратор — уведомление в Telegram. Контакты и адрес останутся в браузере. <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">О персональных данных</a><button type="button" class="morelink" data-go="sample">Заполнить пример</button></div>
     <h3>Как получить цветы</h3>
     <div class="switch row recipient-mode" role="group" aria-label="Как получить цветы"><button type="button" data-method="courier" aria-pressed="${!pick&&!other}">Мне</button><button type="button" data-method="surprise" aria-pressed="${other}">Другому человеку</button><button type="button" data-method="pickup" aria-pressed="${pick}">Самовывоз</button></div>
     ${other?'<small>Для теста придумайте имя и телефон получателя.</small>':''}
@@ -555,10 +555,10 @@ function checkout(){
     </form>`+foot(`<div class="summary"><span>Итого</span><strong>${money(total()+cost)}</strong></div>
       <label class="check privacy-check">
         <input type="checkbox" required form="form" name="privacy" autocomplete="off" aria-describedby="privacy-error" ${order.privacy?'checked':''}>
-        <span>Согласен на обработку моих данных в браузере для проверки формы согласно <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener noreferrer">политике магазина</a></span>
+        <span>Согласен на передачу тестового заказа согласно <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener noreferrer">политике магазина</a></span>
       </label>
       <p class="privacy-error" id="privacy-error" role="alert" hidden>Для оформления заказа отметьте согласие.</p>
-      <button type="submit" form="form" class="primary wide">Оформить тестовый заказ</button>`)
+      <p class="privacy-error" id="order-error" role="alert" hidden></p><button type="submit" form="form" class="primary wide">Оформить тестовый заказ</button>`)
 }
 function renderPanel(){
   const [key,id]=current.split('-'),p=byId.get(+id)
@@ -568,7 +568,7 @@ function renderPanel(){
     case 'favorites':return head('Избранное')+(favorites.length?`<div class="p-scroll pad"><div class="grid" role="list">${favorites.map(id=>byId.get(id)).map(card).join('')}</div></div>`+foot(next('catalog','Вернуться в каталог')):empty('heart','Здесь будут ваши цветы','Нажмите на сердечко, чтобы отложить понравившиеся букеты.','Выбрать цветы','catalog'))
     case 'cart':return bag()
     case 'checkout':return checkout()
-    case 'done':return head('Готово')+empty('circle-check','Тестовый заказ оформлен',`${lastOrder.count} · ${money(lastOrder.sum)}<br>${lastOrder.recipient}<br>${lastOrder.payment}<br>Заказ не отправлен в магазин. Деньги не списаны.`,'Вернуться в магазин','home')
+    case 'done':return head('Готово')+empty('circle-check','Тестовый заказ оформлен',`<strong>№T${lastOrder.id}</strong><br>${lastOrder.count} · ${money(lastOrder.sum)}<br>${lastOrder.recipient}<br>${lastOrder.payment}<br>Заказ сохранён на тестовом сервере. Оплаты и доставки нет.`,'Вернуться в магазин','home')
     case 'sort':return head('Сортировка')+`<div class="p-scroll pad">${sorts.map((s,i)=>`<button class="linkrow" data-sort="${i}" aria-pressed="${i===sort}"><span>${s}</span>${sort===i?icon('check'):''}</button>`).join('')}</div>`
     case 'filter':return filtersPanel()
     case 'search':return searchPanel()
@@ -714,7 +714,8 @@ function edit(e){
     if(k==='ask')draw(true)
   }
 }
-function finish(e){
+let attempt=null,submitting=false
+async function finish(e){
   e.preventDefault()
   if(!e.target.elements.privacy?.checked){e.target.reportValidity();return}
   for(const el of e.target.querySelectorAll('input[required]')){
@@ -723,11 +724,44 @@ function finish(e){
       el.reportValidity();return
     }
   }
-  lastOrder={sum:total()+deliveryCost(),count:items(qty()),payment:payMethods[e.target.elements.payment.value],recipient:order.method==='pickup'?'Самовывоз':order.method==='surprise'?'Сюрприз для получателя':'Доставка мне'}
-  cart={};order={};save();render(false)
-  closeAll(()=>openPanel('done'))
+  if(submitting)return
+  const form=e.target,fields=form.elements
+  const method=order.method||'courier'
+  const snapshot={test:true,consent:true,method,lines:entries().map(([p,q])=>[p.id,q]),total:Math.round((total()+deliveryCost())*100),
+    shop:fields.shop?.selectedIndex,date:fields.date.value,time:fields.time.value,payment:fields.payment.value,
+    ask:!!fields.ask?.checked,photo:fields.photo.checked,card:!!fields.card.value.trim(),note:!!fields.message.value.trim()}
+  const signature=JSON.stringify(snapshot)
+  if(signature!==attempt?.signature)attempt={key:crypto.randomUUID(),signature}
+  const submit=panel.querySelector('button[form=form]'),warn=get('order-error')
+  submitting=true;submit.disabled=true;warn.hidden=true
+  submit.textContent=english?'Sending…':'Отправляем…'
+  const summary={sum:snapshot.total/100,count:items(qty()),payment:payMethods[snapshot.payment],recipient:method==='pickup'?'Самовывоз':method==='surprise'?'Сюрприз для получателя':'Доставка мне'}
+  try{
+    const response=await fetch(shopAPI+'/api/test-orders',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain'},body:JSON.stringify({...snapshot,key:attempt.key}),signal:AbortSignal.timeout(15000)})
+    if(!response.ok)throw Error(String(response.status))
+    const result=await response.json()
+    if(!Number.isSafeInteger(result.id)||result.total!==snapshot.total)throw Error()
+    lastOrder={...summary,id:result.id}
+    attempt=null
+    if(!form.isConnected||JSON.stringify(entries().map(([p,q])=>[p.id,q]))!==JSON.stringify(snapshot.lines)){
+      toast((english?'Test order saved · ':'Тестовый заказ сохранён · ')+'№T'+result.id);return
+    }
+    cart={};order={};save();render(false)
+    closeAll(()=>openPanel('done'))
+  }catch(err){
+    const message=err.message==='409'?(english?'Check product availability and prices.':'Проверьте наличие и цену товаров.'):
+      err.message==='429'?(english?'Too many tests. Try again later.':'Слишком много тестов. Повторите позже.'):
+      err.message==='422'?(english?'Check the date and cart (up to 30 items).':'Проверьте дату и корзину (до 30 позиций).'):
+      (english?'No confirmation. Retry with this cart.':'Нет подтверждения. Повторите с этой корзиной.')
+    if(warn.isConnected){warn.textContent=message;warn.hidden=false}else toast(message)
+  }finally{
+    submitting=false;submit.disabled=false;submit.textContent=english?'Place test order':'Оформить тестовый заказ'
+  }
+
 }
 function start(data,names={}){
+  $('.demo span').textContent=english?' · no payment':' · без оплаты'
+  $('.legal-line p').textContent=english?'1flower.by · Minsk · Test orders only. No payments.':'1flower.by · Минск · Только тестовые заказы. Без оплаты.'
   goods=data
   for(const p of goods){
     p.number=p.name.split('№').pop()
