@@ -5,6 +5,9 @@ site=Path(__file__).resolve().parents[2]
 base='https://s72jbzg7b6-ship-it.github.io/1flower-storefront/'
 source=(site/'index.html').read_text()
 goods=json.loads((site/'catalog.json').read_text())
+details=json.loads((site/'product-details.json').read_text())
+for product in goods:
+ product.update(details.get(str(product['id']),{}))
 collection={88:('bukety','Букеты',1741),120:('v-korobke','Цветы в коробке',1745),96:('v-korzine','Цветы в корзине',1705),95:('v-sumochke','Цветы в сумочке',1666),89:('svadebnye','Свадебные букеты',1780),132:('vip','VIP-букеты',1634),125:('zimnie','Зимние композиции',1790)}
 def js(s):
  return json.dumps(s,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c')
@@ -73,7 +76,7 @@ def make(path,seo,ld,links='',prod=None,key=None):
   cross=' · '.join(link(page(p),productName(p)) for p in related)
   content=f'''<section id="preview-product"><p>{link('./','Каталог')} / {link(cat(category),collection[category][1])}</p>
     <h1>{heading}</h1><p><strong>{price(prod)}</strong></p><img src="{img}" alt="{escape(prod.get('alt') or seo['heading'])}" fetchpriority="high">
-    <p>{escape(seo['text'] or 'Фото композиции. Наличие цветов уточняет флорист.')}</p><p>Похожие варианты · {cross}</p></section>'''
+    <p>{escape(seo['text'])}</p><p>Курьер по Минску — {'бесплатно' if prod['price']>=150 else '15 BYN'}. Самовывоз бесплатный. До оплаты уточните наличие и условия у флориста по телефону <a href="tel:+375291650055">+375 29 165-00-55</a>.</p><p>Похожие варианты · {cross}</p></section>'''
   html=html.replace('<!-- product-preview -->',content)
  target=site/path/'index.html'
  target.parent.mkdir(parents=True,exist_ok=True)
@@ -92,8 +95,8 @@ for p in goods:
  title=p.get('seoTitle') or name+' в Минске | 1flower.by'
  desc=p.get('seoDescription') or name+' за '+price(p)+'. Фото, доставка по Минску или самовывоз из трёх магазинов 1flower.by.'
  c=setting(page(p),title,desc,name,photo(p))
- c['text']=p.get('about') or desc
- schema={'@type':'Product','name':name,'sku':num(p),'url':base+page(p),'image':[base+photo(p)],'category':meta[k]['heading'],'description':c['text'],'offers':{'@type':'Offer','seller':{'@type':'Organization','name':'ООО «Цикас»'},'price':f"{p['price']:.2f}",'priceCurrency':'BYN','url':base+page(p)}}
+ c['text']=desc
+ schema={'@type':'Product','name':name,'sku':p.get('sku') or num(p),'url':base+page(p),'image':[base+photo(p)],'category':meta[k]['heading'],'description':c['text'],'offers':{'@type':'Offer','seller':{'@type':'Organization','name':'ООО «Цикас»'},'price':f"{p['price']:.2f}",'priceCurrency':'BYN','url':base+page(p)}}
  make(page(p),c,[crumbs([(cat(k),meta[k]['heading']),(page(p),name)]),schema],menu,prod=p)
 (site/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join('<url><loc>'+u+'</loc></url>\n' for u in urls)+'</urlset>\n')
 print('SEO pages',len(urls))

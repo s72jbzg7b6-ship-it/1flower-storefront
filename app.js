@@ -8,6 +8,30 @@ const forms=(v,one,two,many)=>v+' '+(v%100>10&&v%100<15?many:v%10===1?one:v%10>1
 const items=n=>english?n+' item'+(n===1?'':'s'):forms(n,'товар','товара','товаров')
 const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]+/g,' ').trim()
 const initialCanonical=document.querySelector('link[rel=canonical]').href
+const originalMetadata={seoTitle:document.title,seoDescription:$('meta[name=description]').content,alt:$('#preview-product img')?.alt}
+let metadataRequest
+function productMetadata(p){
+  if(english||p.dynamic||p.unavailable||p.edited)return
+  if(hrefForProduct(p.id)===initialCanonical){
+    for(const k of Object.keys(originalMetadata))if(!p[k]&&originalMetadata[k])p[k]=originalMetadata[k]
+  }else if(!metadataRequest){
+    metadataRequest=fetch('product-details.json?v=13',{referrerPolicy:'no-referrer'}).then(r=>{
+      if(!r.ok)throw Error()
+      return r.json()
+    }).then(rows=>{
+      for(const item of goods){
+        const record=rows[item.id]
+        if(!record||item.edited)continue
+        for(const k of ['alt','seoTitle','seoDescription'])if(!item[k]&&record[k])item[k]=record[k]
+      }
+      if(current.startsWith('product-')){
+        pageState()
+        const open=byId.get(+current.slice(8)),img=panel.querySelector('.slide-image')
+        if(img&&open?.alt)img.alt=open.alt
+      }
+    }).catch(()=>{metadataRequest=null})
+  }
+}
 const seoData=JSON.parse(get('catalog-meta').textContent)
 const categories=[[0,'Все цветы'],[88,'Букеты',1741],[120,'В коробке',1745],[96,'В корзине',1705],[95,'В сумочке',1666],[89,'Свадебные',1780],[132,'VIP',1634],[125,'Зимние',1790]]
 const flowers=[[74,'Розы'],[59,'Пионовидные розы'],[70,'Пионы'],[62,'Гортензия'],[67,'Герберы'],[65,'Орхидеи'],[71,'Эустома'],[66,'Хризантемы'],[72,'Гвоздики'],[68,'Альстромерия'],[61,'Ромашки'],[69,'Ирисы']]
@@ -33,10 +57,11 @@ function pageState(){
   if(!data.dataset.initial)data.dataset.initial=data.textContent
   const onOriginal=target===initialCanonical&&!p?.dynamic
   if(p){
+    productMetadata(p)
     const place=categories.find(([k])=>k&&p.tags.includes(k))?.[0]
     const path=[['Главная',baseURL.href],...(place?[[seoData.categories[place].heading,hrefForCategory(place)]]:[]),[p.title,target]]
     const graph=[{'@type':'BreadcrumbList',itemListElement:path.map(([name,item],i)=>({'@type':'ListItem',name,item,position:i+1}))},
-      {'@type':'Product',name:p.title+' №'+p.number,sku:p.number,url:target,image:photoList(p).map(src=>new URL(src,baseURL).href),description:p.about||p.seoDescription||p.title}]
+      {'@type':'Product',name:p.title+' №'+p.number,sku:p.sku||p.number,url:target,image:photoList(p).map(src=>new URL(src,baseURL).href),description:p.seoDescription||p.about||p.title}]
     if(!p.unavailable)graph[1].offers={'@type':'Offer',price:p.price.toFixed(2),priceCurrency:'BYN',url:target,seller:{'@type':'Organization',name:'ООО «Цикас»'}}
     data.textContent=JSON.stringify({'@context':'https://schema.org','@graph':graph})
   }else if(onOriginal)data.textContent=data.dataset.initial
@@ -169,7 +194,9 @@ function save(){
 const entries=()=>Object.entries(cart).reverse().map(([id,q])=>[byId.get(+id),q])
 const total=()=>entries().reduce((s,[p,q])=>s+Math.round(p.price*100)*q,0)/100
 const qty=()=>Object.values(cart).reduce((s,q)=>s+q,0)
-const deliveryCost=()=>order.method==='pickup'||total()>=150?0:15
+// Storefront rate from the active OpenCart xshipping1 configuration.
+const courierFee=amount=>Math.round(amount*100)>=15000?0:15
+const deliveryCost=()=>order.method==='pickup'?0:courierFee(total())
 function updateCounts(){
   for(const el of document.querySelectorAll('[data-count]')){
     const num=el.dataset.count==='cart'?qty():el.dataset.count==='favorites'?favorites.length:0
@@ -191,7 +218,7 @@ function navigation(){
   get('categories').innerHTML=categories.map(([id,n,p])=>`<a class="chip" href="${hrefForCategory(id)}" data-cat="${id}">${p?`<img width="100" height="100" src="assets/nav-${p}.webp" alt="">`:icon('layout-grid')}${n}</a>`).join('')
 }
 const tr=(ru,en)=>english?en:ru
-const withCourier=price=>Math.round((price+(price<150?15:0))*100)/100
+const withCourier=price=>Math.round((price+courierFee(price))*100)/100
 const quote=(p,f=filters)=>f.delivered?withCourier(p.price):p.price
 const palettes=[['Розовый','Pink'],['Белый','White'],['Кремовый','Cream'],['Красный','Red'],['Бордовый','Burgundy'],['Персиковый','Peach'],['Сиреневый','Lilac'],['Голубой','Sky blue'],['Оранжевый','Orange'],['Зеленый','Green'],['Фиолетовый','Violet'],['Малиновый','Raspberry'],['Синий','Blue'],['Коричневый','Brown'],['Микс','Mixed']]
 const colorLabel=id=>palettes[id]?.[english?1:0]||''
@@ -252,7 +279,7 @@ function productInfo(p){
 function textIndex(p,names){
  // Both legacy winter categories feed the single seasonal shelf on the storefront.
  if(p.tags.includes(135)&&!p.tags.includes(125))p.tags=[...p.tags,125]
- p.search=norm([p.title,p.name,...(names||[]),...p.tags.flatMap(t=>[labels.get(t),translate(labels.get(t))]),...p.extra].join(' '))
+ p.search=norm([p.title,p.name,p.about,p.sku,...(names||[]),...p.tags.flatMap(t=>[labels.get(t),translate(labels.get(t))]),...p.extra].join(' '))
 }
 function match(p,words){
  return words.every(k=>{
@@ -427,6 +454,10 @@ async function loadAlbums(){
        p={id,tags:[],extra:[],number:String(fields.number||id),dynamic:true}
        byId.set(id,p);goods.unshift(p)
      }
+     if(fields.name||fields.title||fields.about){
+       p.edited=true
+       for(const k of ['about','seoTitle','seoDescription','alt'])if(!fields[k])delete p[k]
+     }
      if(cart[id]&&fields.price&&fields.price!==p.price)bagChanged=true
      for(const k of ['name','title','about','price','regular','alt','seoTitle','seoDescription','stock','diameter','height','minutes','extra','tags']){
        if(fields[k]!==undefined&&!(english&&!p.dynamic&&['name','title','about'].includes(k)))p[k]=fields[k]
@@ -497,7 +528,7 @@ const head=title=>`<div class="p-head row">${history.state?.depth>1?round('back'
 const foot=html=>`<div class="p-foot">${html}</div>`
 const next=(go,title,ic='arrow-right')=>`<button type="button" class="primary wide" data-go="${go}">${title} ${icon(ic)}</button>`
 const linkRow=(go,ic,title)=>`<button class="linkrow" data-go="${go}">${icon(ic)}<span>${title}</span>${icon('chevron-right')}</button>`
-const shipping=price=>price>=150?'Бесплатная доставка по Минску':'Доставка по Минску · 15 BYN'
+const shipping=price=>!courierFee(price)?'Бесплатная доставка по Минску':'Доставка по Минску · 15 BYN'
 // Static exports use the original WebP unless a gallery was published.
 function photoList(p){
   if(p.gallery)return p.gallery
@@ -578,7 +609,7 @@ function product(p){
       ${galleryView(p)}
       <div class="product-text">
         <button class="to-family" data-family="${p.tags.find(k=>slugs[k])||0}">${icon('chevron-left')}${esc(translate(categories.find(([k])=>k&&p.tags.includes(k))?.[1]||'Все цветы'))}</button>
-        <small>${esc(p.name)}</small>
+        <small>${esc(p.name)}${p.sku&&p.sku!==p.number?' · '+tr('Артикул','SKU')+' '+esc(p.sku):''}</small>
         <h1 id="dialogTitle">${esc(p.title)}</h1>
         <strong class="bigprice">${money(p.price)}</strong>${p.regular?` <s>${money(p.regular)}</s>`:''}
         ${p.about?`<p>${esc(p.about)}</p>`:''}
@@ -588,6 +619,7 @@ function product(p){
           ${linkRow('shops','store','Самовывоз из трёх магазинов')}
           ${linkRow('service','mail','Открытка и фото букета в подарок')}
         </div>
+        <a class="phone-link florist-link" href="tel:+375291650055">${icon('phone')}${tr('Уточнить наличие у флориста','Check with our florist')}</a>
         ${productInfo(p)}
       </div>
     </div>
@@ -600,7 +632,7 @@ function bag(){
   const rows=entries().map(([p,q])=>`<article class="bag-item">${compact(p)}${q>1?`<button data-delete="${p.id}" aria-label="Удалить все экземпляры">${icon('trash-2')}</button>`:''}<div class="row">${control(p)}<b>${money(p.price*q)}</b></div></article>`).join('')
   return head('Корзина')+`<div class="p-scroll pad">
     ${cartNotice?'<div role="status" class="notice">'+esc(cartNotice)+'</div>':''}
-    <div class="notice row">${icon('truck')}${total()<150?`До бесплатной доставки ещё ${money(150-total())}`:shipping(total())}</div>
+    <div class="notice row">${icon('truck')}${courierFee(total())?`До бесплатной доставки ещё ${money(150-total())}`:shipping(total())}</div>
     ${rows}
     <div class="bag-estimate"><div><span>${tr('С курьером по Минску','Minsk delivery')}</span><b>${money(withCourier(total()))}</b></div><div><span>${tr('Самовывоз','Pickup')}</span><b>${money(total())}</b></div></div>
     <button class="morelink"  data-go="catalog">${icon('plus')} Добавить цветы</button>
@@ -663,6 +695,9 @@ function about(key){
   if(key==='delivery')return head('Доставка и оплата')+`<div class="p-scroll pad info">
     <h3>Курьером по Минску</h3><small>Предварительный расчёт. Точную стоимость подтвердит флорист.</small><p>От 150 BYN доставим бесплатно. Для заказов на меньшую сумму доставка стоит 15 BYN.</p>
     <p>Если адрес неизвестен, до оплаты уточните у флориста возможность и стоимость доставки по телефону получателя.</p>
+    <p>${tr('Оставить заявку можно круглосуточно. Салоны работают с 9:00 до 21:00. Назовите флористу номер букета, адрес и желаемое время. Подтвердите наличие и стоимость до оплаты.','Requests are accepted 24 hours a day. Stores open from 9 am to 9 pm. Give the florist the bouquet number, address and preferred time. Confirm availability and cost before paying.')}</p>
+    <h3>${tr('Вручение в праздники','Holiday delivery')}</h3>
+    <p>${tr('14 февраля, 7 и 8 марта, 30 и 31 декабря доставляем в течение дня до 22:00 по Минску. Укажите телефон получателя. Обязательно позвоним перед вручением, сохраним имя отправителя и подарок в тайне. Точное время не назначается.','On 14 February, 7–8 March and 30–31 December we deliver by 10 pm Minsk time without an exact time slot. Provide the recipient’s phone number. We call first and keep the gift and sender a surprise.')}</p>
     <h3>Самовывоз</h3><p>Бесплатно из любого из трёх магазинов. Выберите удобный адрес при оформлении.</p>
     ${linkRow('shops','map-pin','Адреса и телефоны')}
     <h3>Способы оплаты</h3><div class="notice">Тестовый заказ нельзя оплатить. Не переводите по нему деньги.</div>
@@ -672,20 +707,21 @@ function about(key){
     <p>В ЕРИП магазин ищут по коду услуги 4665391. Для оплаты нужен номер подтверждённого заказа.</p>
     <p><a class="privacy-link" href="./offer.html#payment" target="_blank" rel="noopener">Порядок оплаты, отмены и возврата</a></p>
     <a class="phone-link" href="tel:+375291650055">${icon('phone')} +375 29 165-00-55</a></div>`
-  return head('К вашему букету')+`<div class="p-scroll pad info"><h3>Бесплатная открытка</h3><p>При оформлении добавьте текст поздравления. Флорист подпишет открытку и вложит её в букет.</p><h3>Фото перед отправкой</h3><p>Отметьте при оформлении, если хотите увидеть готовую композицию перед вручением.</p></div>`
+  return head('К вашему букету')+`<div class="p-scroll pad info"><h3>Бесплатная открытка</h3><p>При оформлении добавьте текст поздравления. Флорист подпишет открытку и вложит её в букет.</p><h3>Фото перед отправкой</h3><p>${tr('Перед отправкой пришлём фото готового букета. Скажите флористу, в какой мессенджер его отправить.','We send a photo before dispatch. Tell the florist which messenger to use.')}</p></div>`
 }
 const minsk=()=>new Date(new Date().toLocaleString('en-US',{timeZone:'Europe/Minsk'}))
 const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
-function slots(date,now){
-  if(['02-14','03-07','03-08','12-30','12-31'].includes(date.slice(5)))return ['По согласованию']
+function slots(date,now,pick=false){
+  if(!pick&&['02-14','03-07','03-08','12-30','12-31'].includes(date.slice(5)))return ['По согласованию']
   return [9,12,15,18].filter(h=>date!==iso(now)||h>now.getHours()).map(h=>h+':00 – '+(h+3)+':00')
 }
 function checkout(){
   const now=minsk(), first=new Date(now)
   if(now.getHours()>=18)first.setDate(now.getDate()+1)
   if(!order.date||order.date<iso(first))order.date=iso(first)
-  const times=slots(order.date,now)
   const pick=order.method==='pickup',other=order.method==='surprise'
+  const times=slots(order.date,now,pick)
+  if(!times.includes(order.time))order.time=times[0]
   const check=(name,label)=>`<label class="check"><input type="checkbox" name="${name}" ${order[name]?'checked':''}>${label}</label>`
   const field=(k,label,ph='',type='text')=>`<label>${label}<input required type="${type}" name="${k}" placeholder="${ph}" value="${esc(order[k])}" maxlength="${type==='tel'?24:100}" minlength="2" autocomplete="off"></label>`
   const select=(k,label,options)=>`<label>${label}<select name="${k}">${options.map(v=>`<option value="${esc(v)}" ${order[k]===v?'selected':''}>${v}</option>`).join('')}</select></label>`
@@ -700,17 +736,18 @@ function checkout(){
     <div class="switch row recipient-mode" role="group" aria-label="Как получить цветы"><button type="button" data-method="courier" aria-pressed="${!pick&&!other}">Мне</button><button type="button" data-method="surprise" aria-pressed="${other}">Другому человеку</button><button type="button" data-method="pickup" aria-pressed="${pick}">Самовывоз</button></div>
     ${other?'<small>Для теста придумайте имя и телефон получателя.</small>':''}
     ${pick?`<label>Магазин в Минске<select name="shop" required>${shopOptions}</select></label><div id="pickup-map">${defaultShop?mapLink(defaultShop):tr('Нет общего пункта выдачи. Выберите курьера.','No shared pickup location. Choose delivery.')}</div>`:(other?check('ask','Уточнить адрес у получателя'):'')+(other&&order.ask?'':field('address','Адрес в Минске','Улица, дом, квартира'))}
+    ${other&&order.ask?`<p class="hint">${tr('До оплаты позвоните флористу. Согласуйте, что сказать получателю, и уточните стоимость после подтверждения адреса.','Call before payment to discuss what to tell the recipient and confirm the fee after checking the address.')} <a class="phone-link" href="tel:+375291650055">+375 29 165-00-55</a></p>`:''}
     <div class="when">
       <label>Дата<input type="date" name="date" required min="${iso(first)}" value="${esc(order.date)}"></label>
       ${select('time','Время',times)}
     </div>
-    <small>${times[0]==='По согласованию'?tr('Праздничная дата. Вручение до 22:00 по Минску после звонка получателю.','Holiday delivery by 10 pm Minsk time, after a call.'):tr('Время минское. Интервал подтвердит флорист.','Minsk time. The florist will confirm your time slot.')}</small>
+    <small>${times[0]==='По согласованию'?tr('Вручение до 22:00 по Минску без точного времени. Обязательно позвоним получателю, не раскрывая отправителя и подарок.','Holiday delivery by 10 pm Minsk time without an exact time slot. We call the recipient first and keep the gift and sender a surprise.'):pick?tr('Самовывоз в часы работы салона, с 9:00 до 21:00.','Store pickup is available from 9 am to 9 pm.'):tr('Время минское. Интервал подтвердит флорист.','Minsk time. The florist will confirm your time slot.')}</small>
     <h3>Контакты</h3>
     ${field('name','Ваше имя','Имя')+field('phone','Ваш телефон','+375 00 000-00-00','tel')}
     ${other?field('recipient','Имя получателя')+field('recipientPhone','Телефон получателя','+375 00 000-00-00','tel'):''}
     <h3>К букету</h3>
     <label>Текст бесплатной открытки<textarea rows="2" name="card" maxlength="250" placeholder="По желанию">${esc(order.card)}</textarea></label>
-    ${check('photo','Прислать фото перед отправкой')}
+    ${pick?check('photo',tr('Прислать фото перед самовывозом','Send a photo before pickup')):`<p class="hint">${tr('Перед отправкой флорист пришлёт фото готового букета. Согласуйте мессенджер с флористом.','The florist will send a photo before dispatch. Agree on a messenger with your florist.')}</p>`}
     <label>Комментарий к заказу<textarea rows="2" name="message" maxlength="300" placeholder="Пожелания флористу">${esc(order.message)}</textarea></label>
     <h3>Оплата</h3>
     <label>Способ оплаты<select name="payment">${Object.entries(payMethods).map(([id,name])=>`<option value="${id}" ${order.payment===id?'selected':''}>${name}</option>`).join('')}</select></label>
@@ -922,7 +959,7 @@ async function finish(e){
   const method=order.method||'courier'
   const snapshot={test:true,consent:true,method,lines:entries().map(([p,q])=>[p.id,q]),total:Math.round((total()+deliveryCost())*100),
     shop:fields.shop?.selectedIndex,date:fields.date.value,time:fields.time.value==='By arrangement'||fields.time.value==='By agreement'?'По согласованию':fields.time.value,payment:fields.payment.value,
-    ask:!!fields.ask?.checked,photo:fields.photo.checked,card:!!fields.card.value.trim(),note:!!fields.message.value.trim()}
+    ask:!!fields.ask?.checked,photo:method!=='pickup'||!!fields.photo?.checked,card:!!fields.card.value.trim(),note:!!fields.message.value.trim()}
   const signature=JSON.stringify(snapshot)
   if(signature!==attempt?.signature)attempt={key:crypto.randomUUID(),signature}
   const submit=panel.querySelector('button[form=form]'),warn=get('order-error')
@@ -965,6 +1002,12 @@ function start(data,names={}){
   document.addEventListener('error',e=>{
     const img=e.target
     if(img instanceof HTMLImageElement&&img.closest('.image,.mini,.suggestions,[data-gallery]')&&!img.dataset.fallback){
+      const cover=img.getAttribute('src')?.match(/^(photos|thumbs)\/(\d+)\.webp$/)
+      if(cover&&!img.dataset.retried){
+        img.dataset.retried='1'
+        img.src=(cover[1]==='photos'?'thumbs/':'photos/')+cover[2]+'.webp'
+        return
+      }
       img.dataset.fallback='true';img.src='assets/flower.svg';img.classList.add('no-photo')
     }
   },true)
@@ -1037,7 +1080,7 @@ function start(data,names={}){
   }else get('bar').classList.add('scrolled')
   if(location.hash==='#catalog'||location.hash==='#instagram')readURL()
 }
-Promise.all([fetch('./catalog.json').then(r=>r.json()),english?fetch('./assets/catalog-en.json').then(r=>r.json()).catch(()=>({})):{}]).then(args=>start(...args)).catch(err=>{
+Promise.all([fetch('./catalog.json?v=13').then(r=>r.json()),english?fetch('./assets/catalog-en.json').then(r=>r.json()).catch(()=>({})):{}]).then(args=>start(...args)).catch(err=>{
   console.error(err)
   get('products').innerHTML='<div class="empty"><p>Не удалось загрузить каталог.</p><a class="phone-link" href="tel:+375291650055">+375 29 165-00-55</a><p><a href="">Повторить загрузку</a></p></div>'
 })

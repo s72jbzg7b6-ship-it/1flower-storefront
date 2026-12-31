@@ -226,13 +226,13 @@ const messages=new Map(`Перейти к товарам|Skip to products
 Цветы в сумочке|Flowers in a bag
 Зимние композиции|Winter arrangements
 Как узнать полную стоимость букета?|How much will my bouquet cost?
-Включите «С доставкой» в каталоге. Для одного букета дешевле 150 BYN к цене прибавится 15 BYN. В корзине доставка рассчитывается один раз на весь заказ. Самовывоз бесплатный. Расчёт предварительный.|Choose “Include delivery” in the catalog. For a single bouquet under BYN 150, the estimate includes BYN 15 for delivery. Delivery is charged once per order. Store pickup is free.
+По Минску курьер стоит 15 BYN за весь заказ, от 150 BYN — бесплатно. Самовывоз из любого салона бесплатный. До оплаты назовите флористу номер букета, адрес и желаемое время, уточните наличие и итоговую стоимость.|Minsk delivery is BYN 15 per order and free from BYN 150. Store pickup is free. Before payment, tell the florist the bouquet number, address and preferred time to confirm availability and the total.
 Можно ли сделать сюрприз без адреса?|Can I send a surprise without the address?
-Выберите «Другому человеку» и «Уточнить адрес у получателя». Перед оплатой обсудите с флористом дату, район и что можно сказать получателю при звонке.|Select “Someone else” and ask us to confirm the address with the recipient. Before payment, agree on the date, area and what we can tell the recipient when we call.
+Выберите «Другому человеку» и «Уточнить адрес у получателя». До оплаты позвоните по номеру +375 29 165-00-55. Флорист уточнит, можно ли связаться с получателем, согласует время и стоимость после уточнения адреса.|Select “Someone else” and ask us to confirm the address with the recipient. Call +375 29 165-00-55 before paying. We will check if we can contact the recipient, then agree on the time and fee once we know the address.
 Увижу ли я букет перед отправкой?|Can I see the bouquet before delivery?
-Отметьте «Прислать фото перед отправкой». Если нужных цветов нет в наличии, флорист согласует с вами замену и итоговую стоимость.|Request a photo before dispatch. If any flowers are unavailable, the florist will discuss substitutions and the final price with you.
+Да, перед отправкой флорист пришлёт фото готового букета. Договоритесь, в какой мессенджер его отправить. Если нужных цветов нет, флорист согласует с вами замену и итоговую стоимость.|Yes. Tell your florist which messenger to use for the photo before dispatch. If any flowers are unavailable, the florist will agree on substitutions and the final price with you.
 Как выбрать время вручения?|Can I select a delivery time?
-В форме выберите дату и интервал по Минску. На 14 февраля, 7 и 8 марта, 30 и 31 декабря точное время не назначается. В эти дни вручение согласуют по телефону до 22:00.|Choose a date and a time slot in Minsk time. On 14 February, 7–8 March and 30–31 December we agree on delivery by phone up to 10 pm. Exact time slots are unavailable on those dates.`.split('\n').map(line=>line.split('|')))
+Заявку можно оставить круглосуточно. Салоны работают с 9:00 до 21:00. На 14 февраля, 7 и 8 марта, 30 и 31 декабря точное время не назначается. Курьер вручит букет в течение дня до 22:00 по Минску после звонка получателю.|Requests are accepted 24 hours a day. Stores open from 9 am to 9 pm. On 14 February, 7–8 March and 30–31 December we call the recipient first and deliver by 10 pm Minsk time, without an exact time slot.`.split('\n').map(line=>line.split('|')))
 function translate(value){
   if(!english||!value||!/[а-яё]/i.test(value))return value
   const key=value.trim().replace(/\s+/g,' ')

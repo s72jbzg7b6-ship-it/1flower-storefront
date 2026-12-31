@@ -8,6 +8,8 @@ base='https://s72jbzg7b6-ship-it.github.io/1flower-storefront/'
 sitemap=[v.text for v in ET.parse(site/'sitemap.xml').getroot().findall('.//{*}loc')]
 assert len(set(sitemap))==len(sitemap)
 products={p['id']:p for p in json.loads((site/'catalog.json').read_text())}
+metadata=json.loads((site/'product-details.json').read_text())
+assert set(metadata)==set(map(str,products))
 links=set()
 titles=set()
 descs=set()
@@ -42,6 +44,11 @@ for file in allhtml:
   pid=int(url.split('/')[-2]);p=products[pid];data=ld[1]
   assert data['@type']=='Product' and data['name']==s.h1.text and float(data['offers']['price'])==p['price'] and data['offers']['priceCurrency']=='BYN'
   assert data['url']==url and s.select_one('#preview-product img')['src']=='photos/'+str(pid)+'.webp'
+  detail=metadata[str(pid)]
+  assert title==detail['seoTitle'] and desc==detail['seoDescription'],pid
+  assert data['sku']==(p.get('sku') or p['name'].split('№')[-1])
+  assert s.select_one('#preview-product img')['alt']==detail['alt']
+  assert ('Курьер по Минску — '+('бесплатно' if p['price']>=150 else '15 BYN')) in s.select_one('#preview-product').text
   assert 'availability' not in data['offers']
   assert 'aggregateRating' not in data
  elif '/catalog/' in url:
