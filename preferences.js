@@ -140,7 +140,7 @@ const messages=new Map(`Перейти к товарам|Skip to products
 Способы оплаты и возврат|Payment and refunds
 Курьером по Минску|Courier delivery in Minsk
 От 150 BYN доставим бесплатно. Для заказов на меньшую сумму доставка стоит 15 BYN.|Free delivery for orders of BYN 150 or more. For smaller orders delivery costs BYN 15.
-Если вы не знаете адрес получателя, укажите его телефон. Флорист согласует с ним место вручения.|If you don’t know their address, share the recipient’s phone number so the florist can arrange delivery.
+Если адрес неизвестен, до оплаты уточните у флориста возможность и стоимость доставки по телефону получателя.|If the address is unknown, call the florist before payment to check availability and cost.
 Самовывоз|Pickup
 Бесплатно из любого из трёх магазинов. Выберите удобный адрес при оформлении.|Free at all three stores. Choose a location at checkout.
 Адреса и телефоны|Addresses and phone numbers
@@ -162,7 +162,7 @@ const messages=new Map(`Перейти к товарам|Skip to products
 Как получить цветы|How would you like to receive your flowers?
 Мне|For me
 Другому человеку|Someone else
-Сюрприз для получателя. Впишите его контакты ниже.|A surprise for someone else. Enter their contact details below.
+Для теста придумайте имя и телефон получателя.|Use a fictional recipient name and phone number.
 Магазин в Минске|Pickup store
 Уточнить адрес у получателя|Ask the recipient for the address
 Адрес в Минске|Minsk address
@@ -195,7 +195,7 @@ const messages=new Map(`Перейти к товарам|Skip to products
 Доставка|Delivery
 Бесплатно|Free
 Итого|Total
-Даю согласие на обработку персональных данных согласно|I agree to the processing of personal data according to the
+Согласен на обработку моих данных в браузере для проверки формы согласно|I agree to local processing of my data to test this form under the
 политике магазина|store privacy policy
 Для оформления заказа отметьте согласие.|Please check the consent box to continue.
 Оформить тестовый заказ|Place test order
@@ -207,7 +207,7 @@ const messages=new Map(`Перейти к товарам|Skip to products
 Вернуться в магазин|Return to store
 Настройки статистики|Analytics settings
 Статистика|Analytics
-Разрешить подсчёт просмотров, кликов и действий с корзиной? Сайт работает и без статистики.|Allow us to count views, clicks and cart activity? You can use the site without analytics.
+Разрешить подсчёт просмотров, кликов и действий с корзиной? Сервер за рубежом может получить ваш IP. Витрина работает и без статистики.|Allow us to count views, clicks and cart activity? A server abroad may receive your IP address. Declining does not limit the preview.
 Разрешить|Allow
 Отказаться|Decline`.split('\n').map(line=>line.split('|')))
 function translate(value){
@@ -261,6 +261,28 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   header.querySelector('[data-language]').onclick=()=>{
     try{localStorage.setItem('1flower.lang',english?'ru':'en');location.reload()}catch{}
+  }
+  const revoke=document.querySelector('article[lang="'+(english?'en':'ru')+'"] [data-revoke]')
+  if(revoke){
+    const state=revoke.nextElementSibling
+    const key='1flower.stats.v1'
+    function showStats(){
+      try{
+        const active=localStorage.getItem(key)==='yes'
+        state.textContent=english?(active?'Analytics is on.':'Analytics is off.'):(active?'Статистика включена.':'Статистика отключена.')
+        revoke.hidden=!active
+      }catch{
+        state.textContent=english?'Storage unavailable. Close the store tabs.':'Хранилище недоступно. Закройте вкладки магазина.'
+      }
+    }
+    revoke.onclick=()=>{
+      try{localStorage.setItem(key,'no')}
+      catch{state.textContent=english?'Use the store footer to decline.':'Откажитесь от статистики внизу витрины.';return}
+      showStats()
+    }
+    window.addEventListener('storage',showStats)
+    window.addEventListener('pageshow',showStats)
+    showStats()
   }
   if(!english)return
   localize(document.body)

@@ -264,6 +264,20 @@ function analytics(){
   try{previous=localStorage.getItem(analyticsKey)}catch{}
   optedIn=previous==='yes'
   choice.hidden=!!previous
+  function syncChoice(value){
+    optedIn=value==='yes'
+    choice.hidden=value==='yes'||value==='no'
+    if(!optedIn){
+      startedMetrics=false
+      try{sessionStorage.removeItem(analyticsKey)}catch{}
+    }
+  }
+  window.addEventListener('storage',e=>{
+    if(e.storageArea===localStorage&&(e.key===analyticsKey||e.key===null))syncChoice(localStorage.getItem(analyticsKey))
+  })
+  window.addEventListener('pageshow',e=>{
+    if(e.persisted)try{syncChoice(localStorage.getItem(analyticsKey))}catch{syncChoice(null)}
+  })
   get('privacy-settings').onclick=()=>{choice.hidden=false;choice.querySelector('button').focus()}
   choice.onclick=e=>{
     const action=e.target.closest('[data-stats]')?.dataset.stats
@@ -487,7 +501,7 @@ function about(key){
     ${branchCards()}${sellerInfo}</div>`
   if(key==='delivery')return head('Доставка и оплата')+`<div class="p-scroll pad info">
     <h3>Курьером по Минску</h3><p>От 150 BYN доставим бесплатно. Для заказов на меньшую сумму доставка стоит 15 BYN.</p>
-    <p>Если вы не знаете адрес получателя, укажите его телефон. Флорист согласует с ним место вручения.</p>
+    <p>Если адрес неизвестен, до оплаты уточните у флориста возможность и стоимость доставки по телефону получателя.</p>
     <h3>Самовывоз</h3><p>Бесплатно из любого из трёх магазинов. Выберите удобный адрес при оформлении.</p>
     ${linkRow('shops','map-pin','Адреса и телефоны')}
     <h3>Способы оплаты</h3><div class="notice">Тестовый заказ нельзя оплатить. Не переводите по нему деньги.</div>
@@ -519,7 +533,7 @@ function checkout(){
     <div class="notice">Это тест. Используйте вымышленные данные. <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">О персональных данных</a><button type="button" class="morelink" data-go="sample">Заполнить пример</button></div>
     <h3>Как получить цветы</h3>
     <div class="switch row recipient-mode" role="group" aria-label="Как получить цветы"><button type="button" data-method="courier" aria-pressed="${!pick&&!other}">Мне</button><button type="button" data-method="surprise" aria-pressed="${other}">Другому человеку</button><button type="button" data-method="pickup" aria-pressed="${pick}">Самовывоз</button></div>
-    ${other?'<small>Сюрприз для получателя. Впишите его контакты ниже.</small>':''}
+    ${other?'<small>Для теста придумайте имя и телефон получателя.</small>':''}
     ${pick?select('shop','Магазин в Минске',shops.map(s=>s[0]))+`<div id="pickup-map">${mapLink(shops.find(s=>s[0]===order.shop)||shops[0])}</div>`:(other?check('ask','Уточнить адрес у получателя'):'')+(other&&order.ask?'':field('address','Адрес в Минске','Улица, дом, квартира'))}
     <div class="when">
       <label>Дата<input type="date" name="date" required min="${iso(first)}" value="${esc(order.date)}"></label>
@@ -541,7 +555,7 @@ function checkout(){
     </form>`+foot(`<div class="summary"><span>Итого</span><strong>${money(total()+cost)}</strong></div>
       <label class="check privacy-check">
         <input type="checkbox" required form="form" name="privacy" autocomplete="off" aria-describedby="privacy-error" ${order.privacy?'checked':''}>
-        <span>Даю согласие на обработку персональных данных согласно <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener noreferrer">политике магазина</a></span>
+        <span>Согласен на обработку моих данных в браузере для проверки формы согласно <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener noreferrer">политике магазина</a></span>
       </label>
       <p class="privacy-error" id="privacy-error" role="alert" hidden>Для оформления заказа отметьте согласие.</p>
       <button type="submit" form="form" class="primary wide">Оформить тестовый заказ</button>`)
@@ -736,7 +750,7 @@ function start(data,names={}){
   bindSwipes()
   $('footer .legal-line').insertAdjacentHTML('beforeend','<button class="privacy-link" id="privacy-settings">Настройки статистики</button>')
   document.body.insertAdjacentHTML('beforeend',`<section class="analytics-choice" id="analytics-choice" aria-label="Статистика" hidden>
-    <p>Разрешить подсчёт просмотров, кликов и действий с корзиной? Сайт работает и без статистики. <a href="./privacy.html#stats" target="_blank" rel="noopener">Подробнее</a></p>
+    <p>Разрешить подсчёт просмотров, кликов и действий с корзиной? Сервер за рубежом может получить ваш IP. Витрина работает и без статистики. <a href="./privacy.html#stats" target="_blank" rel="noopener">Подробнее</a></p>
     <div><button data-stats="no">Отказаться</button><button data-stats="yes">Разрешить</button></div></section>`)
   $('footer .legal-line').insertAdjacentHTML('beforebegin','<section class="shop-info">'+sellerInfo+'<div><a class="privacy-link" href="./offer.html#payment">Способы оплаты и возврат</a>'+payLogos+'</div></section>')
   document.getElementById('preview-product')?.remove()
