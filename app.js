@@ -401,7 +401,7 @@ function social(){
     profile.classList.add('ready')
   })
 }
-const blank=()=>({min:'',max:'',flowers:[],events:[],colors:[],collections:[],sizes:[],heights:[],allFlowers:false,delivered:false})
+const blank=()=>({min:'',max:'',flowers:[],events:[],colors:[],collections:[],sizes:[],heights:[],allFlowers:false})
 let goods=[],byId=new Map(),category=0,sort=0,query='',filters=blank(),draft,limit=20
 let cartNotice=''
 let cart={},favorites=[],current='',searchTerm='',order={},lastOrder=null,toastTimer,focusOrigin
@@ -431,16 +431,20 @@ function updateCounts(){
     el.setAttribute('aria-label',yes?'Убрать из избранного':'В избранное')
   }
 }
+function categoryCover(id,preferred){
+  if(byId.has(preferred))return 'assets/nav-'+preferred+'.webp'
+  const other=goods.find(p=>p.tags.includes(id))
+  return other?cover(other):'assets/flower.svg'
+}
 function navigation(){
   const nav=(go,ic,text)=>`<button data-go="${go}"><span>${icon(ic)}<i data-count="${go}" hidden></i></span>${text}</button>`
   const actions=nav('favorites','heart','Избранное')+nav('cart','shopping-bag','Корзина')
   get('actions').innerHTML=actions
   get('bar').innerHTML=nav('home','house','Главная')+nav('catalog','layout-grid','Каталог')+actions
-  get('categories').innerHTML=categories.map(([id,n,p])=>`<a class="chip" href="${hrefForCategory(id)}" data-cat="${id}">${p?`<img width="100" height="100" fetchpriority="low" src="assets/nav-${p}.webp" alt="">`:icon('layout-grid')}${n}</a>`).join('')
+  get('categories').innerHTML=categories.map(([id,n,p])=>`<a class="chip" href="${hrefForCategory(id)}" data-cat="${id}">${p?`<img width="100" height="100" fetchpriority="low" src="${categoryCover(id,p)}" alt="">`:icon('layout-grid')}${n}</a>`).join('')
 }
 const tr=(ru,en)=>english?en:ru
 const withCourier=price=>Math.round((price+courierFee(price))*100)/100
-const quote=(p,f=filters)=>f.delivered?withCourier(p.price):p.price
 const palettes=[['Розовый','Pink'],['Белый','White'],['Кремовый','Cream'],['Красный','Red'],['Бордовый','Burgundy'],['Персиковый','Peach'],['Сиреневый','Lilac'],['Голубой','Sky blue'],['Оранжевый','Orange'],['Зелёный','Green'],['Фиолетовый','Violet'],['Малиновый','Raspberry'],['Синий','Blue'],['Коричневый','Brown'],['Микс','Mixed'],['Жёлтый','Yellow'],['Золотистый','Gold']]
 const colorLabel=id=>palettes[id]?.[english?1:0]||''
 const ranges=[[0,100],[100,150],[150,250],[250,0]]
@@ -454,7 +458,6 @@ function selectionURL(){
  for(const k of ['min','max',...facetKeys])if(String(filters[k]))s.set(k,String(filters[k]))
  if(filters.allFlowers&&filters.flowers.length)s.set('allFlowers','1')
  if(sort)s.set('sort',String(sort))
- if(filters.delivered)s.set('courier','1')
  return url.href
 }
 function restoreSelection(s=new URL(location.href).searchParams){
@@ -468,7 +471,6 @@ function restoreSelection(s=new URL(location.href).searchParams){
  }
  if(/^[1-3]$/.test(s.get('sort')))sort=Number(s.get('sort'))
  filters.allFlowers=!!filters.flowers.length&&s.get('allFlowers')==='1'
- filters.delivered=s.get('courier')==='1'
 }
 function revealChoice(row){
  const item=row.querySelector('[aria-pressed=true]')
@@ -687,7 +689,7 @@ function productInfo(p){
  <details class="care"><summary>${tr('Наличие и замены','Availability and substitutions')}</summary>
    ${p.stock?shops.map(({address:s},i)=>`<div class="product-charges"><span>${esc(translate(s))}</span><b>${availability[p.stock[i]]||availability.check}</b></div>`).join(''):''}
    <p>Флорист уточнит наличие цветов и согласует с вами возможные замены. Оттенки могут немного отличаться от фото.</p>
-   ${shopContact(storePhone(),tr('Уточнить наличие у администратора','Check with our florist'))}
+   ${shopContact(storePhone(),tr('Уточнить наличие у администратора','Check availability with the administrator'))}
  </details>
  <details class="care"><summary>${tr('Самовывоз и подарки','Pickup and gifts')}</summary>
    <div class="details">
@@ -739,11 +741,11 @@ function groupMatch(p,f,key){
  const ids=f[key],lookup=key==='colors'?p.palette:p.facets
  return !ids.length||(key==='flowers'&&f.allFlowers?ids.every(id=>lookup.has(id)):ids.some(id=>lookup.has(id)))
 }
-const inBudget=(p,f)=>(!f.min||quote(p,f)>=+f.min)&&(!f.max||quote(p,f)<=+f.max)
+const inBudget=(p,f)=>(!f.min||p.price>=+f.min)&&(!f.max||p.price<=+f.max)
 function selected(f=filters,q=query,cat=category){
  const words=queryWords(q)
  const list=goods.filter(p=>!p.unavailable&&(!cat||p.tags.includes(cat))&&match(p,words)&&inBudget(p,f)&&facetKeys.every(key=>groupMatch(p,f,key)))
- if(sort)list.sort((a,b)=>sort===1?quote(a,f)-quote(b,f):sort===2?quote(b,f)-quote(a,f):b.id-a.id)
+ if(sort)list.sort((a,b)=>sort===1?a.price-b.price:sort===2?b.price-a.price:b.id-a.id)
  else if(words.length===1&&/^\d+$/.test(words[0]))list.sort((a,b)=>Number(b.number===words[0])-Number(a.number===words[0]))
  return list
 }
@@ -794,7 +796,6 @@ function stockBadge(p){
 function card(p,i){
   const badge=stockBadge(p)
   const first=!deferBackdrop()&&i<(innerWidth>760?4:2)
-  const amount=quote(p)
   return `<article class="card" role="listitem">
     <a class="open" href="${hrefForProduct(p.id)}" data-go="product-${p.id}">
       <div class="image"><img width="560" height="560" ${first||current==='favorites'?'src':'data-src'}="${cover(p)}" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${!first&&current==='favorites'?'lazy':'eager'}" fetchpriority="${first?'high':'low'}" decoding="async">
@@ -804,7 +805,7 @@ function card(p,i){
       ${cardFacts(p)}
     </a>
     ${fav(p)}
-    <div class="buy row"><div class="price-unit"><strong>${productMoney(amount)}</strong>${filters.delivered?`<span>${tr('С доставкой','With delivery')}</span>`:p.regular?`<s>${money(p.regular)}</s>`:''}</div><div data-control="${p.id}">${cardControl(p)}</div></div>
+    <div class="buy row"><div class="price-unit"><strong>${productMoney(p.price)}</strong>${p.regular?`<s>${money(p.regular)}</s>`:''}</div><div data-control="${p.id}">${cardControl(p)}</div></div>
   </article>`
 }
 function empty(ico,title,note,cta,go){
@@ -837,7 +838,7 @@ function render(reset=true){
   get('count').textContent=list.length
   get('sortName').textContent=sorts[sort]
   priceStrip()
-  const n=facetKeys.reduce((n,k)=>n+filters[k].length,0)+Number(!!(filters.min||filters.max))+Number(filters.delivered)
+  const n=facetKeys.reduce((n,k)=>n+filters[k].length,0)+Number(!!(filters.min||filters.max))
   $('#filter i').hidden=!n
   $('#filter i').textContent=n
   get('filter').classList.toggle('active',!!n)
@@ -846,9 +847,9 @@ function render(reset=true){
   const tag=(k,t)=>`<button data-remove="${k}">${esc(t)} ${icon('x')}</button>`
   const price=[filters.min?'от '+filters.min:'',filters.max?'до '+filters.max:''].join(' ').trim()
   get('applied').innerHTML=(query?tag('search','«'+query+'»'):'')+(price?tag('price',price+' BYN'):'')+
-    (filters.delivered?tag('delivery',tr('С доставкой','With delivery')):'')+(filters.allFlowers&&filters.flowers.length>1?tag('allFlowers',tr('Все цветы вместе','All flowers together')):'')+[...filters.flowers,...filters.events,...filters.collections,...filters.sizes,...filters.heights].map(k=>tag(k,(filters.heights.includes(k)?tr('Высота · ','Height · '):'')+descriptions.get(k))).join('')+filters.colors.map(k=>tag('color-'+k,colorLabel(k))).join('')+
+    (filters.allFlowers&&filters.flowers.length>1?tag('allFlowers',tr('Все цветы вместе','All flowers together')):'')+[...filters.flowers,...filters.events,...filters.collections,...filters.sizes,...filters.heights].map(k=>tag(k,(filters.heights.includes(k)?tr('Высота · ','Height · '):'')+descriptions.get(k))).join('')+filters.colors.map(k=>tag('color-'+k,colorLabel(k))).join('')+
     (n||query?'<button class="clear" data-go="reset">Сбросить всё</button>':'')+
-    (!query&&(n||filters.delivered||sort)?`<button class="share-set" data-go="share-set">${icon('share-2')}${tr('Ссылка на подборку','Copy selection link')}</button>`:'')
+    (!query&&(n||sort)?`<button class="share-set" data-go="share-set">${icon('share-2')}${tr('Ссылка на подборку','Copy selection link')}</button>`:'')
   get('products').innerHTML=list.length?list.slice(0,limit).map(card).join(''):empty('search','Ничего не нашли','Попробуйте другой запрос или измените фильтры.','Сбросить всё','reset')
   lazyGrid()
   get('more').innerHTML=list.length>limit?`<button class="outlined" data-go="more">Показать ещё ${Math.min(list.length-limit,20)} ${icon('chevron-down')}</button><small>Показано ${limit} из ${list.length}</small>`:''
@@ -1258,7 +1259,6 @@ function filtersPanel(){
  const widthOptions=filterGroup('sizes',tr('Размер по ширине','Size by width'),hint+group(sizes,'sizes'))
  const heightOptions=filterGroup('heights',tr('Высота','Height'),hint+group(heights,'heights'))
  const price=filterGroup('price',tr('Цена, BYN','Price, BYN'),`
-    <label class="check quote-check"><input type="checkbox" id="include-cost" ${draft.delivered?'checked':''}>${tr('Включить доставку по Минску','Include Minsk delivery')}</label>
     <div class="range row"><label>${tr('От','From')}<input type="number" min="0" max="999999.99" step="0.01" inputmode="decimal" id="min" value="${draft.min}" placeholder="0"></label><span>—</span><label>${tr('До','To')}<input type="number" min="0" max="999999.99" step="0.01" inputmode="decimal" id="max" value="${draft.max}" placeholder="4 000"></label></div>
     <div class="tags options">${ranges.map(pair=>`<button data-range="${pair}">${rangeLabel(pair)}</button>`).join('')}</div>`)
  return head(finder?tr('Подобрать букет','Find a bouquet'):tr('Фильтры','Filters'))+`<div class="p-scroll facet-body">
@@ -1304,7 +1304,7 @@ function syncFilters(){
    const names=draft[key].map(id=>key==='colors'?colorLabel(id):descriptions.get(id))
    get('chosen-'+key).textContent=names.slice(0,2).join(', ')+(names.length>2?' +'+(names.length-2):'')
  }
- get('chosen-price').textContent=[draft.min?tr('от ','from ')+draft.min:'',draft.max?tr('до ','to ')+draft.max:'',draft.delivered?tr('с доставкой','delivered'):''].filter(Boolean).join(' ')
+ get('chosen-price').textContent=[draft.min?tr('от ','from ')+draft.min:'',draft.max?tr('до ','to ')+draft.max:''].filter(Boolean).join(' ')
 }
 
 const payMethods={
@@ -1562,7 +1562,7 @@ function restoreBanner(){
 }
 function applyPanel(key){
   if(key==='filter'){draft=structuredClone(filters);finderCat=category}
-  if(key==='finder'){draft=blank();draft.delivered=filters.delivered;finderCat=0}
+  if(key==='finder'){draft=blank();finderCat=0}
   if(key==='search'&&!current)searchTerm=query
   if(!key){
     restoreBanner()
@@ -1689,7 +1689,6 @@ function click(e){
     if(d.remove==='search')query=''
     else if(d.remove.startsWith('color-'))filters.colors=filters.colors.filter(k=>k!==Number(d.remove.slice(6)))
     else if(d.remove==='price')filters.min=filters.max=''
-    else if(d.remove==='delivery')filters.delivered=false
     else if(d.remove==='allFlowers')filters.allFlowers=false
     else for(const k of ['flowers','events','collections','sizes','heights'])filters[k]=filters[k].filter(id=>id!==+d.remove)
     if(!filters.flowers.length)filters.allFlowers=false
@@ -1719,7 +1718,6 @@ function edit(e){
   const el=e.target
   if(el.id==='all-flowers'){draft.allFlowers=el.checked;syncFilters()}
   if(el.id==='species')findFlower()
-  if(el.id==='include-cost'){draft.delivered=el.checked;syncFilters()}
   if(el.id==='find'){searchTerm=el.value;searchResults()}
   if(el.id==='min'||el.id==='max'){draft[el.id]=el.value;syncFilters()}
   if(el.form?.id==='form'&&el.name){
@@ -1866,6 +1864,10 @@ function refreshCatalog(data,names,view){
   const before=total()
   backupCatalog=false
   const changed=installCatalog(data,names,view)
+  for(const [id,,preferred] of categories){
+    const img=get('categories').querySelector('[data-cat="'+id+'"] img')
+    if(img)img.setAttribute('src',categoryCover(id,preferred))
+  }
   get('branches').innerHTML=branchCards()
   const warn=get('availability-note')
   if(changed||before!==total())cartNotice=tr('Корзина обновлена. Проверьте состав и сумму заказа.','Cart updated. Review the items and total.')
@@ -1924,12 +1926,18 @@ function start(data,names,view){
       img.dataset.fallback='true';img.src='assets/flower.svg';img.classList.add('no-photo')
     }
   },true)
+  const url=new URL(location.href)
+  if(url.searchParams.has('courier')){
+    url.searchParams.delete('courier')
+    history.replaceState(history.state,'',url.href)
+  }
   const bagChanged=installCatalog(data,names,view)
   const requested=location.hash.match(/^#(?:product|zoom)-(\d+)$/)||location.pathname.match(/\/products\/(\d+)\/$/)
   const warn=get('availability-note')
   if(bagChanged)cartNotice=tr('Корзина обновлена. Проверьте состав и сумму заказа.','Cart updated. Review the items and total.')
   if(requested&&!byId.has(+requested[1])){
-    history.replaceState(null,'',baseURL.href)
+    const original=data.find(p=>p.id===Number(requested[1]))
+    history.replaceState(null,'',hrefForCategory(original?.tags.find(k=>slugs[k]&&goods.some(p=>p.tags.includes(k)))||0))
     warn.textContent=tr('Товар недоступен. Выберите другой букет.','Product unavailable. Please choose another bouquet.')
     warn.hidden=false
   }else if(cartNotice){warn.textContent=cartNotice;warn.hidden=false}

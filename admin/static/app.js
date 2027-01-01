@@ -600,6 +600,18 @@ function switchEditor(k){
   revealTab($('.editor-tabs'))
   $('.modalbody').scrollTop=0
 }
+function visibilityNote(p){
+  const help='Для всех точек сразу. Наличие не изменится. На витрине видны активные товары с фото, положительной ценой и без паузы во всех точках.';
+  if(!p.id||p.visible!==false||db.project.id||!db.user.admin)return help;
+  const reasons=[];
+  if(p.hidden)reasons.push('отключён показ клиентам');
+  if(p.status==='draft')reasons.push('товар в черновиках');
+  if(p.status==='archive')reasons.push('товар в архиве');
+  if(!p.photos.length)reasons.push('нет фото');
+  if(!(priceOf(p)>0))reasons.push('не указана цена выше нуля');
+  if(db.points.length&&db.points.every(({key})=>p.availability[key]==='pause'))reasons.push('во всех точках установлена пауза');
+  return reasons.length?'Товар скрыт, потому что '+reasons.join(' и ')+'. Изменения вступят в силу после сохранения.':help
+}
 function edit(id=0,copy=false,focus='main'){
   let p=id?structuredClone(byId.get(id)):{name:'',code:'',status:'draft',price:'',summary:'',description:'',photos:[],terms:[],availability:{},details:{}};
   if(copy){
@@ -620,7 +632,7 @@ function edit(id=0,copy=false,focus='main'){
     ${extra('minutes','Время сборки, мин',false,'type="number" min="1" max="9999"')}
     </div></div><div id="gallery-extra" class="gallery wide"></div><small class="wide">До 10 фото. Первое фото — обложка.</small>
     ${can('visibility')?`<div class="wide hint"><label class="flex"><input type="checkbox" role="switch" name="showCustomers" ${p.hidden?'':'checked'}> <b>Показывать всем клиентам</b></label>
-    <small>Для всех точек сразу. Наличие не изменится. На витрине видны активные товары с фото, положительной ценой и без паузы во всех точках.</small></div>`:''}
+    <small>${visibilityNote(p)}</small></div>`:''}
     ${picks('category','Категории',p)}
     ${field('Краткое описание',area('summary',p.summary,'maxlength="5000"'),true)}
     ${field('Описание товара',area('description',p.description,'maxlength="30000"'),true)}
@@ -1611,7 +1623,7 @@ async function storefrontEditor(photoOnly=false){
  const block=(title,body,open=false)=>`<details class="design-block" ${open?'open':''}><summary>${title}</summary><div class="stack">${body}</div></details>`;
  const hero=basic?text('headline','Заголовок')+text('intro','Текст над каталогом',true):
    text('headline','Заголовок баннера')+text('accent','Вторая строка')+text('caption','Подзаголовок',true)+
-   text('cta','Кнопка каталога')+text('finder','Кнопка подбора')+text('catalog','Заголовок каталога')+text('intro','Текст под каталогом',true);
+   (project.id?text('cta','Кнопка каталога'):'')+text('finder','Кнопка подбора')+text('catalog','Заголовок каталога')+text('intro','Текст под каталогом',true);
  const extra=basic?'':block('Преимущества',[1,2,3].map(n=>text('benefit'+n,'Заголовок '+n)+text('note'+n,'Подпись')).join(''))+
    block('Вопросы и ответы',text('faq','Заголовок раздела')+[1,2,3,4].map(n=>text('question'+n,'Вопрос '+n)+text('answer'+n,'Ответ',true)).join(''));
  const mobile=pictureRow('mobileBanner','Фото для телефона','По умолчанию используется заглавное фото.');

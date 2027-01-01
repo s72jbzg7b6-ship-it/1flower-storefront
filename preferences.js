@@ -27,7 +27,7 @@ async function loadShowcase(){
  if(first===undefined&&receiving)first=await wait(900)
  if(first)return {view:first}
  const spare=new AbortController()
- const snapshot=readShowcase('./assets/showcase.json?v=49',spare,'default').catch(()=>null)
+ const snapshot=readShowcase('./assets/showcase.json',spare,'no-cache').catch(()=>null)
  // If one source fails, keep waiting for the other.
  const primary=live.then(view=>view?{view}:snapshot.then(view=>({view,live})))
  const fallback=snapshot.then(view=>view?{view,live}:primary)

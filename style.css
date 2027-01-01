@@ -665,7 +665,7 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
 .image .flag.discount{top:10px;bottom:auto}
 .image img.no-photo,.no-photo{object-fit:contain;padding:22%}
 .price-unit{min-width:0}
-.price-unit span,.price-unit s{display:block;font-size:12px;color:var(--muted);margin-top:3px}
+.price-unit s{display:block;font-size:12px;color:var(--muted);margin-top:3px}
 .product-charges,.bag-estimate>div{justify-content:space-between;font-size:14px;gap:8px}
 .product-charges{padding:14px 0}
 .product-charges b{font-weight:580;white-space:nowrap}
@@ -686,7 +686,6 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
 .suggestions a{flex:0 0 min(175px,34%);font-size:14px}
 .suggestions img{border-radius:12px;aspect-ratio:1;object-fit:cover;width:100%;margin-bottom:8px}
 .suggestions span{font-size:12px;color:var(--muted);display:block}
-.quote-check{margin:12px 0;display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}
 .finder-panel .p-foot{display:flex;align-items:center;gap:12px}
 .finder-panel .primary{flex:1;padding-inline:12px}
 .analytics-choice{position:static;width:auto;display:flex;justify-content:space-between;gap:20px;align-items:center;padding:18px 0;border:none;border-top:1px solid var(--line);box-shadow:none;border-radius:0}
@@ -737,7 +736,6 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
  #budget{flex-wrap:nowrap;gap:4px}
  .budget-list{overflow:auto;scrollbar-width:none;flex:1}
  .budget-list button{min-height:36px;padding:6px 8px;flex:none}
- .price-unit span{font-size:11px}
  .image .flag{font-size:11px;padding:4px 7px;left:7px;bottom:7px}
  .image .flag[data-stock]{padding:6px clamp(5px,2vw,10px);gap:4px}
 }
