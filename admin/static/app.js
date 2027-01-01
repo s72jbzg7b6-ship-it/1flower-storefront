@@ -17,7 +17,7 @@ const brand=`<div class="brand"><img src="./static/flower.svg" alt=""><div>1flow
 const kinds={category:'Категории',flower:'Цветы',color:'Цвета',size:'Длина',occasion:'Поводы'};
 const statuses={active:'Активен',draft:'Черновик',archive:'В архиве'};
 const states={check:'Уточнить',today:'Сегодня',order:'Под заказ',pause:'На паузе',mixed:'По точкам'};
-const pages={deliveries:'Доставки',alerts:'Уведомления о заказах',profile:'Мой профиль',review:'Сверка фото',quality:'Качество каталога',stats:'Статистика',staff:'Сотрудники',points:'Объекты',items:'Товары',photos:'Фотографии',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
+const pages={trash:'Корзина',deliveries:'Доставки',alerts:'Уведомления о заказах',profile:'Мой профиль',review:'Сверка фото',quality:'Качество каталога',stats:'Статистика',staff:'Сотрудники',points:'Объекты',items:'Товары',photos:'Фотографии',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
 const inTab=(p,key)=>key==='all'||(key==='visible'?p.visible:p.status===key);
 const tabs={all:'Все товары',visible:'Отображаемые товары',active:'Активные',draft:'Черновики',archive:'Архив'};
 // The overview mixes formats from the store's 27 featured items. No merchandising fields are written.
@@ -111,6 +111,7 @@ async function refresh(){
   chosen.clear();
   const linked=location.hash.match(/^#photo\/([a-f0-9]{64}\.(?:jpg|png|webp))$/);
   if(linked||location.hash==='#photos')here='photos';
+  if(location.hash==='#trash'&&db.user.admin)here='trash';
   if(location.hash==='#review')here='review';
   await render();
   if(linked&&db&&can('catalog'))showOriginal(linked[1])
@@ -126,12 +127,12 @@ async function render(){
   const menuScrollTop=app.querySelector('aside')?.scrollTop ?? 0;
   app.innerHTML=`<div class="shade" data-act="nav"></div><aside>${brand}
   ${can('deliveries')?'<div class="nav-title">Заказы</div><div class="nav">'+nav('deliveries','box')+'</div>':''}
-  ${can('catalog')?`  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+nav('review','flower-2')+(db.user.admin?btn('orders','Заказы','box'):'')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}</div>
+  ${can('catalog')?`  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+nav('review','flower-2')+(db.user.admin?btn('orders','Заказы','box'):'')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}${db.user.admin?nav('trash','trash-2'):''}</div>
   <div class="nav-title">Подборки</div><div class="nav shortcuts">${btn('preset:sale','Акции','percent')}${btn('preset:noCat','Без категории <span class="badge">'+db.products.filter(p=>p.status==='active'&&!category(p).length).length+'</span>','folder') }${btn('preset:noFlower','Без отметок о цветах','flower-2')}${db.units?btn('preset:noRecipe','Нет норм расхода <span class="badge">'+db.products.filter(p=>!p.ingredients?.length).length+'</span>','list'):''}${btn('preset:review','Метки состава <span class="badge">'+db.products.filter(needsReview).length+'</span>','circle-alert')}</div>
 `:''}
   <div class="nav-title">Управление</div><div class="nav">${db.user.admin?nav('stats','list')+nav('staff','circle-user-round')+nav('points','store')+nav('alerts','settings')+nav('log','history')+nav('config','settings'):btn('logout','Выйти','log-out')}</div>
   <div class="side-art"></div><div class="sidebar-foot">${db.user.admin?`<a href="/api/backup" class="side-backup" download>${ic('database-backup')} Каталог в JSON</a>`:''}</div></aside>
-  <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt="">1flower.by</div><div class="desktop flex" id="head-tools"><span>${['items','photos','groups','terms'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
+  <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt="">1flower.by</div><div class="desktop flex" id="head-tools"><span>${['items','photos','groups','terms','trash'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
   <div class="flex">${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> Витрина GitHub</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
   <section id="main"></section></main>`;
   if(menuScrollTop)app.querySelector('aside').scrollTop=menuScrollTop;
@@ -139,11 +140,13 @@ async function render(){
     history.replaceState(null,'','#photos');
     photoLibrary().catch(error)
   }else if(here==='review')history.replaceState(null,'','#review');
-  else if(['#photos','#review'].includes(location.hash))history.replaceState(null,'',location.pathname);
+  else if(here==='trash')history.replaceState(null,'','#trash');
+  else if(['#photos','#review','#trash'].includes(location.hash))history.replaceState(null,'',location.pathname);
   if(here==='deliveries')await deliveryBoard();
   if(here==='alerts'&&db.user.admin)await orderSettings();
   if(here==='profile')$('#main').innerHTML=title('Мой профиль')+'<p>Доступ к разделам пока не назначен.</p>'+btn('contact','Мой Telegram');
   if(here==='items')catalog();
+  if(here==='trash'&&db.user.admin)await trashBoard();
   if(here==='quality')qualityBoard();
   if(here==='review')photoReview();
   if(here==='groups'||here==='terms')directory();
@@ -672,7 +675,7 @@ function compare(before,after){
   }
   return esc(lines.join('\n'))
 }
-const changesHTML=rows=>rows.map(r=>`<div class="preview-row"><b>${esc((r.after||r.before).name)}</b><small>${compare(r.before,r.after)}</small></div>`).join('');
+const changesHTML=rows=>rows.map(r=>r.purged?'<div class="preview-row">Товар удалён навсегда</div>':`<div class="preview-row"><b>${esc((r.after||r.before).name)}</b><small>${compare(r.before,r.after)}</small></div>`).join('');
 async function commit(payload){
   const r=await api('save',payload);
   closeModal();
@@ -688,7 +691,7 @@ function deleteSelected(){
   const count=items.length;
   const summary=count===db.products.length?'Вы выбрали весь каталог. ':count>part.length||rows.some(p=>!part.includes(p))?'В список входят товары с других страниц. ':'';
   const list=rows.map(p=>`<li><b>${esc(p.name)}</b><small>Артикул ${esc(p.code)} · ${fmt(p.price)} BYN</small></li>`).join('');
-  dialog('Удалить выбранные товары?',`<p><b>${summary}Выбрано: ${count}.</b> Карточки исчезнут из каталога и с витрины. Вернуть всю группу можно в разделе «История изменений».</p>
+  dialog('Удалить выбранные товары?',`<p><b>${summary}Выбрано: ${count}.</b> Карточки исчезнут из каталога и с витрины. В разделе «Корзина» можно восстановить отдельные товары или всю группу.</p>
     <ol class="delete-list">${list}</ol>`,'Удалить ('+count+')',async()=>{
       const reply=await api('delete-products',{items});
       closeModal();
@@ -750,6 +753,81 @@ function editTerm(id){
     await api('term',{...v,id,kind,before:t?.name,original:t?.metadata});closeModal();await refresh();notify('Справочник сохранён')
   },{track:true})
 }
+async function trashBoard(){
+  const main=$('#main');
+  main.innerHTML=title('Корзина')+'<p role="status">Загружаем удалённые товары…</p>';
+  const {items}=await api('trash');
+  if(!main.isConnected||here!=='trash')return;
+  main.innerHTML=title('Корзина',btn('page:items','К товарам','package'),items.length);
+  if(!items.length){
+    main.insertAdjacentHTML('beforeend',`<div class="card empty trash-empty">${ic('trash-2')}<h2>Корзина пуста</h2>Здесь появятся товары, удалённые из каталога.</div>`);
+    return
+  }
+  main.insertAdjacentHTML('beforeend',`<div class="trash-board">
+    <p>Эти товары скрыты от покупателей. При восстановлении сохраняются прежние статус, цена и фотографии.</p>
+    <div class="find">${ic('search')}<input id="trash-search" type="search" aria-label="Поиск по корзине" placeholder="Название или артикул"></div>
+    <div class="trash-tools"><label><input id="trash-all" type="checkbox"><span>Выбрать все</span></label>
+      <span role="status" id="trash-count"></span><div class="trash-actions" hidden>
+      ${btn('trash-restore','Восстановить','rotate-ccw','primary')}${btn('trash-purge','Удалить навсегда','trash-2','danger')}</div>
+    </div><div class="card" id="trash-list"></div></div>`);
+  const selected=new Set(),all=$('#trash-all'),list=$('#trash-list'),tools=$('.trash-tools');
+  let visible=items;
+  function sync(){
+    all.checked=selected.size>0&&selected.size===visible.length;
+    all.indeterminate=selected.size>0&&!all.checked;
+    all.disabled=!visible.length;
+    $('#trash-count').textContent=selected.size?'Выбрано: '+selected.size:'Найдено: '+visible.length;
+    tools.querySelector('.trash-actions').hidden=!selected.size;
+    for(const input of list.querySelectorAll('input')){
+      input.checked=selected.has(+input.value);
+      input.closest('article').classList.toggle('picked',input.checked)
+    }
+  }
+  function drawTrash(){
+    selected.clear();
+    const q=norm($('#trash-search').value.trim());
+    visible=items.filter(p=>norm(p.name+' '+p.code).includes(q));
+    list.innerHTML=visible.map(p=>`<article class="trash-row">
+      <label><input type="checkbox" value="${p.id}" aria-label="Выбрать ${esc(p.name)}">
+      ${p.photo?`<img loading="lazy" ${picture(p.photo)} alt="">`:ic('image')}</label>
+      <div><b>${esc(p.name)}</b><small>Арт. ${esc(p.code)} · ${fmt(p.price)} BYN · ${statuses[p.status]}</small>
+      <small>${time(p.at)} · ${esc(p.author)}</small></div>
+      <div class="trash-actions">${btn('trash-restore:'+p.id,'Восстановить','rotate-ccw')}
+      ${icon('trash-purge:'+p.id,'Удалить навсегда · '+p.name,'trash-2','danger')}</div>
+    </article>`).join('')||'<div class="empty">Ничего не найдено</div>';
+    sync()
+  }
+  function confirmTrash(action,id){
+    const rows=visible.filter(p=>id?p.id===id:selected.has(p.id));
+    if(!rows.length)return;
+    const purge=action==='purge',n=rows.length;
+    const msg=purge?'Восстановить карточки через корзину или историю будет невозможно. Фотографии останутся в медиатеке.':'Карточки вернутся в каталог. Активные товары снова появятся на витрине, если выполнены условия показа.';
+    const content='<p>'+msg+'</p><ol class="delete-list">'+rows.map(p=>`<li><b>${esc(p.name)}</b><small>Артикул ${esc(p.code)} · ${fmt(p.price)} BYN</small></li>`).join('')+'</ol>';
+    dialog(purge?'Удалить навсегда?':'Восстановить из корзины?',content,
+      (purge?'Удалить навсегда':'Восстановить')+' ('+n+')',async v=>{
+        const reply=await api('trash',{action,confirm:v.permanent==='on',items:rows.map(({id,operation})=>({id,operation}))});
+        closeModal();await refresh();
+        notify((purge?'Удалено навсегда: ':'Восстановлено: ')+reply.count)
+      },{left:purge?'<label class="purge-check"><input type="checkbox" name="permanent" required>Подтверждаю удаление без возможности восстановления</label>':''});
+    if(purge){
+      modal.classList.add('delete-confirm','purge-dialog');
+      const agree=modal.querySelector('[name=permanent]'),submit=modal.querySelector('[type=submit]');
+      submit.disabled=true;
+      agree.onchange=()=>submit.disabled=!agree.checked
+    }
+    modal.querySelector('.modalfoot [data-act=close]').focus({preventScroll:true})
+  }
+  $('#trash-search').oninput=drawTrash;
+  all.onchange=()=>{selected.clear();if(all.checked)for(const p of visible)selected.add(p.id);sync()};
+  list.onchange=e=>{const el=e.target;if(el.checked)selected.add(+el.value);else selected.delete(+el.value);sync()};
+  main.onclick=e=>{
+    const button=e.target.closest('button[data-act^="trash-"]');
+    if(!button||busy)return;
+    const [action,id]=button.dataset.act.split(':');
+    confirmTrash(action.slice(6),Number(id))
+  };
+  drawTrash()
+}
 async function historyList(){
   const h=await api('history?offset='+historyOffset+'&product='+historyProduct);
   if(here!=='log')return;
@@ -758,7 +836,7 @@ async function historyList(){
   `<div class="card pad">${h.ops.map(o=>`<div class="entry flex"><div class="stamp">${ic(({import:'database',undo:'undo-2',term:'layers',access:'shield-check'})[o.kind]||'pencil')}</div>
   <div class="grow"><b>${esc(o.title)}</b>${o.undone?' <span class="chip">Отменено</span>':''}<small>№${o.id} · ${time(o.at)} · ${esc(o.author)} · Записей: ${o.size}</small></div>
   <div class="actions">${['change','undo'].includes(o.kind)?btn('changes:'+o.id,'Подробнее','','flat'):''}
-  ${db.user.edit&&o.kind==='change'&&!o.undone?btn('undo:'+o.id,'Отменить','undo-2','tiny'):''}</div></div>`).join('')||'<div class="empty">Изменений пока нет</div>'}
+  ${db.user.edit&&o.kind==='change'&&!o.undone&&!o.trashChanged?btn('undo:'+o.id,'Отменить','undo-2','tiny'):''}</div></div>`).join('')||'<div class="empty">Изменений пока нет</div>'}
   ${h.total>40?`<div class="between pager">${btn('older','Раньше','','flat',historyOffset+40>=h.total?'disabled':'')}${btn('newer','Позже','','flat',historyOffset===0?'disabled':'')}</div>`:''}</div>`
 }
 async function statistics(days=7){
@@ -1126,7 +1204,7 @@ async function act(button){
   if(a==='delete-product'&&db.user.admin&&p&&editor?.id===id){
     const warning=dirty?'Несохранённые изменения пропадут. ':'';
     if(!confirm('Удалить «'+p.name+'» (артикул '+p.code+')?\n\n'+warning+
-      'Карточка исчезнет из каталога и с витрины. Восстановить её можно в разделе «История изменений».'))return;
+      'Карточка исчезнет из каталога и с витрины. Восстановить её можно в разделе «Корзина».'))return;
     busy=true;button.disabled=true;
     try{
       const result=await api('delete-product',{id,version:editor.version});

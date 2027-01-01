@@ -537,3 +537,41 @@ main.auth{width:100%;margin:0;min-height:100vh;min-height:100dvh;padding:18px}
  .products .selection{display:flex;flex-wrap:wrap}
  .selection .grow button{order:1}
 }
+
+/* Deleted catalog cards */
+.trash-board>p{color:#625e69;max-width:740px;font-size:15px;margin:0 0 16px}
+.trash-board .find{max-width:520px}
+.trash-tools,.trash-row label,.trash-tools label,.trash-actions,.purge-check{display:flex;align-items:center;gap:12px}
+.trash-tools{min-height:70px;flex-wrap:wrap;position:sticky;top:0;z-index:3;background:var(--bg);padding:10px 0}
+.trash-tools label,.trash-row label,.purge-check{cursor:pointer;min-height:42px}
+.trash-board input[type=checkbox],.purge-check input{width:20px;height:20px;flex:none;margin:0}
+#trash-count,.trash-row small{color:#686470;font-size:13px}
+.trash-tools .trash-actions{margin-left:auto}
+.trash-actions{gap:8px}
+.trash-actions button{min-height:42px}
+.trash-actions button.icon{width:42px}
+.trash-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;padding:14px 18px}
+.trash-row+.trash-row{border-top:1px solid var(--line)}
+.trash-row.picked{background:var(--pale)}
+.trash-row label :is(img,svg){width:66px;height:66px;object-fit:cover;border-radius:10px;background:var(--bg)}
+.trash-row label svg{padding:18px}
+.trash-row b,.trash-row small{display:block;overflow-wrap:anywhere}
+.trash-row b{font-size:16px}
+.trash-row small{margin-top:3px}
+.trash-empty svg{width:38px;height:38px;color:var(--berry)}
+.purge-dialog .modalfoot .grow{flex-basis:100%}
+.purge-check{font-size:14px;line-height:1.35}
+@media(max-width:710px){
+ .trash-tools{gap:4px 12px;min-height:56px;padding-block:6px;justify-content:space-between}
+ .trash-tools .trash-actions{width:100%}
+ .trash-tools button{flex:1;font-size:13px;padding:0 4px;gap:4px}
+ .trash-row{padding:12px;gap:10px;grid-template-columns:auto minmax(0,1fr)}
+ .trash-row label{gap:8px}
+ .trash-row label :is(img,svg){width:54px;height:60px}
+ .trash-row .trash-actions{grid-column:1/-1}
+ .trash-row .trash-actions button:first-child{flex:1}
+ .trash-row small{font-size:12px}
+ .purge-dialog .modalfoot button{white-space:normal;line-height:1.25}
+ .purge-dialog .modalfoot button.primary{flex:1}
+}
+@media(max-width:375px){.trash-tools button svg{display:none}}
