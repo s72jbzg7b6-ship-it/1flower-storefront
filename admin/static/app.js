@@ -903,7 +903,11 @@ async function statistics(days=7){
  if(here!=='stats')return;
  const metrics={visit:'Посещения',category:'Просмотры категорий',product:'Просмотры товаров',instagram:'Переходы в Instagram',phone:'Нажатия «Позвонить»',add:'Добавлено, шт.',remove:'Удалено, шт.'};
  const categories={0:'Все цветы',88:'Букеты',120:'В коробке',96:'В корзине',95:'В сумочке',89:'Свадебные',132:'VIP',125:'Зимние'};
- const products=new Map(db.products.map(p=>[p.legacy,p.name]));
+ if(projectId){
+   categories[0]='Все товары';
+   for(const t of db.terms)if(t.kind==='category')categories[20000+t.id]=t.name;
+ }
+ const products=new Map(db.products.map(p=>[p.legacy||1000000+p.id,p.name]));
  const visits=new Map(rows.filter(r=>r.event==='visit').map(r=>[r.item,r.total]));
  const devices='<section class="card pad"><small>Посещения по типу устройства</small>'+
    [[1,'Телефон'],[2,'Планшет'],[3,'Компьютер'],[0,'Не определено']]
@@ -1419,12 +1423,23 @@ async function projectDialog(){
 function projectForm(p){
  dialog(p?'Настройки проекта':'Новый проект',`<div class="stack">
    ${field('Название',input('name',p?.name,'required maxlength="60" autocomplete="off"'))}
+   ${p?`<small>Витрина · ${p.template==='full'?'С корзиной и оформлением заказа':'Базовый каталог'}</small>`:
+   `<fieldset class="shop-templates"><legend>Витрина</legend>
+     <label><input type="radio" name="template" value="full" checked><span><b>Как у 1flower.by</b><small>Дизайн, поиск, фильтры, избранное, корзина и оформление тестового заказа без оплаты</small></span></label>
+     <label><input type="radio" name="template" value="basic"><span><b>Базовый каталог</b><small>Карточки товаров и контакты без корзины</small></span></label>
+   </fieldset>`}
    ${field('Описание витрины для поиска',area('description',p?.description,'maxlength="300"'))}
-   ${field('Цвет витрины',input('color',p?.color||'#28594b','type="color"'))}
-   ${p?`<label class="flex"><input type="checkbox" name="published" ${p.published?'checked':''}> Открыть витрину для всех</label>
+   ${field('Цвет витрины',input('color',p?.color||'#af2357','type="color"'))}
+   ${p?.template==='full'?`<details class="stack"><summary>Соцсети и документы магазина</summary>
+     ${field('Профиль Instagram',input('instagram',p.links?.instagram,'placeholder="@profile" maxlength="31"'))}
+     ${field('Политика обработки данных',input('privacy',p.links?.privacy,'type="url" placeholder="https://" maxlength="1024"'))}
+     ${field('Публичная оферта',input('offer',p.links?.offer,'type="url" placeholder="https://" maxlength="1024"'))}
+   </details>`:''}
+   ${p?`<label class="flex"><input type="checkbox" name="published"  ${p.published?'checked':''}> Открыть витрину для всех</label>
      <div class="hint">Посетители увидят активные товары, адреса и телефоны объектов. Сохранённые SEO-тексты карточек останутся прежними.</div>`:
-     '<div class="hint">Новый каталог будет пустым. Витрина останется закрытой, пока вы не откроете её в настройках проекта.</div>'}
+     '<div class="hint">Товары, данные организации и SEO не копируются. Витрина останется закрытой до публикации.</div>'}
  </div>`,p?'Сохранить':'Создать и открыть',async data=>{
+   if(p?.template==='full')data.links={instagram:data.instagram,privacy:data.privacy,offer:data.offer};
    if(p)Object.assign(data,{id:p.id,version:p.version,published:!!data.published});
    const result=await api('projects',data);
    if(p){closeModal();await refresh();return projectDialog()}
