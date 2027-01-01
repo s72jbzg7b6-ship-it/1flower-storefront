@@ -909,14 +909,20 @@ async function readShowcase(url){
  }finally{clearTimeout(timer)}
 }
 async function loadShowcase(){
- try{return await readShowcase(shopAPI+'/api/showcase')}
- catch(error){
+ // Give fast live responses priority. A slow API must not hold up browsing.
+ const live=readShowcase(shopAPI+'/api/showcase').catch(error=>{
    console.warn('Live catalog unavailable',error)
-   // Use a published snapshot with visibility rules, never the unfiltered base catalog.
-   const view=await readShowcase('./assets/showcase.json')
-   backupCatalog=true
-   return view
- }
+   return null
+ })
+ const first=await Promise.race([live,new Promise(resolve=>setTimeout(resolve,750))])
+ if(first)return {view:first}
+ const snapshot=readShowcase('./assets/showcase.json').catch(()=>null)
+ // If one source fails, keep waiting for the other.
+ const primary=live.then(view=>view?{view}:snapshot.then(view=>({view,live})))
+ const fallback=snapshot.then(view=>view?{view,live}:primary)
+ const result=await Promise.race([primary,fallback])
+ if(!result.view)throw Error('Catalog unavailable')
+ return result
 }
 function applyShowcase({changes,albums,points}){
  setPoints(points||[])
@@ -1738,6 +1744,70 @@ async function finish(e){
   }
 
 }
+function installCatalog(data,names,view){
+  // Check visibility before indexing, restoring saved items or resolving deep links.
+  byId.clear()
+  const removed=new Set(view.removed)
+  goods=data.filter(p=>!removed.has(p.id))
+  for(const p of goods){
+    p.baseTags=p.tags; p.number=p.name.split('№').pop()
+    const namesEn=names[p.id]
+    p.namesEn=namesEn
+    textIndex(p,namesEn)
+    if(english&&!namesEn){
+      p.name=p.title=p.alt='Flowers №'+p.number
+      p.about=''
+    }
+    if(english&&namesEn){
+      p.name=namesEn[0]+' №'+p.number
+      p.title=namesEn[1]
+      p.alt=p.title
+      p.about=''
+    }
+    byId.set(p.id,p)
+  }
+  const savedBag=read('bag',cart)||{}
+  cart={}
+  const pendingBag={}
+  for(const [id,q] of Object.entries(savedBag)){
+    if(!/^[1-9]\d*$/.test(id)||!Number.isInteger(q)||q<1||q>99)continue
+    if(byId.has(+id))cart[id]=q
+    else pendingBag[id]=q
+  }
+  let bagChanged=applyShowcase(view)
+  if(backupCatalog)for(const p of goods)delete p.stock
+  for(const [id,q] of Object.entries(pendingBag)){
+    if(byId.has(+id))cart[id]=q
+    else bagChanged=true
+  }
+  const liked=read('fav',favorites)
+  if(Array.isArray(liked))favorites=liked.filter(id=>byId.has(id))
+  if(!backupCatalog&&(bagChanged||favorites.length!==liked?.length))save()
+  return bagChanged
+}
+function refreshCatalog(data,names,view){
+  const before=total()
+  backupCatalog=false
+  const changed=installCatalog(data,names,view)
+  get('branches').innerHTML=branchCards()
+  const warn=get('availability-note')
+  if(changed||before!==total())cartNotice=tr('Корзина обновлена. Проверьте состав и сумму заказа.','Cart updated. Review the items and total.')
+  warn.textContent=cartNotice
+  warn.hidden=!cartNotice
+  seen=seen.map(p=>byId.get(p.id)).filter(Boolean)
+  if(seen.length)remember(seen[0])
+  else get('seen').hidden=true
+  const open=current.match(/^(?:product|zoom)-(\d+)$/)
+  if(open&&!byId.has(+open[1])){
+    history.replaceState(null,'',selectionURL())
+    applyPanel('')
+    warn.textContent=tr('Товар недоступен. Выберите другой букет.','Product unavailable. Please choose another bouquet.')
+    warn.hidden=false
+  }
+  render(false)
+  if(current==='search')searchResults()
+  else if(panel.open&&!['filter','finder'].includes(current))draw(true)
+}
 function start(data,names,view){
   shopDesign=localDesign(view.branding)
   if(shopDesign){
@@ -1777,41 +1847,7 @@ function start(data,names,view){
       img.dataset.fallback='true';img.src='assets/flower.svg';img.classList.add('no-photo')
     }
   },true)
-  // Check visibility before indexing, restoring saved items or resolving deep links.
-  const removed=new Set(view.removed)
-  goods=data.filter(p=>!removed.has(p.id))
-  for(const p of goods){
-    p.baseTags=p.tags; p.number=p.name.split('№').pop()
-    const namesEn=names[p.id]
-    p.namesEn=namesEn
-    textIndex(p,namesEn)
-    if(english&&!namesEn){
-      p.name=p.title=p.alt='Flowers №'+p.number
-      p.about=''
-    }
-    if(english&&namesEn){
-      p.name=namesEn[0]+' №'+p.number
-      p.title=namesEn[1]
-      p.alt=p.title
-      p.about=''
-    }
-    byId.set(p.id,p)
-  }
-  const pendingBag={}
-  for(const [id,q] of Object.entries(read('bag',{}))){
-    if(!/^[1-9]\d*$/.test(id)||!Number.isInteger(q)||q<1||q>99)continue
-    if(byId.has(+id))cart[id]=q
-    else pendingBag[id]=q
-  }
-  let bagChanged=applyShowcase(view)
-  if(backupCatalog)for(const p of goods)delete p.stock
-  for(const [id,q] of Object.entries(pendingBag)){
-    if(byId.has(+id))cart[id]=q
-    else bagChanged=true
-  }
-  const liked=read('fav',[])
-  if(Array.isArray(liked))favorites=liked.filter(id=>byId.has(id))
-  if(bagChanged||favorites.length!==liked?.length)save()
+  const bagChanged=installCatalog(data,names,view)
   const requested=location.hash.match(/^#(?:product|zoom)-(\d+)$/)||location.pathname.match(/\/products\/(\d+)\/$/)
   const warn=get('availability-note')
   if(bagChanged)cartNotice=tr('Корзина обновлена. Проверьте состав и сумму заказа.','Cart updated. Review the items and total.')
@@ -1881,7 +1917,14 @@ function start(data,names,view){
   }else get('bar').classList.add('scrolled')
   if(location.hash==='#catalog'||location.hash==='#instagram')readURL()
 }
-Promise.all([fetch('./catalog.json?v=17').then(r=>r.json()),english?fetch('./assets/catalog-en.json?v=16').then(r=>r.json()).catch(()=>({})):{},loadShowcase()]).then(args=>start(...args)).catch(err=>{
+Promise.all([fetch('./catalog.json?v=17').then(r=>r.json()),english?fetch('./assets/catalog-en.json?v=16').then(r=>r.json()).catch(()=>({})):{},loadShowcase()]).then(([data,names,{view,live}])=>{
+  backupCatalog=!!live
+  // The initial render mutates product records. Keep originals for the live update.
+  start(live?JSON.parse(JSON.stringify(data)):data,names,view)
+  if(live)live.then(fresh=>{
+    if(fresh)refreshCatalog(data,names,fresh)
+  }).catch(console.error)
+}).catch(err=>{
   console.error(err)
   get('products').innerHTML='<div class="empty"><p>Не удалось загрузить каталог.</p><p><a href="#" id="reload-catalog">Повторить загрузку</a></p></div>'
   get('reload-catalog').onclick=e=>{e.preventDefault();location.reload()}
