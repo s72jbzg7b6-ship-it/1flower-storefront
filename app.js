@@ -11,7 +11,37 @@ function publicSeller(b){
  const email=b.email?`<a href="mailto:${esc(b.email)}">${esc(b.email)}</a>`:''
  return `<div class="seller custom-seller">${name?'<strong>'+esc(name)+'</strong>':''}${lines}${email}</div>`
 }
+let releaseBanner
+function renderBanner(b,asset){
+ const banner=$('.hero .banner')
+ if(!banner)return
+ releaseBanner?.()
+ releaseBanner=null
+ if(!b?.banner&&!b?.mobileBanner)return
+ const original=banner.getAttribute('src')||banner.dataset.src
+ const sizes=banner.getAttribute('srcset')||banner.dataset.srcset
+ const mobile=matchMedia('(max-width:760px)')
+ delete banner.dataset.src;delete banner.dataset.srcset
+ function fallback(){
+   banner.onerror=null
+   banner.classList.remove('custom-banner')
+   if(sizes)banner.srcset=sizes
+   banner.src=original
+ }
+ function choose(){
+   const key=mobile.matches&&b.mobileBanner||b.banner
+   if(!key)return fallback()
+   banner.removeAttribute('srcset')
+   banner.classList.toggle('custom-banner',!key.startsWith('hero-1220-'))
+   banner.onerror=fallback
+   banner.src=asset(key)
+ }
+ choose()
+ mobile.addEventListener('change',choose)
+ releaseBanner=()=>{mobile.removeEventListener('change',choose);fallback()}
+}
 function renderIdentity(b,asset){
+ renderBanner(b,asset)
  if(!b)return
  const changed=k=>b.changed.includes(k)
  const setText=(selector,k)=>{if(changed(k)&&$(selector))$(selector).textContent=b[k]}
@@ -25,14 +55,6 @@ function renderIdentity(b,asset){
      icon.removeAttribute('type');icon.removeAttribute('sizes');icon.href=asset(b.logo)
    }
    if($('#instagram .insta-status img'))$('#instagram .insta-status img').src=asset(b.logo)
- }
- const banner=$('.hero .banner')
- if(banner&&(b.banner||b.mobileBanner)){
-   const original=banner.src||new URL(banner.dataset.src,baseURL).href, mobile=matchMedia('(max-width:760px)')
-   delete banner.dataset.src;delete banner.dataset.srcset
-   banner.removeAttribute('srcset')
-   function choose(){const key=mobile.matches&&b.mobileBanner||b.banner;banner.src=key?asset(key):original;banner.classList.toggle('custom-banner',!!key)}
-   choose();mobile.addEventListener('change',choose)
  }
  if(changed('headline')||changed('accent')){
    const hero=get('hero-heading')
@@ -1840,6 +1862,7 @@ async function beginCheckout(button){
   }
 }
 function refreshCatalog(data,names,view){
+  renderBanner(view.branding,key=>shopAPI+'/api/design/'+key)
   const before=total()
   backupCatalog=false
   const changed=installCatalog(data,names,view)

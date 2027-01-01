@@ -1219,7 +1219,8 @@ async function telegram(){
 }
 function config(){
   $('#main').innerHTML=title('Настройки')+`<div class="settings">
-  <div class="card pad stack">${btn('branding','Оформление и контакты витрины','images')}<h3 class="flex">${ic('database')} Общий каталог</h3>
+  <div class="card pad stack">${db.project.template==='basic'?'':btn('branding:hero','Заглавное фото','images')}
+  ${btn('branding','Оформление и контакты витрины','store')}<h3 class="flex">${ic('database')} Общий каталог</h3>
   <div class="hint">${db.products.length} товаров<br>${projectId?esc(db.project.name):'Цены, акции, наличие и галереи обновляются на витрине GitHub после перезагрузки. Действующий магазин 1flower.by работает отдельно.'}</div>
   <h3 class="flex">${ic('file-spreadsheet')} Excel</h3>
   <p>Скачайте каталог, внесите правки в Excel и загрузите файл обратно. На листе «Рецептура» для каждого сорта или материала отведена отдельная строка. Ссылки на все снимки есть на листе «Фотографии». Для просмотра войдите в панель.</p>
@@ -1323,7 +1324,7 @@ async function act(button){
   if(a==='branding'&&db.user.admin){
     if(dirty&&!confirm('Перейти без сохранения изменений?'))return;
     document.body.classList.remove('navopen');
-    return storefrontEditor()
+    return storefrontEditor(k==='hero')
   }
   if(a==='projects'&&db.owner){
     document.body.classList.remove('navopen');
@@ -1561,9 +1562,33 @@ function projectForm(p){
  },{track:true});
 }
 
-async function storefrontEditor(){
+function bannerPicker(mode,uploaded){
+ const option=(id,label)=>`<label class="cover-choice" ${id==='custom'&&!uploaded?'hidden':''}>
+   <span class="cover-thumb ${id==='custom'?'brand-preview':''}" data-cover="${id}">${ic('images')}</span>
+   <span><input type="radio" name="bannerMode" value="${id}" ${mode===id?'checked':''}>${label}</span>
+ </label>`;
+ return `<section class="cover-editor" data-image="banner">
+   <div class="cover-options" role="group" aria-label="Заглавное фото">
+     ${option('original','Оригинал')}${option('1220','Букет №1220')}${option('custom','Своё фото')}
+     <button type="button" class="cover-add" data-pick ${uploaded?'hidden':''}>${ic('upload')}Загрузить фото</button>
+   </div>
+   <input type="file" accept="image/png,image/jpeg,image/webp" hidden>
+   <div class="flex cover-files" ${uploaded?'':'hidden'}>
+     <button type="button" data-pick>Заменить своё фото</button><button type="button" class="link" data-reset>Убрать своё фото</button>
+   </div>
+   <small>JPG, PNG или WebP до 8 МБ. Рекомендуемый размер 2050 × 759 пикселей.</small>
+   <div class="between cover-bar"><b>Предпросмотр</b>
+     <div class="flex" role="group" aria-label="Размер предпросмотра">
+       <button type="button" data-screen="desktop" aria-pressed="true">Компьютер</button>
+       <button type="button" data-screen="phone" aria-pressed="false">Телефон</button>
+     </div>
+   </div>
+   <div class="cover-example" aria-hidden="true"><img alt="" hidden><div><b></b><em></em><p></p><span></span></div></div>
+ </section>`
+}
+async function storefrontEditor(photoOnly=false){
  const project=db.project, basic=project.template==='basic';
- const {version,fields,defaults,images,limits}=await api('branding');
+ const {version,fields,defaults,images,limits,bannerMode=images.banner?'custom':'original'}=await api('branding');
  if(db?.project!==project)return;
  const media={...images},pending={},uploads=new Map();
  const translations=[];
@@ -1589,11 +1614,14 @@ async function storefrontEditor(){
    text('cta','Кнопка каталога')+text('finder','Кнопка подбора')+text('catalog','Заголовок каталога')+text('intro','Текст под каталогом',true);
  const extra=basic?'':block('Преимущества',[1,2,3].map(n=>text('benefit'+n,'Заголовок '+n)+text('note'+n,'Подпись')).join(''))+
    block('Вопросы и ответы',text('faq','Заголовок раздела')+[1,2,3,4].map(n=>text('question'+n,'Вопрос '+n)+text('answer'+n,'Ответ',true)).join(''));
- const body=`<div class="design-form"><p class="hint">Изменения будут видны на витрине «${esc(project.name)}» после сохранения и обновления страницы.</p>`+
-   block('Логотип и баннеры',pictureRow('logo','Логотип','PNG с прозрачным фоном или JPG, WebP')+
-     pictureRow('banner','Главный баннер','Горизонтальный, например 2050 × 760')+
-     pictureRow('mobileBanner','Баннер для телефона','Если не задан, используем главный баннер.')+
-     '<small>PNG, JPG или WebP до 8 МБ. Сброс возвращает оформление по умолчанию.</small>',true)+
+ const mobile=pictureRow('mobileBanner','Фото для телефона','По умолчанию используется заглавное фото.');
+ const covers=basic?'':bannerPicker(bannerMode,images.banner)+mobile;
+ const body=photoOnly?`<div class="design-form cover-only stack">${covers}</div>`:
+   `<div class="design-form"><p class="hint">Изменения будут видны на витрине «${esc(project.name)}» после сохранения и обновления страницы.</p>`+
+   (basic?'':block('Заглавное фото',covers,true))+
+   block(basic?'Логотип и баннеры':'Логотип',pictureRow('logo','Логотип','PNG с прозрачным фоном или JPG, WebP')+
+     (basic?pictureRow('banner','Главный баннер','Горизонтальный, например 2050 × 760')+mobile:'')+
+     '<small>PNG, JPG или WebP до 8 МБ. Сброс возвращает оформление по умолчанию.</small>',basic)+
    block('Тексты главной страницы',hero)+extra+
    block('Контакты',text('phone','Общий телефон')+text('email','Электронная почта')+text('hours','Часы работы')+text('instagram','Instagram · имя профиля')+
    '<small>Телефоны и адреса точек самовывоза меняются в разделе «Объекты».</small>')+
@@ -1602,54 +1630,106 @@ async function storefrontEditor(){
    block('English · Перевод витрины','<small>Здесь можно указать английские тексты и точное написание реквизитов для витрины и документов. Для стандартных реквизитов 1flower.by уже есть перевод. При изменении исходных данных обновите и ручной перевод.</small>'+translations.join('')+
      field('Дополнительные переводы · одна строка на фразу',area('glossary',fields.glossary||'','rows="5" maxlength="24000" placeholder="Название категории | Category name"'))+
      '<small>Укажите точные названия товаров, категорий, объектов или адреса и их переводы через |. Эти строки публичны.</small>')+'</div>';
- dialog('Витрина · '+project.name,body,'Сохранить',async (data,form)=>{
+ dialog(photoOnly?'Заглавное фото':'Витрина · '+project.name,body,'Сохранить',async (data,form)=>{
    await Promise.all(Object.values(pending));
-   const changes={};
+   const changes=photoOnly?{...fields}:{};
    for(const [k,v] of Object.entries(data))if(Object.hasOwn(limits,k)&&v.trim()!==(defaults[k]??''))changes[k]=v.trim();
    for(const [key,file] of uploads){
      const payload=new FormData();payload.set('image',file);
      media[key]=(await api('branding-upload',payload)).key
    }
    if(!form.isConnected)return;
-   await api('branding',{fields:changes,images:media,version});
+   await api('branding',{fields:changes,images:media,version,bannerMode:form.elements.bannerMode?.value});
    closeModal();notify('Витрина «'+project.name+'» сохранена')
  },{track:true});
  const form=modal.querySelector('form');
  form.addEventListener('invalid',e=>{const box=e.target.closest('details');if(box)box.open=true},true);
+ const cover=form.querySelector('.cover-editor'),urls=new Map();
+ let phone=false;
+ function forget(key){
+   if(urls.has(key))URL.revokeObjectURL(urls.get(key));
+   urls.delete(key)
+ }
+ modal.addEventListener('close',()=>{for(const key of urls.keys())forget(key)},{once:true});
+ function refreshCover(){
+   if(!cover)return;
+   const mode=form.elements.bannerMode.value;
+   const separate=media.mobileBanner||uploads.has('mobileBanner');
+   const key=phone&&separate?'mobileBanner':mode==='custom'?'banner':mode;
+   form.querySelector('[data-image=mobileBanner] small').textContent=separate?
+     'На телефоне показывается этот снимок. Сброс вернёт заглавное фото.':'Используется заглавное фото. Можно загрузить отдельный снимок.';
+   const box=cover.querySelector('.cover-example'),img=box.querySelector('img');
+   box.classList.toggle('phone-preview',phone);
+   box.classList.toggle('uploaded',key==='banner'||key==='mobileBanner');
+   img.hidden=!urls.has(key);
+   if(!img.hidden)img.src=urls.get(key);
+   const value=k=>form.elements.namedItem(k)?.value??fields[k]??defaults[k]??'';
+   box.querySelector('b').textContent=phone&&!projectId&&!fields.headline&&value('headline')===defaults.headline?'Цветы':value('headline');
+   box.querySelector('em').textContent=value('accent');
+   box.querySelector('p').textContent=value('caption');
+   box.querySelector('span').textContent=value('finder')
+ }
+ async function previewImage(key,blob,preview,valid){
+   const src=URL.createObjectURL(blob),img=new Image();
+   img.src=src;img.alt='';
+   try{await img.decode()}
+   catch{URL.revokeObjectURL(src);throw Error('Не удалось открыть изображение. Проверьте файл.')}
+   if(!form.isConnected||!valid()){URL.revokeObjectURL(src);return}
+   forget(key);urls.set(key,src);preview.replaceChildren(img);
+   refreshCover()
+ }
+ if(cover){
+   for(const [key,path] of [['original','banner'],['1220','1220']]){
+     const preview=cover.querySelector('[data-cover="'+key+'"]');
+     panelFile('/api/branding-default/'+path).then(file=>previewImage(key,file,preview,()=>true)).catch(e=>{if(form.isConnected)error(e)})
+   }
+   form.addEventListener('input',refreshCover);
+   for(const button of cover.querySelectorAll('[data-screen]'))button.onclick=()=>{
+     phone=button.dataset.screen==='phone';
+     for(const b of cover.querySelectorAll('[data-screen]'))b.setAttribute('aria-pressed',String(b===button));
+     refreshCover()
+   };
+   refreshCover()
+ }
  for(const row of form.querySelectorAll('[data-image]')){
-   const key=row.dataset.image,preview=row.querySelector('.brand-preview'),picker=row.querySelector('input'),reset=row.querySelector('[data-reset]');
+   const key=row.dataset.image,preview=row.querySelector('.brand-preview'),picker=row.querySelector('input[type=file]'),reset=row.querySelector('[data-reset]');
    const empty=preview.innerHTML;
    let generation=0;
-   async function show(blob,seq){
-     const src=URL.createObjectURL(blob),img=new Image();
-     img.src=src;img.alt='';
-     try{await img.decode();if(generation===seq)preview.replaceChildren(img)}
-     catch{throw Error('Не удалось открыть изображение. Проверьте файл.')}
-     finally{URL.revokeObjectURL(src)}
+   const show=(blob,seq)=>previewImage(key,blob,preview,()=>generation===seq);
+   function custom(available){
+     if(row!==cover)return;
+     preview.closest('label').hidden=!available;
+     row.querySelector('.cover-add').hidden=available;
+     row.querySelector('.cover-files').hidden=!available;
+     const group=form.elements.bannerMode;
+     if(available)group.value='custom';
+     else if(group.value==='custom')group.value='original'
    }
    function showDefault(seq){
-     if((key==='logo'&&!projectId)||(key==='banner'&&!basic)){
-       panelFile('/api/branding-default/'+key).then(file=>show(file,seq)).catch(error)
+     if(key==='logo'&&!projectId){
+       panelFile('/api/branding-default/'+key).then(file=>show(file,seq)).catch(e=>{if(form.isConnected)error(e)})
      }
    }
-   if(media[key])panelFile('/api/branding-file/'+media[key]).then(file=>show(file,0)).catch(error);
+   if(media[key])panelFile('/api/branding-file/'+media[key]).then(file=>show(file,0)).catch(e=>{if(form.isConnected&&!generation)error(e)});
    else showDefault(0);
-   row.querySelector('[data-pick]').onclick=()=>picker.click();
+   for(const button of row.querySelectorAll('[data-pick]'))button.onclick=()=>picker.click();
    reset.onclick=()=>{
-     generation++;delete pending[key];delete media[key];uploads.delete(key);
-     preview.innerHTML=empty;picker.value='';reset.hidden=true;dirty=true;showDefault(generation)
+     generation++;delete pending[key];delete media[key];uploads.delete(key);forget(key);
+     preview.innerHTML=empty;picker.value='';reset.hidden=true;dirty=true;custom(false);showDefault(generation);
+     form.querySelector('.err').textContent='';refreshCover()
    };
    picker.onchange=()=>{
      const file=picker.files[0];if(!file)return;
+     picker.value='';
      const seq=++generation;
      pending[key]=(async()=>{
-       if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8388608)throw Error('Выберите PNG, JPG или WebP до 8 МБ.');
+       if(!file.size||!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8388608)throw Error('Выберите PNG, JPG или WebP до 8 МБ.');
        await show(file,seq);
-       if(generation!==seq)return;
+       if(generation!==seq||!form.isConnected)return;
        uploads.set(key,file);reset.hidden=false;dirty=true;
-       form.querySelector('.err').textContent=''
+       custom(true);refreshCover();form.querySelector('.err').textContent=''
      })();
-     pending[key].catch(e=>{if(generation===seq){reset.hidden=false;error(e)}})
+     pending[key].catch(e=>{if(form.isConnected&&generation===seq){delete pending[key];error(e)}})
    }
  }
 }
