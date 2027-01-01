@@ -758,7 +758,8 @@ async function trashBoard(){
   main.innerHTML=title('Корзина')+'<p role="status">Загружаем удалённые товары…</p>';
   const {items}=await api('trash');
   if(!main.isConnected||here!=='trash')return;
-  main.innerHTML=title('Корзина',btn('page:items','К товарам','package'),items.length);
+  const clear=items.length?btn('trash-clear','Очистить корзину','trash-2','danger'):'';
+  main.innerHTML=title('Корзина',btn('page:items','К товарам','package')+clear,items.length);
   if(!items.length){
     main.insertAdjacentHTML('beforeend',`<div class="card empty trash-empty">${ic('trash-2')}<h2>Корзина пуста</h2>Здесь появятся товары, удалённые из каталога.</div>`);
     return
@@ -798,14 +799,16 @@ async function trashBoard(){
     sync()
   }
   function confirmTrash(action,id){
-    const rows=visible.filter(p=>id?p.id===id:selected.has(p.id));
+    const clearAll=action==='clear';
+    const rows=clearAll?items:visible.filter(p=>id?p.id===id:selected.has(p.id));
     if(!rows.length)return;
-    const purge=action==='purge',n=rows.length;
+    const purge=clearAll||action==='purge',n=rows.length;
+    const scope=clearAll?'<strong>Будут удалены все товары из корзины ('+n+'), включая скрытые поиском.</strong> ':'';
     const msg=purge?'Восстановить карточки через корзину или историю будет невозможно. Фотографии останутся в медиатеке.':'Карточки вернутся в каталог. Активные товары снова появятся на витрине, если выполнены условия показа.';
-    const content='<p>'+msg+'</p><ol class="delete-list">'+rows.map(p=>`<li><b>${esc(p.name)}</b><small>Артикул ${esc(p.code)} · ${fmt(p.price)} BYN</small></li>`).join('')+'</ol>';
-    dialog(purge?'Удалить навсегда?':'Восстановить из корзины?',content,
+    const content='<p>'+scope+msg+'</p><ol class="delete-list">'+rows.map(p=>`<li><b>${esc(p.name)}</b><small>Артикул ${esc(p.code)} · ${fmt(p.price)} BYN</small></li>`).join('')+'</ol>';
+    dialog(clearAll?'Очистить корзину?':purge?'Удалить навсегда?':'Восстановить из корзины?',content,
       (purge?'Удалить навсегда':'Восстановить')+' ('+n+')',async v=>{
-        const reply=await api('trash',{action,confirm:v.permanent==='on',items:rows.map(({id,operation})=>({id,operation}))});
+        const reply=await api('trash',{action:purge?'purge':'restore',clearAll,confirm:v.permanent==='on',items:rows.map(({id,operation})=>({id,operation}))});
         closeModal();await refresh();
         notify((purge?'Удалено навсегда: ':'Восстановлено: ')+reply.count)
       },{left:purge?'<label class="purge-check"><input type="checkbox" name="permanent" required>Подтверждаю удаление без возможности восстановления</label>':''});
