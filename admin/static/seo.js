@@ -1,5 +1,5 @@
 // Same defaults for the live preview and for a new card saved through the API.
-function productSEO(p,terms){
+function productSEO(p,terms,project){
   const name=p.name.trim(),code=p.code.trim();
   const matches=terms.filter(t=>p.terms.includes(t.id)&&['category','flower','color'].includes(t.kind));
   const names=[...new Set([...matches.map(t=>t.name),...(p.ingredients||[]).map(r=>[r.kind,r.variety].filter(Boolean).join(' '))])];
@@ -11,8 +11,8 @@ function productSEO(p,terms){
   const clip=(s,n)=>s.length>n?s.slice(0,n-1).trimEnd()+'…':s;
   const summary=p.summary?.trim().replace(/\s+/g,' ')||names.slice(0,4).join(', ');
   return {
-    alias,title:name?clip(name,47)+' в Минске | 1flower.by':'',h1:name,
-    meta:name?clip([name,summary].filter(Boolean).join(' · '),112)+'. Доставка по Минску или самовывоз.':'',
+    alias,title:name?project?.id?clip(name,55)+' | '+project.name:clip(name,47)+' в Минске | 1flower.by':'',h1:name,
+    meta:name?project?.id?clip([name,summary,project.name].filter(Boolean).join(' · '),155):clip([name,summary].filter(Boolean).join(' · '),112)+'. Доставка по Минску или самовывоз.':'',
     alt:clip([name,...matches.filter(t=>t.kind==='flower').map(t=>t.name)].filter(Boolean).join(' · '),145),
     tags:clip([...new Set([name,code,...names].filter(Boolean))].join(', '),450)
   }

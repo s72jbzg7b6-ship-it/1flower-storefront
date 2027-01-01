@@ -592,3 +592,10 @@ main.auth{width:100%;margin:0;min-height:100vh;min-height:100dvh;padding:18px}
 .point-order{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;align-items:center;gap:8px}
 .point-order button.icon{width:44px;height:44px;color:var(--berry)}
 .point-order button:disabled{opacity:.32;cursor:default}
+
+.project-name{font-size:19px;font-weight:650;padding:24px 18px 12px;overflow-wrap:anywhere}
+.project-nav{margin-bottom:8px}
+.project-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 16px;border:1px solid #dfe6e2;border-radius:12px;color:inherit;text-decoration:none;font-weight:600;overflow-wrap:anywhere}
+.project-row small{flex:none;font-weight:500}
+.project-row:hover,.project-row[aria-current]{background:#ecf5f0;color:#255943;border-color:#94b3a5}
+.mobile-brand .ell{display:inline-block;max-width:31vw;line-height:1.3}

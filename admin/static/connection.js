@@ -1,9 +1,14 @@
 'use strict';
 // A Pages tab uses the same server as the original panel, without third-party cookies.
 const remotePanel=document.querySelector('meta[name="flower-api"]')?.content||'';
+const requestedProject=new URLSearchParams(location.search).get('project');
+const projectId=requestedProject===null?'':/^[a-f0-9]{32}$/.test(requestedProject)?requestedProject:'invalid';
+const projectPath=path=>projectId?path+(path.includes('?')?'&':'?')+'project='+projectId:path;
+const panelHome=id=>location.origin+location.pathname+(id?'?project='+id:'');
 let tabSession='';
 function panelRequest(path,settings={}){
   if(!/^\/(?:api|media)\//.test(path))throw Error('Некорректный адрес.');
+  path=projectPath(path);
   if(!remotePanel)return fetch(path,settings);
   const headers=new Headers(settings.headers);
   if(tabSession)headers.set('X-Flower-Session',tabSession);
@@ -11,7 +16,7 @@ function panelRequest(path,settings={}){
 }
 function picture(key,mode='thumb'){
   const path='/media/'+mode+'/'+key;
-  return remotePanel?'data-media="'+path+'"':'src="'+path+'"'
+  return remotePanel||projectId?'data-media="'+path+'"':'src="'+path+'"'
 }
 async function panelFile(path){
   const session=tabSession;
@@ -29,7 +34,7 @@ async function savePanelFile(path,name){
   link.download=name;link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
-if(remotePanel){
+if(remotePanel||projectId){
   // Fetch only visible images. Never place the session or password in an image URL.
   const visible=new IntersectionObserver(entries=>{
     for(const entry of entries){
@@ -65,8 +70,8 @@ if(remotePanel){
     const a=event.target.closest('a[download]');
     if(!a)return;
     const key=a.dataset.photo;
-    if(!key&&a.getAttribute('href')!=='/api/backup')return;
+    if(!key&&a.getAttribute('href')!==projectPath('/api/backup'))return;
     event.preventDefault();
-    savePanelFile(key?'/media/original/'+key:'/api/backup',key||'1flower-catalog.json').catch(error)
+    savePanelFile(key?'/media/original/'+key:'/api/backup',key||(projectId||'1flower')+'-catalog.json').catch(error)
   })
 }

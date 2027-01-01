@@ -1,5 +1,5 @@
 'use strict';
-const photoBase=remotePanel?new URL('./',location.href).href+'#photo/':location.origin+'/media/original/';
+const photoBase=remotePanel||projectId?panelHome(projectId)+'#photo/':location.origin+'/media/original/';
 const downloadPhoto=(key,label='')=>`<a class="btn photo-download" href="${photoBase+key}" data-photo="${key}" download aria-label="Скачать фото" title="Скачать фото">${ic('download')}${label}</a>`;
 const linkButton=key=>icon('copy-link:'+key,'Скопировать ссылку на фото','link-2');
 async function copyPhoto(key,button){

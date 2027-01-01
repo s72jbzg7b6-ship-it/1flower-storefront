@@ -56,7 +56,7 @@ let expires
 function signin(){
  tabSession='';team=null;selectedShop='';boardOrders=[];
  clearTimeout(expires)
- document.title='Вход в панель · 1flower.by'
+ document.title=projectId?'Вход в проект':'Вход в панель · 1flower.by'
  document.body.classList.remove('navopen')
  db=byId=terms=editor=null
  result=[];part=[];chosen.clear();dirty=false
@@ -68,13 +68,13 @@ function signin(){
  pop.hidden=true
  app.innerHTML=`<main class="auth"><form id="ownerForm" method="post">
    <img class="signin-logo" src="./static/flower.svg" alt="" width="58" height="58">
-   <h1>Вход в панель</h1><p>Управление каталогом 1flower.by</p>
+   <h1>Вход в панель</h1><p>Управление каталогом${projectId?' проекта':' 1flower.by'}</p>
    <label>Имя пользователя<input name="login" required autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="64"></label>
    <label>Пароль<input name="password" type="password" autocomplete="current-password" maxlength="160" required></label>
    <div role="alert" id="loginError"></div>
    <button type="submit" class="primary">Войти</button>
    ${remotePanel?'<p class="session-note">Сеанс длится один час. После перезагрузки вкладки войдите заново.</p>':''}
-   <a href="${location.hostname==='127.0.0.1'&&!remotePanel?'/shop/':'https://s72jbzg7b6-ship-it.github.io/1flower-storefront/'}" rel="noreferrer">Вернуться в магазин</a>
+   ${projectId?'<a href="./">К основной панели</a>':`<a href="${location.hostname==='127.0.0.1'&&!remotePanel?'/shop/':'https://s72jbzg7b6-ship-it.github.io/1flower-storefront/'}" rel="noreferrer">Вернуться в магазин</a>`}
  </form></main>`
  const form=$('#ownerForm')
  form.onsubmit=async e=>{
@@ -99,7 +99,9 @@ function signin(){
  }
 }
 async function refresh(){
-  db=await api('state');
+  const snapshot=await api('state');
+  if(snapshot.project?.id!==projectId)throw Error('Обновите панель для работы с проектами.');
+  db=snapshot;
   selectedShop=db.user.admin?(db.shops[selectedShop]?selectedShop:''):db.user.shop||'';
   if(!db.shops[filters.shop]||selectedShop)filters.shop='';
   clearTimeout(expires)
@@ -142,17 +144,18 @@ async function render(){
     if(!can('catalog'))here=can('deliveries')?'deliveries':'profile';
     else if(!['items','quality','review','photos','groups','terms'].includes(here)&&!(here==='deliveries'&&can('deliveries')))here='items'
   }
-  document.title=pages[here]+' · 1flower.by';
+  document.title=pages[here]+' · '+db.project.name;
   const menuScrollTop=app.querySelector('aside')?.scrollTop ?? 0;
-  app.innerHTML=`<div class="shade" data-act="nav"></div><aside>${brand}
+  app.innerHTML=`<div class="shade" data-act="nav"></div><aside>${projectId?`<div class="project-name">${esc(db.project.name)}</div>`:brand}
+  ${db.owner?'<div class="nav project-nav">'+btn('projects','Проекты','layers')+'</div>':''}
   ${can('deliveries')?'<div class="nav-title">Заказы</div><div class="nav">'+nav('deliveries','box')+(db.user.admin?btn('orders','Детали и уведомления','list'):'')+'</div>':''}
   ${can('catalog')?`  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+nav('review','flower-2')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}${db.user.admin?nav('trash','trash-2'):''}</div>
   <div class="nav-title">Подборки</div><div class="nav shortcuts">${btn('preset:sale','Акции','percent')}${btn('preset:noCat','Без категории <span class="badge">'+db.products.filter(p=>p.status==='active'&&!category(p).length).length+'</span>','folder') }${btn('preset:noFlower','Без отметок о цветах','flower-2')}${db.units?btn('preset:noRecipe','Нет норм расхода <span class="badge">'+db.products.filter(p=>!p.ingredients?.length).length+'</span>','list'):''}${btn('preset:review','Метки состава <span class="badge">'+db.products.filter(needsReview).length+'</span>','circle-alert')}</div>
 `:''}
   <div class="nav-title">Управление</div><div class="nav">${db.user.admin?nav('stats','list')+nav('staff','circle-user-round')+nav('points','store')+nav('alerts','settings')+nav('log','history')+nav('config','settings'):btn('logout','Выйти','log-out')}</div>
-  <div class="side-art"></div><div class="sidebar-foot">${db.user.admin?`<a href="/api/backup" class="side-backup" download>${ic('database-backup')} Каталог в JSON</a>`:''}</div></aside>
-  <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt="">1flower.by</div><div class="desktop flex" id="head-tools"><span>${['items','photos','groups','terms','trash'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
-  <div class="flex">${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> Витрина GitHub</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
+  <div class="side-art"></div><div class="sidebar-foot">${db.user.admin?`<a href="${projectPath('/api/backup')}"  class="side-backup" download>${ic('database-backup')} Каталог в JSON</a>`:''}</div></aside>
+  <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt=""><bdi class="ell">${esc(db.project.name)}</bdi></div><div class="desktop flex" id="head-tools"><span>${['items','photos','groups','terms','trash'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
+  <div class="flex">${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> ${projectId?(db.project.published?'Витрина открыта':'Витрина закрыта'):'Витрина GitHub'}</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
   ${scopeBar()}<section id="main"></section></main>`;
   if($('#shopScope'))$('#shopScope').onchange=e=>switchShop(e.target.value).catch(error);
   if(menuScrollTop)app.querySelector('aside').scrollTop=menuScrollTop;
@@ -161,7 +164,7 @@ async function render(){
     photoLibrary().catch(error)
   }else if(here==='review')history.replaceState(null,'','#review');
   else if(here==='trash')history.replaceState(null,'','#trash');
-  else if(['#photos','#review','#trash'].includes(location.hash))history.replaceState(null,'',location.pathname);
+  else if(['#photos','#review','#trash'].includes(location.hash))history.replaceState(null,'',location.pathname+location.search);
   if(here==='deliveries')await deliveryBoard();
   if(here==='alerts'&&db.user.admin)await orderSettings();
   if(here==='profile')$('#main').innerHTML=title('Мой профиль')+'<p>Доступ к разделам пока не назначен.</p>'+btn('contact','Мой Telegram');
@@ -369,12 +372,12 @@ function seoTools(p,form){
  const box=$('#seo-sample');
  const preview=()=>{
    const title=form.elements.title.value.trim(),meta=form.elements.meta.value.trim();
-   box.innerHTML=`<small>Пример результата поиска · 1flower.by</small><strong>${esc(title||'Нет заголовка')}</strong><p>${esc(meta||'Нет описания')}</p><small>Title · ${title.length} знаков　 Description · ${meta.length} знаков</small>`
+   box.innerHTML=`<small>Пример результата поиска · ${esc(db.project.name)}</small><strong>${esc(title||'Нет заголовка')}</strong><p>${esc(meta||'Нет описания')}</p><small>Title · ${title.length} знаков　 Description · ${meta.length} знаков</small>`
  };
  form.addEventListener('input',preview);preview();
  const fill=$('#suggest-seo');
  if(fill)fill.onclick=()=>{
-   const values=productSEO({name:form.elements.namedItem('name').value,code:form.elements.code.value,summary:form.elements.summary.value,terms:$$('input[name=terms]:checked').map(el=>Number(el.value)),ingredients:p.ingredients||[]},db.terms);
+   const values=productSEO({name:form.elements.namedItem('name').value,code:form.elements.code.value,summary:form.elements.summary.value,terms:$$('input[name=terms]:checked').map(el=>Number(el.value)),ingredients:p.ingredients||[]},db.terms,db.project);
    let count=0;
    for(const k of ['title','h1','meta','alt','tags']){
      const f=form.elements.namedItem(k);
@@ -1005,7 +1008,7 @@ function setupProductForm(p){
   const update=e=>{
     if(e?.target.closest('[data-panel=seo]'))manual.add(e.target.name);
     const data=productSEO({name:form.elements.namedItem('name').value,code:form.elements.code.value,
-      summary:form.elements.summary.value,terms:$$('input[name=terms]:checked').map(el=>Number(el.value)),ingredients:readIngredients()},db.terms);
+      summary:form.elements.summary.value,terms:$$('input[name=terms]:checked').map(el=>Number(el.value)),ingredients:readIngredients()},db.terms,db.project);
     for(const [key,value] of Object.entries(data))if(!manual.has(key))form.elements.namedItem(key).value=value
   };
   form.addEventListener('input',update);form.addEventListener('recipechange',update);update()
@@ -1120,14 +1123,14 @@ async function telegram(){
 function config(){
   $('#main').innerHTML=title('Настройки')+`<div class="settings">
   <div class="card pad stack"><h3 class="flex">${ic('database')} Общий каталог</h3>
-  <div class="hint">${db.products.length} товаров<br>Цены, акции, наличие и галереи обновляются на витрине GitHub после перезагрузки. Действующий магазин 1flower.by работает отдельно.</div>
+  <div class="hint">${db.products.length} товаров<br>${projectId?esc(db.project.name):'Цены, акции, наличие и галереи обновляются на витрине GitHub после перезагрузки. Действующий магазин 1flower.by работает отдельно.'}</div>
   <h3 class="flex">${ic('file-spreadsheet')} Excel</h3>
   <p>Скачайте каталог, внесите правки в Excel и загрузите файл обратно. На листе «Рецептура» для каждого сорта или материала отведена отдельная строка. Ссылки на все снимки есть на листе «Фотографии». Для просмотра войдите в панель.</p>
   ${btn('excel-all','Скачать каталог Excel (.xlsx)','download','primary')}
   ${db.user.edit?btn('excel-import','Загрузить изменения из Excel','upload'):''}
   <h3>Другие форматы</h3>
   <p>В JSON входят товары, справочники и ключи фотографий. Сами снимки хранятся отдельно.</p>
-  <a class="btn" href="/api/backup" download>${ic('database-backup')} Скачать каталог в JSON</a>
+  <a class="btn" href="${projectPath('/api/backup')}"  download>${ic('database-backup')} Скачать каталог в JSON</a>
   ${btn('export-all','Выгрузить все товары в CSV','download')}</div>
   <div class="card pad stack"><h3 class="flex">${ic('store')} Магазины</h3>${Object.values(db.shops).map(t=>`<div class="flex"><i class="dot"></i>${esc(t)}</div>`).join('')}
   ${btn('page:points','Управление объектами','store')}<p>Наличие задаётся вручную в карточке товара или сразу для группы товаров.</p><h3>Тестовые заказы</h3>${btn('orders','Заказы и уведомления')}<h3>Telegram</h3><p>Получатели уведомлений о добавлении и изменении товаров.</p>${btn('telegram','Настроить уведомления','settings')}<h3>Доступ к панели</h3>
@@ -1135,7 +1138,7 @@ function config(){
 }
 function excelTask(products,file){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./static/excel.js?v=7');
+    const worker=new Worker('./static/excel.js?v=projects31');
     const stop=()=>{clearTimeout(timeout);worker.terminate()};
     const fail=msg=>{stop();reject(Error(msg))};
     const timeout=setTimeout(()=>fail('Обработка заняла слишком много времени. Попробуйте меньший файл.'),60000);
@@ -1145,7 +1148,7 @@ function excelTask(products,file){
       if(data.error)reject(Error(data.error));
       else resolve(data.result)
     };
-    worker.postMessage({products,file,units:db.units,materials:db.materials,media:photoBase,shops:visibleShops(),terms:db.terms,kinds,statuses,states})
+    worker.postMessage({brand:db.project.name,products,file,units:db.units,materials:db.materials,media:photoBase,shops:visibleShops(),terms:db.terms,kinds,statuses,states})
   })
 }
 async function downloadExcel(rows){
@@ -1157,7 +1160,7 @@ async function downloadExcel(rows){
     if(db!==session)return;
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-    a.download='1flower-'+db.today+'-'+rows.length+'.xlsx';
+    a.download=(projectId||'1flower')+'-'+db.today+'-'+rows.length+'.xlsx';
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     toast.hidden=true
@@ -1193,7 +1196,7 @@ function download(rows){
   });
   const sanitize=x=>{let s=String(x??'');return '"'+(/^\s*[=+@-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"'};
   const text=[columns,...values].map(line=>line.map(sanitize).join(';')).join('\r\n');
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'}));a.download='1flower-'+db.today+'-'+rows.length+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'}));a.download=(projectId||'1flower')+'-'+db.today+'-'+rows.length+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
 function popup(el,body){
   pop.innerHTML=body;pop.hidden=false;
@@ -1208,6 +1211,13 @@ function productHistory(id){
 }
 async function act(button){
   const [a,k,arg]=button.dataset.act.split(':'),id=Number(k),p=byId?.get(id);
+  if(a==='projects'&&db.owner){
+    document.body.classList.remove('navopen');
+    if(dirty&&!confirm('Открыть проекты без сохранения изменений?'))return;
+    return projectDialog()
+  }
+  if(a==='new-project'&&db.owner)return projectForm()
+  if(a==='edit-project'&&db.owner&&projectId)return projectForm(db.project)
   if(here==='alerts'&&dirty&&['page','orders','logout','refresh','contact'].includes(a)){
     if(!confirm('Продолжить без сохранения настроек уведомлений?'))return;
     dirty=false
@@ -1392,3 +1402,32 @@ async function start(){
   await refresh()
 }
 start().catch(e=>{if(e.message)error(e)});
+
+async function projectDialog(){
+ const {projects}=await api('projects');
+ const current=db.project;
+ dialog('Проекты',`<div class="stack">
+   ${projects.map(p=>`<a class="project-row" href="${esc(panelHome(p.id))}" ${p.id===projectId?'aria-current="page"':''}>
+     <span>${esc(p.name)}</span><small>${p.id===projectId?'Открыт':p.id?'Перейти':'Основной'}</small></a>`).join('')}
+   ${btn('new-project','Создать проект','plus','primary')}
+   ${projectId?`<div class="card pad stack"><b>Текущий проект</b>
+     ${field('Ссылка для входа сотрудников',`<input readonly value="${esc(panelHome(projectId))}">`)}
+     ${current.published?`<a class="btn" target="_blank" rel="noopener" href="${remotePanel}/store/${projectId}">Открыть витрину</a>`:'<div class="muted">Витрина закрыта для посетителей</div>'}
+     ${btn('edit-project','Настройки проекта','settings')}</div>`:''}
+ </div>`,'',null,{cancel:'Закрыть'});
+}
+function projectForm(p){
+ dialog(p?'Настройки проекта':'Новый проект',`<div class="stack">
+   ${field('Название',input('name',p?.name,'required maxlength="60" autocomplete="off"'))}
+   ${field('Описание витрины для поиска',area('description',p?.description,'maxlength="300"'))}
+   ${field('Цвет витрины',input('color',p?.color||'#28594b','type="color"'))}
+   ${p?`<label class="flex"><input type="checkbox" name="published" ${p.published?'checked':''}> Открыть витрину для всех</label>
+     <div class="hint">Посетители увидят активные товары, адреса и телефоны объектов. Сохранённые SEO-тексты карточек останутся прежними.</div>`:
+     '<div class="hint">Новый каталог будет пустым. Витрина останется закрытой, пока вы не откроете её в настройках проекта.</div>'}
+ </div>`,p?'Сохранить':'Создать и открыть',async data=>{
+   if(p)Object.assign(data,{id:p.id,version:p.version,published:!!data.published});
+   const result=await api('projects',data);
+   if(p){closeModal();await refresh();return projectDialog()}
+   location.assign(panelHome(result.id))
+ },{track:true});
+}

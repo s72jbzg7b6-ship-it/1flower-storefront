@@ -120,7 +120,7 @@ function readRecipes(book,products,seen,items){
 }
 async function writeBook(data,cols,terms){
   const book=new ExcelJS.Workbook();
-  book.creator='1flower.by';
+  book.creator=data.brand||'1flower.by';
   const sheet=book.addWorksheet('Товары',{views:[{state:'frozen',xSplit:2,ySplit:1,showGridLines:false}]});
   sheet.columns=cols.map(c=>({header:c.title,width:c.width}));
   const last=data.products.length+1;
