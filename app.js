@@ -759,6 +759,12 @@ function control(p){
 function cardControl(p){
   return control(p)+(cart[p.id]?`<button class="in-bag" data-go="cart" aria-label="В корзине ${cart[p.id]}">${icon('shopping-bag')}<i>${cart[p.id]}</i></button>`:'')
 }
+const stockIcons={
+  today:icon('leaf'),
+  check:'<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 11a9 9 0 0 1-13 8l-5 2 1-6a9 9 0 1 1 17-4M8 11h.1M12 11h.1M16 11h.1"/></svg>',
+  order:icon('clock'),
+  pause:icon('info')
+}
 function stockBadge(p){
   const stock=p.stock?.filter(value=>value!=='pause')
   if(p.unavailable||(p.stock?.length&&!stock.length))return {state:'pause',label:tr('Недоступно','Unavailable')}
@@ -773,7 +779,7 @@ function card(p,i){
   return `<article class="card" role="listitem">
     <a class="open" href="${hrefForProduct(p.id)}" data-go="product-${p.id}">
       <div class="image"><img width="560" height="560" ${first||current==='favorites'?'src':'data-src'}="${cover(p)}" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${first?'eager':'lazy'}" fetchpriority="${i===0?'high':'auto'}" decoding="async">
-        <span class="flag" data-stock="${badge.state}">${badge.label}</span>
+        <span class="flag" data-stock="${badge.state}">${stockIcons[badge.state]}${badge.label}</span>
         ${p.regular?`<span class="flag discount">−${Math.round(100*(1-p.price/p.regular))}%</span>`:''}
       </div>
       ${cardFacts(p)}
