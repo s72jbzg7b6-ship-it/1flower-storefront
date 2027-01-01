@@ -597,8 +597,15 @@ header::before{content:"";position:absolute;inset:auto 0 100%;height:100vh;backg
 [data-theme=dark] :is(.switch button,.options button)[aria-pressed=true]{background:var(--pink);color:var(--wine);border-color:var(--wine)}
 [data-theme=dark] :is(.p-scroll p,.copy p,.empty p,small,.contact-note,.demo,.seller,.legal-line,.branch small,.privacy-check,.tags button,.category-text,.map-link,.contact-grid h2){color:var(--muted)}
 [data-theme=dark] :is(.map-link,.privacy-link,.legal-line a,.wordmark,.step,.add,.linkrow:hover,.fav.loved,.top .social-link,.contact-note a,.privacy-error){color:var(--wine)}
-[data-theme=dark] .hero{background:#331e2b}
-[data-theme=dark] .hero:after{background:linear-gradient(90deg,#311d29 0%,#311d29eb 32%,#311d2950 62%,transparent)}
+/* Fade the photo into the hero itself. Two separately clipped layers
+   let a pale outline show through the antialiased corners. */
+[data-theme=dark] .hero{
+ background:#311d29;
+ --hero-mask:linear-gradient(90deg,#0000 6%,#0000000c 20%,#00000029 33%,#00000060 44%,#000000ae 53%,#000000ee 62%,#000 71%)
+}
+[data-theme=dark] .hero:after{content:none}
+[data-theme=dark] .hero .banner{clip-path:inset(0 0 0 6%);-webkit-mask-image:var(--hero-mask);mask-image:var(--hero-mask)}
+[data-theme=dark] .hero .copy p{color:#e3cfd8}
 [data-theme=dark] .hero :is(h1,#hero-heading,em){color:#fff3f6}
 [data-theme=dark] .pay-logos{padding:9px;background:white;border-radius:10px}
 [data-theme=dark] .slide-controls button{background:transparent;color:white}
@@ -613,8 +620,6 @@ dialog.panel{overflow-x:hidden}
 #actions button{min-width:50px}
 html[lang=en] article[lang=ru],html:not([lang=en]) article[lang=en]{display:none}
 [data-theme=dark] .chip[aria-pressed=true]{background:var(--pink);border:1px solid var(--wine);color:var(--wine)}
-[data-theme=dark] .banner{left:0;width:100%}
-[data-theme=dark] .hero:after{background:linear-gradient(90deg,#311d29 0%,#311d29eb 31%,#311d2940 64%,transparent)}
 
 /* Storefront, catalog and estimates */
 :root{--round:14px;--paper:#fff;--head:82px}
@@ -1100,9 +1105,11 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
  .hero .copy p{margin-block:5px}
  .hero-actions button{min-height:42px}
 }
+@media(max-width:990px){
+ [data-theme=dark] .hero{--hero-mask:linear-gradient(90deg,#0000 6%,#0000000d 22%,#0002 33%,#0004 44%,#0009 54%,#000e 66%,#000 76%)}
+}
 @media(min-width:546px) and (max-width:990px){
  .hero:after{background:linear-gradient(90deg,#f7dce1 8%,#f7dce1ed 37%,#f7dce1ad 50%,transparent 72%)}
- [data-theme=dark] .hero:after{background:linear-gradient(90deg,#311d29 8%,#311d29ed 37%,#311d29a6 50%,transparent 72%)}
  #hero-heading{font-size:clamp(30px,4.7vw,41px)}
 }
 @media(min-width:546px) and (max-width:760px) and (min-height:551px){

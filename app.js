@@ -11,34 +11,51 @@ function publicSeller(b){
  const email=b.email?`<a href="mailto:${esc(b.email)}">${esc(b.email)}</a>`:''
  return `<div class="seller custom-seller">${name?'<strong>'+esc(name)+'</strong>':''}${lines}${email}</div>`
 }
+// The HTML and its preload already show bouquet 1220. Keep that request intact
+// when the snapshot, the live catalog or a viewport change selects it again.
+const heroImage=document.querySelector('.hero .banner')
+const bouquetSources=heroImage?.getAttribute('srcset')||heroImage?.dataset.srcset
+const originalSources='assets/hero-1200.webp 1200w, assets/hero-2050.webp 2050w'
 let releaseBanner
 function renderBanner(b,asset){
- const banner=$('.hero .banner')
+ const banner=heroImage
  if(!banner)return
  releaseBanner?.()
- releaseBanner=null
- if(!b?.banner&&!b?.mobileBanner)return
- const original=banner.getAttribute('src')||banner.dataset.src
- const sizes=banner.getAttribute('srcset')||banner.dataset.srcset
  const mobile=matchMedia('(max-width:760px)')
- delete banner.dataset.src;delete banner.dataset.srcset
- function fallback(){
+ function select(src,sources,custom=false){
+   banner.classList.toggle('custom-banner',custom)
+   // Keep the backdrop deferred behind a full-screen product on mobile.
+   const prefix=banner.dataset.src?'data-':''
+   // A single-candidate srcset also avoids briefly fetching the previous
+   // desktop src in WebKit when switching to an upload or the backup.
+   for(const [name,value] of [['srcset',sources||src],['src',src]]){
+     const attr=prefix+name
+     if(banner.getAttribute(attr)!==value)banner.setAttribute(attr,value)
+   }
+ }
+ function original(){
    banner.onerror=null
-   banner.classList.remove('custom-banner')
-   if(sizes)banner.srcset=sizes
-   banner.src=original
+   select('assets/hero-2050.webp',originalSources)
  }
  function choose(){
-   const key=mobile.matches&&b.mobileBanner||b.banner
-   if(!key)return fallback()
-   banner.removeAttribute('srcset')
-   banner.classList.toggle('custom-banner',!key.startsWith('hero-1220-'))
-   banner.onerror=fallback
-   banner.src=asset(key)
+   const key=mobile.matches&&b?.mobileBanner||b?.banner
+   if(!key)return original()
+   if(key==='hero-1220-2050.webp'||key==='hero-1220-1200.webp'){
+     // If a CDN edge is missing the new file, retry the same photo at its source.
+     banner.onerror=()=>{
+       banner.onerror=original
+       select(asset(key))
+     }
+     select('assets/hero-1220-2050.webp',bouquetSources)
+     if(!banner.dataset.src&&banner.complete&&!banner.naturalWidth)banner.onerror()
+   }else{
+     banner.onerror=original
+     select(asset(key),null,true)
+   }
  }
  choose()
  mobile.addEventListener('change',choose)
- releaseBanner=()=>{mobile.removeEventListener('change',choose);fallback()}
+ releaseBanner=()=>mobile.removeEventListener('change',choose)
 }
 function renderIdentity(b,asset){
  renderBanner(b,asset)
@@ -275,7 +292,7 @@ function pageState(){
   document.title=english?(p?p.title+' · 1flower.by':'Flowers in Minsk, Belarus · 1flower.by'):title
   $('link[rel=canonical]').href=target
   $('meta[name=description]').content=description
-  for(const [name,value] of Object.entries({title:document.title,description,url:target,type:p?'product':'website',image:new URL(p?photoList(p)[0]:c?.image||'assets/hero-1200.webp',baseURL).href}))$('meta[property="og:'+name+'"]').content=value
+  for(const [name,value] of Object.entries({title:document.title,description,url:target,type:p?'product':'website',image:new URL(p?photoList(p)[0]:c?.image||'assets/hero-1220-1200.webp',baseURL).href}))$('meta[property="og:'+name+'"]').content=value
   if(!current&&!/^#product-\d+$/.test(location.hash)&&location.href!==selectionURL()&&!['#instagram','#catalog'].includes(location.hash))history.replaceState(null,'',selectionURL())
 }
 function updateCatalogTitle(){
@@ -1608,7 +1625,7 @@ function readURL(){
 function restoreBanner(){
  const banner=$('.hero .banner')
  if(!banner?.dataset.src)return
- banner.srcset=banner.dataset.srcset
+ if(banner.dataset.srcset)banner.srcset=banner.dataset.srcset
  banner.src=banner.dataset.src
  delete banner.dataset.src;delete banner.dataset.srcset
 }

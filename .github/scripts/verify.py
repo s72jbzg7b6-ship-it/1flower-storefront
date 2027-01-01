@@ -52,6 +52,16 @@ for file in allhtml:
  url=base+str(file.relative_to(site)).removesuffix('index.html')
  root=urljoin(url,s.base['href'])
  assert root==base and url in sitemap
+ banner=s.select_one('.hero .banner')
+ preload=s.select_one('link[rel=preload][as=image][imagesrcset]')
+ if url==base:
+  assert preload['imagesrcset']==banner['srcset'] and preload['imagesizes']==banner['sizes']
+  assert s.select_one('meta[property="og:image"]')['content']==base+'assets/hero-1220-1200.webp'
+ else:
+  assert not preload and banner.get('loading')=='lazy'
+ for variant in banner['srcset'].split(','):
+  file,width=variant.split()
+  assert file=='assets/hero-1220-'+width.removesuffix('w')+'.webp' and (site/file).is_file()
  assert s.select_one('link[rel=canonical]')['href']==url
  assert s.select_one('meta[property="og:url"]')['content']==url
  assert s.select_one('meta[property="og:title"]')['content']==title
