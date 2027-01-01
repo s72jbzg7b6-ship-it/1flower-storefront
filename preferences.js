@@ -95,7 +95,7 @@ const messages=new Map(`Перейти к товарам|Skip to products
 Добавьте цветы из каталога, чтобы собрать заказ.|Choose flowers from the catalog to get started.
 Вернуться в каталог|Back to catalog
 Перейти в каталог|Browse flowers
-Добавить цветы|Add flowers
+Продолжить покупку|Continue shopping
 Состав тестового заказа увидит администратор. Оплаты и доставки нет.|The administrator will see the test order items. No payment or delivery.
 Перейти к оформлению|Checkout
 Здесь пока нет цветов|No favorites yet

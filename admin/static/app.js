@@ -17,8 +17,9 @@ const brand=`<div class="brand"><img src="./static/flower.svg" alt=""><div>1flow
 const kinds={category:'Категории',flower:'Цветы',color:'Цвета',size:'Длина',occasion:'Поводы'};
 const statuses={active:'Активен',draft:'Черновик',archive:'В архиве'};
 const states={check:'Уточнить',today:'Сегодня',order:'Под заказ',pause:'На паузе',mixed:'По точкам'};
-const pages={review:'Сверка фото',quality:'Качество каталога',stats:'Статистика',staff:'Сотрудники',items:'Товары',photos:'Фотографии',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
-const tabs={all:'Все товары',active:'Активные',draft:'Черновики',archive:'Архив'};
+const pages={deliveries:'Доставки',alerts:'Уведомления о заказах',profile:'Мой профиль',review:'Сверка фото',quality:'Качество каталога',stats:'Статистика',staff:'Сотрудники',items:'Товары',photos:'Фотографии',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
+const inTab=(p,key)=>key==='all'||(key==='visible'?p.visible:p.status===key);
+const tabs={all:'Все товары',visible:'Отображаемые товары',active:'Активные',draft:'Черновики',archive:'Архив'};
 // The overview mixes formats from the store's 27 featured items. No merchandising fields are written.
 const overview=[1741,1666,1724,1723,1737,1745,1578,1612,1781,1699,1705,1597,1634,1790,1774,1614,1482,1436,1444,1422,1345,1122,1498,1344,1390,1353,1683];
 const sorts={'showcase:-1':'Обзор','id:-1':'Сначала новые','updated:-1':'По изменению','name:1':'Название А–Я','name:-1':'Название Я–А','price:1':'Сначала дешевле','price:-1':'Сначала дороже','status:1':'По статусу','status:-1':'По статусу ↓'};
@@ -112,25 +113,34 @@ async function refresh(){
   if(linked||location.hash==='#photos')here='photos';
   if(location.hash==='#review')here='review';
   await render();
-  if(linked&&db)showOriginal(linked[1])
+  if(linked&&db&&can('catalog'))showOriginal(linked[1])
 }
 function nav(k,i){return btn('page:'+k,pages[k],i,here===k?'selected':'')}
 async function render(){
   document.body.classList.remove('navopen');
+  if(!db.user.admin){
+    if(!can('catalog'))here=can('deliveries')?'deliveries':'profile';
+    else if(!['items','quality','review','photos','groups','terms'].includes(here)&&!(here==='deliveries'&&can('deliveries')))here='items'
+  }
   document.title=pages[here]+' · 1flower.by';
   app.innerHTML=`<div class="shade" data-act="nav"></div><aside>${brand}
-  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+nav('review','flower-2')+(db.user.admin?btn('orders','Заказы','box'):'')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}</div>
+  ${can('deliveries')?'<div class="nav-title">Заказы</div><div class="nav">'+nav('deliveries','box')+'</div>':''}
+  ${can('catalog')?`  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+nav('review','flower-2')+(db.user.admin?btn('orders','Заказы','box'):'')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}</div>
   <div class="nav-title">Подборки</div><div class="nav shortcuts">${btn('preset:sale','Акции','percent')}${btn('preset:noCat','Без категории <span class="badge">'+db.products.filter(p=>p.status==='active'&&!category(p).length).length+'</span>','folder') }${btn('preset:noFlower','Без отметок о цветах','flower-2')}${db.units?btn('preset:noRecipe','Нет норм расхода <span class="badge">'+db.products.filter(p=>!p.ingredients?.length).length+'</span>','list'):''}${btn('preset:review','Метки состава <span class="badge">'+db.products.filter(needsReview).length+'</span>','circle-alert')}</div>
-  <div class="nav-title">Управление</div><div class="nav">${db.user.admin?nav('stats','list')+nav('staff','circle-user-round')+nav('log','history')+nav('config','settings'):btn('logout','Выйти','log-out')}</div>
+`:''}
+  <div class="nav-title">Управление</div><div class="nav">${db.user.admin?nav('stats','list')+nav('staff','circle-user-round')+nav('alerts','settings')+nav('log','history')+nav('config','settings'):btn('logout','Выйти','log-out')}</div>
   <div class="side-art"></div><div class="sidebar-foot">${db.user.admin?`<a href="/api/backup" class="side-backup" download>${ic('database-backup')} Каталог в JSON</a>`:''}</div></aside>
   <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt="">1flower.by</div><div class="desktop flex" id="head-tools"><span>${['items','photos','groups','terms'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
-  <div class="flex">${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> Витрина GitHub</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.admin?'Администратор':db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
+  <div class="flex">${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> Витрина GitHub</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
   <section id="main"></section></main>`;
   if(here==='photos'){
     history.replaceState(null,'','#photos');
     photoLibrary().catch(error)
   }else if(here==='review')history.replaceState(null,'','#review');
   else if(['#photos','#review'].includes(location.hash))history.replaceState(null,'',location.pathname);
+  if(here==='deliveries')await deliveryBoard();
+  if(here==='alerts'&&db.user.admin)await orderSettings();
+  if(here==='profile')$('#main').innerHTML=title('Мой профиль')+'<p>Доступ к разделам пока не назначен.</p>'+btn('contact','Мой Telegram');
   if(here==='items')catalog();
   if(here==='quality')qualityBoard();
   if(here==='review')photoReview();
@@ -145,7 +155,7 @@ const optionsOf=kind=>Object.fromEntries(db.terms.filter(t=>t.kind===kind).map(t
 function catalog(){
   $("#head-tools").replaceChildren();
   $('#main').innerHTML=title('Товары',(db.user.admin?btn('export','<span class="desktop">Экспорт</span>','download','','aria-label="Экспорт"'):'')+(can('create')?btn('new','<span class="desktop">Добавить товар</span><span class="only-mobile">Добавить</span>','plus','primary'):''),db.products.length)+
-  `<div class="tabbar">${Object.entries(tabs).map(([k,t])=>btn('tab:'+k,`${t}<span class="badge">${k==='all'?db.products.length:db.products.filter(p=>p.status===k).length}</span>`,'',tab===k?'on':'')).join('')}</div>
+  `<div class="tabbar">${Object.entries(tabs).map(([k,t])=>btn('tab:'+k,`${t}<span class="badge">${db.products.filter(p=>inTab(p,k)).length}</span>`,'',tab===k?'on':'')).join('')}</div>
   <div class="products"><div class="toolbar">
   <div class="find">${ic('search')}<input type="search" id="search" placeholder="Поиск по названию, артикулу или составу" aria-label="Поиск" value="${esc(filters.q)}"><kbd>/</kbd></div>
   <select id="category" aria-label="Категория"><option value="">Все категории</option>${opts(optionsOf('category'),filters.cat)}</select>
@@ -308,7 +318,7 @@ function seoTools(p,form){
  }
 }
 function matches(p){
-  if(tab!=='all'&&p.status!==tab)return false;
+  if(!inTab(p,tab))return false;
   const f=filters;
   if(Object.hasOwn(checks,f.issue)&&!checks[f.issue][1](p))return false;
   const query=norm(f.q).replace(/^№\s*/,'');
@@ -330,7 +340,7 @@ function matches(p){
 const needsReview=p=>p.details.notes?.includes('Уточнить состав по фото у флориста.');
 const issues={...Object.fromEntries(Object.entries(checks).map(([k,v])=>[k,v[0]])),review:'Метки состава',noCat:'Без категории',noPhoto:'Без фото',noFlower:'Без отметок о цветах',noRecipe:'Без рецептуры',recipe:'С рецептурой',noSeo:'Без SEO-полей',sale:'Акция сейчас',season:'Сезонные'};
 const image=(p)=>p.photos.length?`<img class="thumb" loading="lazy" ${picture(p.photos[0])} alt="${esc(p.name)}" data-act="photo:${p.id}">`:`<span class="thumb">${ic('image')}</span>`;
-const pill=p=>`<span class="pill ${p.status}"><span class="dot"></span>${statuses[p.status]}</span>`;
+const pill=p=>`<span class="pill ${p.status}"><span class="dot"></span>${statuses[p.status]}</span>${p.hidden?'<small>Скрыт от клиентов</small>':''}`;
 const priceTag=p=>`<span class="price">${priced(p)?`<del>${fmt(p.price)}</del>`:''}${fmt(priceOf(p))} <small>BYN</small></span>`;
 const price=p=>db.user.admin?btn('price:'+p.id,priceTag(p),'','inline-price','title="Изменить цену"'):priceTag(p);
 const check=p=>`<input type="checkbox" data-choose="${p.id}" aria-label="Выбрать ${esc(p.name)}" ${chosen.has(p.id)?'checked':''}>`;
@@ -343,11 +353,11 @@ function row(p){
   <div class="tile-cover">${check(p)}${image(p)}${pill(p)}${icon('open:'+p.id,db.user.edit?'Редактировать':'Открыть',db.user.edit?'pencil':'eye','edit-hover')}</div>
   <div class="tile-content"><div class="between"><button class="item-title" data-act="open:${p.id}" title="${esc(p.name)}">${esc(p.name)}</button>${more(p)}</div>
   <div class="tile-sub ell">${esc(c[0]?.name||'Без категории')}<span> · </span>Арт. ${esc(p.code)}</div>
-  <div class="between tile-bottom">${price(p)}${btn('stock:'+p.id,states[stockVal]+(db.user.edit?ic('chevron-down',true):''),'','stock '+stockVal)}</div></div></div>`;
+  <div class="between tile-bottom">${price(p)}${btn('stock:'+p.id,states[stockVal]+(can('stock')?ic('chevron-down',true):''),'','stock '+stockVal)}</div></div></div>`;
   return `<tr ${open} class="${chosen.has(p.id)?'chosen':''}"><td>${check(p)}</td><td class="name"><div class="flex item">${image(p)}
   <div><button class="item-title" data-act="open:${p.id}">${esc(p.name)}</button><small>Арт. ${esc(p.code)}</small><div class="only-mobile line">${pill(p)}</div></div></div></td>
   <td class="group colgroup">${cDisplay}</td><td>${price(p)}</td><td class="colstatus">${pill(p)}</td>
-  <td class="colstock">${btn('stock:'+p.id,states[stockVal]+(db.user.edit?ic('chevron-down',true):''),'','stock '+stockVal)}</td><td>${more(p)}</td></tr>`
+  <td class="colstock">${btn('stock:'+p.id,states[stockVal]+(can('stock')?ic('chevron-down',true):''),'','stock '+stockVal)}</td><td>${more(p)}</td></tr>`
 }
 const pageCheck=()=>`<input type="checkbox" id="pageCheck" aria-label="Выбрать страницу" ${!db.user.admin?'disabled':''}>`;
 function showList(){
@@ -510,7 +520,7 @@ function edit(id=0,copy=false,focus='main'){
   let p=id?structuredClone(byId.get(id)):{name:'',code:'',status:'draft',price:'',summary:'',description:'',photos:[],terms:[],availability:{},details:{}};
   if(copy){
     delete p.id;delete p.version;delete p.legacy;delete p.photoDraft;
-    p.code='';p.status='draft';p.name='Копия · '+p.name;p.availability={};
+    delete p.hidden;p.code='';p.status='draft';p.name='Копия · '+p.name;p.availability={};
     for(let k of ['alias','title','meta','h1','sale','start','end','season_from','season_to'])delete p.details[k]
   }
   editor=p;
@@ -524,7 +534,9 @@ function edit(id=0,copy=false,focus='main'){
     ${field('Цена, BYN *',input('price',p.price,moneyAttr+' required'))}
     ${field('Статус',select('status',statuses,p.status))}
     ${extra('minutes','Время сборки, мин',false,'type="number" min="1" max="9999"')}
-    </div></div><div id="gallery-extra" class="gallery wide"></div><small class="wide">До 10 фото. После сохранения активного товара фото и данные появятся на витрине GitHub. Первое фото — обложка.</small>
+    </div></div><div id="gallery-extra" class="gallery wide"></div><small class="wide">До 10 фото. Первое фото — обложка.</small>
+    ${can('visibility')?`<div class="wide hint"><label class="flex"><input type="checkbox" role="switch" name="showCustomers" ${p.hidden?'':'checked'}> <b>Показывать всем клиентам</b></label>
+    <small>Для всех точек сразу. Наличие не изменится. На витрине видны активные товары с фото, положительной ценой и без паузы во всех точках.</small></div>`:''}
     ${picks('category','Категории',p)}
     ${field('Краткое описание',area('summary',p.summary,'maxlength="5000"'),true)}
     ${field('Описание товара',area('description',p.description,'maxlength="30000"'),true)}
@@ -555,6 +567,7 @@ function edit(id=0,copy=false,focus='main'){
     const item={id:p.id,version:p.version,photos:p.photos,terms:$$('input[name=terms]:checked').map(el=>Number(el.value)),details,availability:{}};
     for(let k of ['name','code','price','status','summary','description'])item[k]=v[k];
     for(let k of Object.keys(db.shops))if(v[k]!=='check')item.availability[k]=v[k];
+    if(can('visibility'))item.hidden=!form.elements.showCustomers.checked;
     if(db.units)item.ingredients=readIngredients();
     const revision=readDraft(p,v,form);
     if(revision)item.photoDraft=revision;
@@ -618,6 +631,7 @@ function compare(before,after){
   function diff(k,t,show=v=>v||'—'){
     if(JSON.stringify(before[k])!==JSON.stringify(after[k]))lines.push(t+': '+show(before[k])+' → '+show(after[k]))
   }
+  if(!!before.hidden!==!!after.hidden)lines.push(after.hidden?'Скрыт от всех клиентов':'Показ клиентам разрешён');
   diff('price','Цена',v=>fmt(v)+' BYN');diff('status','Статус',v=>statuses[v]);
   for(const [k,name] of Object.entries(db.shops)){
     const a=before.availability[k]||'check',b=after.availability[k]||'check';
@@ -726,8 +740,10 @@ async function statistics(days=7){
   '<div class="settings">'+['category','product','add','remove'].map(table).join('')+'</div></div>';
  $('#days').onchange=e=>statistics(+e.target.value).catch(error)
 }
-const roleNames={florist:'Флорист',seller:'Продавец'};
-const permissions={create:'Создавать черновики с начальной ценой',edit:'Редактировать описание и категории',recipe:'Заполнять состав и характеристики',photos:'Добавлять и менять фотографии',stock:'Менять наличие по магазинам',price:'Редактировать цены и акции'};
+const roleNames={courier:'Курьер',florist:'Флорист',admin:'Админ'};
+const editableRoles=()=>Object.keys(team.roles).filter(id=>id==='courier'||id==='florist'||id==='seller');
+const roleLabel=id=>id==='seller'?'Продавец':roleNames[id];
+const permissions={deliveries:'Видеть доставки',dispatch:'Менять статус доставки',catalog:'Видеть каталог и карточки товаров',visibility:'Показывать и скрывать товары на витрине',create:'Создавать черновики с начальной ценой',edit:'Менять название, артикул, описание, категории и время сборки',recipe:'Заполнять состав и характеристики',photos:'Добавлять и менять фотографии',stock:'Менять наличие по магазинам',price:'Редактировать цены и акции'};
 const can=k=>db.user.admin||db.user.grants?.includes(k);
 let team;
 async function employees(){
@@ -736,20 +752,29 @@ async function employees(){
   if(here!=='staff'||!db?.user.admin)return;
   team=result;
   $('#main').innerHTML=title('Сотрудники',btn('employee:new','Добавить сотрудника','plus','primary'),team.accounts.length)+
-    `<div class="stack"><div class="hint">Доступ к этому разделу есть только у администратора. Все сотрудники могут просматривать каталог. Изменения прав применяются ко всей роли при следующем запросе.</div>
-    <div class="settings">${Object.entries(roleNames).map(([id,name])=>`<section class="card pad stack"><h3>${name}</h3>
+    `<div class="stack"><div class="hint">Доступ к этому разделу есть только у администратора. Админ имеет полный доступ. Права остальных ролей применяются при следующем запросе. Чтобы обновить меню, сотруднику нужно обновить страницу.</div>
+    <div class="settings">${editableRoles().map(id=>`<section class="card pad stack"><h3>${roleLabel(id)}</h3>
       ${Object.entries(permissions).map(([key,t])=>`<label class="flex"><input type="checkbox" data-role="${id}" value="${key}" ${team.roles[id].includes(key)?'checked':''}>${t}</label>`).join('')}</section>`).join('')}</div>
     <div>${btn('save-roles','Сохранить права','shield-check','primary')}</div>
-    <div class="card pad">${team.accounts.map(account=>`<div class="between entry"><div><b>${esc(account.name)}</b><small>${esc(account.login)} · ${roleNames[account.role]} · ${account.enabled?'Доступ открыт':'Доступ отключён'}</small></div>${icon('employee:'+account.id,'Изменить доступ','pencil')}</div>`).join('')||'<p class="muted">Сотрудников пока нет. Настройте права ролей перед добавлением.</p>'}</div></div>`;
-  $$('[data-role]').forEach(el=>el.onchange=()=>{dirty=true})
+    <div class="card pad">${team.accounts.map(account=>`<div class="between entry"><div><b>${esc(account.name)}</b><small>${esc(account.login)} · ${roleLabel(account.role)} · ${account.enabled?'Доступ открыт':'Доступ отключён'}</small>${account.telegramId?`<small>Telegram · ${esc(account.telegramId)} ${btn('copy-contact:'+account.telegramId,'Копировать','','tiny')}</small>`:''}</div>${icon('employee:'+account.id,'Изменить доступ','pencil')}</div>`).join('')||'<p class="muted">Сотрудников пока нет. Настройте права ролей перед добавлением.</p>'}</div></div>`;
+  $$('[data-role]').forEach(el=>el.onchange=()=>{
+    dirty=true;
+    const boxes=$$('[data-role="'+el.dataset.role+'"]');
+    const parent=key=>key==='dispatch'?'deliveries':['catalog','deliveries'].includes(key)?null:'catalog';
+    for(const box of boxes){
+      if(el.checked&&box.value===parent(el.value))box.checked=true;
+      if(!el.checked&&parent(box.value)===el.value)box.checked=false
+    }
+  })
 }
 function editEmployee(id){
   const a=team.accounts.find(x=>x.id===id);
   const body=field('Имя',input('name',a?.name,'required maxlength="90"'))+
     field('Логин',input('login',a?.login,'required minlength="3" maxlength="64" autocomplete="off" autocapitalize="off"'))+
-    field('Роль',select('role',roleNames,a?.role))+
+    contactField(a?.telegramId)+
+    field('Роль',select('role',a?.role==='seller'?{...roleNames,seller:roleLabel('seller')}:roleNames,a?.role??'florist'))+
     field(a?'Новый пароль · оставьте пустым, чтобы сохранить текущий':'Пароль · от 12 символов',input('password','','type="password" minlength="12" maxlength="160" autocomplete="new-password" '+(a?'':'required')))+
-    `<label class="flex"><input type="checkbox" name="enabled" ${!a||a.enabled?'checked':''}>Разрешить вход</label><small>После изменения доступа сотруднику нужно войти заново.</small>`;
+    `<label class="flex"><input type="checkbox" name="enabled" ${!a||a.enabled?'checked':''}>Разрешить вход</label><small>Админ получает полный доступ, включая управление сотрудниками. После изменения доступа сотруднику нужно войти заново.</small>`;
   dialog(a?'Изменить доступ':'Добавить сотрудника','<div class="stack">'+body+'</div>','Сохранить',async v=>{
     await api('staff',{...v,id:a?.id,version:a?.version,enabled:!!v.enabled});
     closeModal();await employees();notify('Доступ сохранён')
@@ -760,7 +785,7 @@ function setupProductForm(p){
   if(!db.user.admin){
     for(const node of form.querySelectorAll('[data-panel] input,[data-panel] select,[data-panel] textarea,[data-panel] button')){
       const tab=node.closest('[data-panel]').dataset.panel;
-      const allowed=tab==='main'?(node.name==='status'?false:node.name==='price'?!p.id||can('price'):node.closest('.gallery')?can('photos'):!p.id||can('edit')):can(tab);
+      const allowed=tab==='main'?(node.name==='showCustomers'?can('visibility'):node.name==='status'?false:node.name==='price'?!p.id||can('price'):node.closest('.gallery')?can('photos'):!p.id||can('edit')):can(tab);
       if(!allowed)node.disabled=true
     }
   }
@@ -777,20 +802,74 @@ function setupProductForm(p){
 function recipientRow(r={}){
  return `<div class="recipient flex">${field('Получатель',input('label',r.name,'required maxlength="80" placeholder="Имя"'))}${field('ID чата Telegram',input('chat',r.chat,'required maxlength="17" placeholder="Числовой ID"'))}${icon('drop-chat','Удалить получателя','trash-2')}</div>`
 }
+const contactField=value=>field('Telegram ID · необязательно',input('telegramId',value,'inputmode="numeric" pattern="[1-9][0-9]{0,15}" maxlength="16" placeholder="Например, 123456789"'))+
+  '<small>Числовой ID пользователя без @. Его видят администраторы. Уведомления подключаются отдельно.</small>';
+async function myContact(){
+ const {telegramId}=await api('contact');
+ if(!db)return;
+ dialog('Мой Telegram',`<div class="stack">${contactField(telegramId)}</div>`,'Сохранить',async v=>{
+   await api('contact',{telegramId:v.telegramId,previous:telegramId});
+   closeModal();if(here==='staff')await employees();notify('Контакт сохранён')
+ },{track:true})
+}
+async function deliveryBoard(change){
+ const {orders}=await api('deliveries',change);
+ if(!db||here!=='deliveries')return;
+ const labels={waiting:'Ожидает',moving:'В пути',done:'Доставлен'};
+ orders.sort((a,b)=>(a.dispatch==='done')-(b.dispatch==='done')||a.date.localeCompare(b.date)||a.time.localeCompare(b.time,'ru',{numeric:true}));
+ $('#main').innerHTML=title('Доставки',btn('page:deliveries','Обновить','rotate-ccw'),orders.length)+
+ `<div class="stack"><div class="hint">Тестовые заказы за последние 7 дней. Не собирайте и не доставляйте их.</div>
+ ${orders.map(o=>`<section class="card pad stack"><div class="between"><b>№T${o.id} · ${esc(o.mode)}</b><strong>${labels[o.dispatch]}</strong></div>
+ <div>${esc(o.date.split('-').reverse().join('.'))} · ${esc(o.time)}</div>
+ <div>${o.lines.map(x=>esc(x.name)+' × '+x.qty).join('<br>')}</div>
+ ${can('dispatch')&&o.dispatch!=='done'?'<div>'+btn('dispatch:'+o.id+':'+o.dispatch,o.dispatch==='waiting'?'Взять в доставку':'Отметить доставленным','','primary')+'</div>':''}</section>`).join('')||'<div class="empty">Доставок пока нет</div>'}</div>`
+}
+async function orderSettings(){
+ const s=await api('order-settings');
+ if(!db?.user.admin||here!=='alerts')return;
+ const channel=(key,label,name,ready,help,setup)=>`<section class="card pad stack">
+ <div class="between"><h2>${label}</h2><label class="flex"><input type="checkbox" name="${key}" ${s[key]?'checked':''} ${ready?'':'disabled'}>Отправлять</label></div>
+ ${field(key==='mail'?'Адреса email':'Telegram ID пользователей или групп',area(name,s[name].join('\n'),'rows="6" spellcheck="false" placeholder="'+(key==='mail'?'orders@example.com':'123456789')+'"'))}
+ <small>${help}</small>${ready?'':'<div class="hint">'+setup+' Список можно сохранить заранее.</div>'}</section>`;
+ $('#main').innerHTML=title('Уведомления о заказах')+`<form id="orderSettings" class="stack">
+ <p>Получатели увидят номер тестового заказа, товары, время, способ получения и сумму. Контакты клиентов и комментарии не отправляются.</p>
+ <div class="settings">
+ ${channel('telegram','Telegram','chats',s.telegramReady,'Для личных сообщений сначала откройте бота и нажмите «Старт». Для группы укажите ID со знаком минус.','Бот не подключён.')}
+ ${channel('mail','Email','emails',s.mailReady,'Каждый получатель получит отдельное письмо.','Для отправки подключите Resend и укажите адрес отправителя на сервере.')}
+ </div><small>По одному получателю на строку, до 15 на канал. Эти списки не влияют на уведомления об изменениях каталога.</small>
+ <div class="flex"><button type="submit" class="primary">Сохранить настройки</button><span role="status"></span></div></form>`;
+ const form=$('#orderSettings'),status=form.querySelector('[role=status]');
+ form.oninput=()=>{dirty=true;status.textContent='Есть несохранённые изменения'};
+ form.onsubmit=async e=>{
+   e.preventDefault();
+   const values=form.elements,split=el=>el.value.split(/[\s,;]+/).filter(Boolean);
+   const payload={revision:s.revision,telegram:values.telegram.checked,mail:values.mail.checked,chats:split(values.chats),emails:split(values.emails)};
+   for(const el of values)el.disabled=true;
+   try{
+     await api('order-settings',payload);
+     if(!form.isConnected)return;
+     dirty=false;await orderSettings();notify('Настройки сохранены')
+   }catch(err){
+     for(const el of values)el.disabled=false;
+     values.telegram.disabled=!s.telegramReady;values.mail.disabled=!s.mailReady;
+     status.textContent=err.message
+   }
+ }
+}
 async function showOrders(change){
  const {enabled,orders}=await api('orders',change);
  if(!db?.user.admin)return;
  const money=cents=>(cents/100).toFixed(2)+' BYN';
- const states={pending:'Ожидает отправки',sent:'Отправлено',failed:'Ошибка отправки',off:'Выключено'};
- dialog('Заказы · проверка',`<div class="stack"><div class="order-summary"><strong>${orders.length} заказов</strong><span>Telegram · ${enabled?'включён':'выключен'}</span></div><p>Последние 50 за неделю. Оплата и доставка отключены. Контакты и тексты не передаются.</p>
- <div class="flex">${btn('orders','Обновить')} ${btn(enabled?'order-off':'order-on',enabled?'Отключить Telegram для заказов':'Включить Telegram для заказов')}</div>
- <p>Получатель — администратор магазина. Настройки каталога действуют отдельно.</p>
+ const states={pending:'Ожидает отправки',sent:'Отправлено',failed:'Не все уведомления отправлены',off:'Выключено'};
+ dialog('Заказы · проверка',`<div class="stack"><div class="order-summary"><strong>${orders.length} заказов</strong><span>Уведомления · ${enabled?'включены':'выключены'}</span></div><p>Последние 50 за неделю. Оплата и доставка отключены. Контакты и тексты не передаются.</p>
+ <div class="flex">${btn('orders','Обновить')} ${btn('open-alerts','Уведомления о заказах')}</div>
+
  ${orders.map(({id,created,details:d,delivery})=>`<div class="card pad stack"><strong>№T${id} · ${money(d.total)}</strong>
  <small>${new Date(created).toLocaleString('ru-RU',{timeZone:'Europe/Minsk'})} · Минск</small>
  ${d.lines.map(x=>`<div>${esc(x.name)} × ${x.qty} · ${money(x.price*x.qty)}</div>`).join('')}
  <div>${esc(d.mode)} · ${money(d.fee)}<br>${esc(d.date)} · ${esc(d.time)}<br>${esc(d.payment)}</div>
  <div>${[d.photo&&'Фото',d.card&&'Открытка',d.note&&'Комментарий'].filter(Boolean).join(' · ')}</div>
- <strong class="status-${delivery}">Telegram · ${states[delivery]}</strong>${delivery==='failed'&&enabled?btn('order-retry:'+id,'Повторить отправку','rotate-ccw'):''}</div>`).join('')||'<p>Заказов пока нет.</p>'}</div>`,'',null,{cancel:'Закрыть'})
+ <strong class="status-${delivery}">Уведомления · ${states[delivery]}</strong>${delivery==='failed'&&enabled?btn('order-retry:'+id,'Повторить отправку','rotate-ccw'):''}</div>`).join('')||'<p>Заказов пока нет.</p>'}</div>`,'',null,{cancel:'Закрыть'})
 }
 async function telegram(){
  const settings=await api('notifications');
@@ -898,11 +977,22 @@ function productHistory(id){
 }
 async function act(button){
   const [a,k,arg]=button.dataset.act.split(':'),id=Number(k),p=byId?.get(id);
-  if(['orders','order-on','order-off','order-retry'].includes(a)&&db.user.admin){
+  if(here==='alerts'&&dirty&&['page','orders','logout','refresh','contact'].includes(a)){
+    if(!confirm('Продолжить без сохранения настроек уведомлений?'))return;
+    dirty=false
+  }
+  if(a==='open-alerts'&&db.user.admin){closeModal();here='alerts';return render()}
+  if(a==='copy-contact'){await navigator.clipboard.writeText(k);return notify('Telegram ID скопирован')}
+  if(a==='dispatch'&&can('dispatch')){
+    if(arg==='moving'&&!confirm('Отметить заказ №T'+id+' доставленным?'))return;
+    button.disabled=true;
+    try{return await deliveryBoard({id,previous:arg,status:arg==='waiting'?'moving':'done'})}finally{button.disabled=false}
+  }
+  if(['orders','order-retry'].includes(a)&&db.user.admin){
     if(here==='staff'&&dirty&&!confirm('Открыть заказы без сохранения прав?'))return;
     document.body.classList.remove('navopen');
     button.disabled=true;
-    try{return await showOrders(a==='orders'?undefined:a==='order-retry'?{retry:id}:{enabled:a==='order-on'})}finally{button.disabled=false}
+    try{return await showOrders(a==='orders'?undefined:{retry:id})}finally{button.disabled=false}
   }
   if(a==='telegram'&&db.user.admin)return telegram();
   if(a==='add-chat'){
@@ -920,10 +1010,10 @@ async function act(button){
     return
   }
   if(a==='save-roles'&&db.user.admin){
-    const roles=Object.fromEntries(Object.keys(roleNames).map(role=>[role,$$('[data-role="'+role+'"]:checked').map(el=>el.value)]));
+    const roles=Object.fromEntries(editableRoles().map(role=>[role,$$('[data-role="'+role+'"]:checked').map(el=>el.value)]));
     await api('staff',{roles,version:team.version});dirty=false;await employees();notify('Права сохранены');return
   }
-  if(here==='staff'&&dirty&&['employee','page','logout','refresh'].includes(a)){
+  if(here==='staff'&&dirty&&['contact','employee','page','logout','refresh'].includes(a)){
     if(!confirm('Продолжить без сохранения прав?'))return;
     dirty=false
   }
@@ -933,7 +1023,8 @@ async function act(button){
   if(a==='nav')return document.body.classList.toggle('navopen');
   if(a==='close')return dismiss();
   if(a==='page'){if(k==='items'&&here==='items'){tab='all';page=1;filters=emptyFilter();chosen.clear()}here=k;historyProduct='';historyOffset=0;scrollTo(0,0);return render()}
-  if(a==='profile')return popup(button,(db.user.admin?btn('page:config','Настройки','settings'):'')+btn('refresh','Обновить данные','rotate-ccw')+btn('logout','Выйти','log-out'));
+  if(a==='contact')return myContact();
+  if(a==='profile')return popup(button,btn('contact','Мой Telegram','circle-user-round')+(db.user.admin?btn('page:config','Настройки','settings'):'')+btn('refresh','Обновить данные','rotate-ccw')+btn('logout','Выйти','log-out'));
   if(a==='refresh')return refresh();
   if(a==='logout'){await api('lock',{});location.replace('./');return}
   if(a==='tab'){tab=k;page=1;chosen.clear();return catalog()}

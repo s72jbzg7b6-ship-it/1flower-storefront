@@ -8,13 +8,10 @@ const forms=(v,one,two,many)=>v+' '+(v%100>10&&v%100<15?many:v%10===1?one:v%10>1
 const items=n=>english?n+' item'+(n===1?'':'s'):forms(n,'товар','товара','товаров')
 const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]+/g,' ').trim()
 const initialCanonical=document.querySelector('link[rel=canonical]').href
-const originalMetadata={seoTitle:document.title,seoDescription:$('meta[name=description]').content,alt:$('#preview-product img')?.alt}
 let metadataRequest
 function productMetadata(p){
   if(english||p.dynamic||p.unavailable||p.edited)return
-  if(hrefForProduct(p.id)===initialCanonical){
-    for(const k of Object.keys(originalMetadata))if(!p[k]&&originalMetadata[k])p[k]=originalMetadata[k]
-  }else if(!metadataRequest){
+  if(!metadataRequest){
     metadataRequest=fetch('product-details.json?v=15',{referrerPolicy:'no-referrer'}).then(r=>{
       if(!r.ok)throw Error()
       return r.json()
@@ -183,13 +180,13 @@ function social(){
 const blank=()=>({min:'',max:'',flowers:[],events:[],colors:[],delivered:false})
 let goods=[],byId=new Map(),category=0,sort=0,query='',filters=blank(),draft,limit=20
 let cartNotice=''
-let pendingBag={},pendingFav=[],cart={},favorites=[],current='',searchTerm='',order={},lastOrder=null,toastTimer,focusOrigin
+let cart={},favorites=[],current='',searchTerm='',order={},lastOrder=null,toastTimer,focusOrigin
 const panel=get('panel')
 function read(name,fallback){
   try{return JSON.parse(localStorage['1flower.'+name])??fallback}catch{return fallback}
 }
 function save(){
-  try{localStorage['1flower.bag']=JSON.stringify({...pendingBag,...cart});localStorage['1flower.fav']=JSON.stringify([...new Set([...pendingFav,...favorites])])}catch{}
+  try{localStorage['1flower.bag']=JSON.stringify(cart);localStorage['1flower.fav']=JSON.stringify(favorites)}catch{}
 }
 const entries=()=>Object.entries(cart).reverse().map(([id,q])=>[byId.get(+id),q])
 const total=()=>entries().reduce((s,[p,q])=>s+Math.round(p.price*100)*q,0)/100
@@ -429,72 +426,42 @@ function analytics(){
   },true)
   visit()
 }
-async function loadAlbums(){
- if(location.hostname==='127.0.0.1'&&!location.pathname.startsWith('/shop/'))return
- const warn=get('availability-note')
- try{
-   const r=await fetch(shopAPI+'/api/showcase',{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(6000)})
-   if(!r.ok)throw Error()
-   const {albums,changes,removed}=await r.json()
-   if(!Array.isArray(removed)||!changes||!albums)throw Error()
-   let changed=false,bagChanged=false
-   for(const id of removed){
-     const p=byId.get(id)
-     if(!p)continue
-     p.unavailable=true
-     if(cart[id]){delete cart[id];bagChanged=true}
-     changed=true
+async function loadShowcase(){
+ const r=await fetch(shopAPI+'/api/showcase',{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(6000)})
+ if(!r.ok)throw Error()
+ const view=await r.json()
+ if(!Array.isArray(view.removed)||!view.changes||!view.albums)throw Error()
+ return view
+}
+function applyShowcase({changes,albums}){
+ let bagChanged=false
+ for(const [key,fields] of Object.entries(changes)){
+   const id=Number(key)
+   if(!Number.isSafeInteger(id)||id<1)continue
+   let p=byId.get(id)
+   if(!p){
+     if(!albums[key]?.length||!fields.title||!fields.name||!(fields.price>0))continue
+     p={id,tags:[],extra:[],number:String(fields.number||id),dynamic:true}
+     byId.set(id,p);goods.unshift(p)
    }
-   for(const [key,fields] of Object.entries(changes)){
-     const id=Number(key)
-     if(!Number.isSafeInteger(id)||id<1)continue
-     let p=byId.get(id)
-     if(!p){
-       if(!albums[key]?.length||!fields.title||!fields.name||!(fields.price>0))continue
-       p={id,tags:[],extra:[],number:String(fields.number||id),dynamic:true}
-       byId.set(id,p);goods.unshift(p)
-     }
-     if(fields.name||fields.title||fields.about){
-       p.edited=true
-       for(const k of ['about','seoTitle','seoDescription','alt'])if(!fields[k])delete p[k]
-     }
-     if(cart[id]&&fields.price&&fields.price!==p.price)bagChanged=true
-     for(const k of ['name','title','about','price','regular','alt','seoTitle','seoDescription','stock','diameter','height','minutes','extra','tags']){
-       if(fields[k]!==undefined&&!(english&&!p.dynamic&&['name','title','about'].includes(k)))p[k]=fields[k]
-     }
-     if(!p.dynamic&&fields.tags&&!p.tags.some(k=>slugs[k]))p.tags.push(...p.baseTags.filter(k=>slugs[k]))
-     if(!p.dynamic&&fields.name&&!english)p.number=String(fields.name.split('№')[1]||p.number)
-     textIndex(p,p.namesEn)
-     changed=true
+   if(fields.name||fields.title||fields.about){
+     p.edited=true
+     for(const k of ['about','seoTitle','seoDescription','alt'])if(!fields[k])delete p[k]
    }
-   for(const [id,keys] of Object.entries(albums)){
-     const p=byId.get(+id)
-     if(!p||!Array.isArray(keys)||!keys.length||keys.length>10||!keys.every(k=>k==='cover'||/^[a-f0-9]{64}\.(jpg|webp|png)$/.test(k)))continue
-     p.gallery=keys.map(k=>k==='cover'?'photos/'+p.id+'.webp':shopAPI+'/api/shop-photo/'+k)
-     changed=true
+   if(cart[id]&&fields.price&&fields.price!==p.price)bagChanged=true
+   for(const k of ['name','title','about','price','regular','alt','seoTitle','seoDescription','stock','diameter','height','minutes','extra','tags']){
+     if(fields[k]!==undefined&&!(english&&!p.dynamic&&['name','title','about'].includes(k)))p[k]=fields[k]
    }
-   for(const [id,count] of Object.entries(pendingBag)){
-     const p=byId.get(+id)
-     if(p&&!p.unavailable)cart[id]=count
-     bagChanged=true
-   }
-   for(const id of pendingFav)if(byId.has(id)&&!favorites.includes(id))favorites.push(id)
-   pendingBag={};pendingFav=[]
-   if(changed||bagChanged){
-     if(bagChanged){
-       save();warn.hidden=false
-       cartNotice=tr('Корзина обновлена. Проверьте состав и сумму заказа.','Cart updated. Review the items and total.')
-       warn.textContent=cartNotice
-     }
-     render(false)
-     if(current==='checkout'&&bagChanged){history.replaceState(history.state,'',panelURL('cart'));readURL()}
-     else if(['cart','favorites','product','zoom','filter','finder','search'].includes(current.split('-')[0]))draw(true)
-     else if(!current&&/^#product-\d+$/.test(location.hash))readURL()
-   }
- }catch{
-   warn.hidden=false;warn.textContent=tr('Не удалось обновить наличие. Открыта сохранённая версия.','Availability update failed. Showing the saved catalog.')
-   const retry=document.createElement('button');retry.dataset.go='retry';retry.textContent=tr('Повторить','Retry');warn.append(' ',retry)
+   if(!p.dynamic&&fields.tags&&!p.tags.some(k=>slugs[k]))p.tags.push(...p.baseTags.filter(k=>slugs[k]))
+   if(!p.dynamic&&fields.name&&!english)p.number=String(fields.name.split('№')[1]||p.number)
+   textIndex(p,p.namesEn)
  }
+ for(const [id,keys] of Object.entries(albums)){
+   const p=byId.get(+id)
+   if(!p||!Array.isArray(keys)||!keys.length||keys.length>10||!keys.every(k=>k==='cover'||/^[a-f0-9]{64}\.(jpg|webp|png)$/.test(k)))continue
+   p.gallery=keys.map(k=>k==='cover'?'photos/'+p.id+'.webp':shopAPI+'/api/shop-photo/'+k)
+ }
+ return bagChanged
 }
 function change(id,by){
   if(!byId.has(id)||byId.get(id).unavailable&&by>0)return
@@ -635,7 +602,7 @@ function bag(){
     <div class="notice row">${icon('truck')}${courierFee(total())?`До бесплатной доставки ещё ${money(150-total())}`:shipping(total())}</div>
     ${rows}
     <div class="bag-estimate"><div><span>${tr('С курьером по Минску','Minsk delivery')}</span><b>${money(withCourier(total()))}</b></div><div><span>${tr('Самовывоз','Pickup')}</span><b>${money(total())}</b></div></div>
-    <button class="morelink"  data-go="catalog">${icon('plus')} Добавить цветы</button>
+    <button class="morelink"  data-go="catalog">${icon('plus')} Продолжить покупку</button>
     <p class="hint">Состав тестового заказа увидит администратор. Оплаты и доставки нет.</p>
     </div>`+foot(`<div class="summary"><span>${items(qty())}</span><b>${money(total())}</b></div>`+next('checkout','Перейти к оформлению'))
 }
@@ -860,7 +827,6 @@ function dispatch(go,el){
     case 'refresh-cart':
       history.replaceState(null,'',baseURL.href+'#cart')
       location.reload();break
-    case 'retry':get('availability-note').hidden=true;loadAlbums();break
     case 'quote':filters.delivered=!filters.delivered;render();break
     case 'clear-filter':draft=blank();finderCat=0;draw();break
     case 'apply':if(current==='finder'){resetList();category=finderCat}filters=draft;applyList();break
@@ -998,7 +964,7 @@ async function finish(e){
   }
 
 }
-function start(data,names={}){
+function start(data,names,view){
   document.addEventListener('error',e=>{
     const img=e.target
     if(img instanceof HTMLImageElement&&img.closest('.image,.mini,.suggestions,[data-gallery]')&&!img.dataset.fallback){
@@ -1011,7 +977,9 @@ function start(data,names={}){
       img.dataset.fallback='true';img.src='assets/flower.svg';img.classList.add('no-photo')
     }
   },true)
-  goods=data
+  // Check visibility before indexing, restoring saved items or resolving deep links.
+  const removed=new Set(view.removed)
+  goods=data.filter(p=>!removed.has(p.id))
   for(const p of goods){
     p.baseTags=p.tags; p.number=p.name.split('№').pop()
     const namesEn=names[p.id]
@@ -1025,16 +993,28 @@ function start(data,names={}){
     }
     byId.set(p.id,p)
   }
+  const pendingBag={}
   for(const [id,q] of Object.entries(read('bag',{}))){
     if(!/^[1-9]\d*$/.test(id)||!Number.isInteger(q)||q<1||q>99)continue
     if(byId.has(+id))cart[id]=q
     else pendingBag[id]=q
   }
-  const liked=read('fav',[])
-  if(Array.isArray(liked)){
-    favorites=liked.filter(id=>byId.has(id))
-    pendingFav=liked.filter(id=>Number.isSafeInteger(id)&&!byId.has(id))
+  let bagChanged=applyShowcase(view)
+  for(const [id,q] of Object.entries(pendingBag)){
+    if(byId.has(+id))cart[id]=q
+    else bagChanged=true
   }
+  const liked=read('fav',[])
+  if(Array.isArray(liked))favorites=liked.filter(id=>byId.has(id))
+  if(bagChanged||favorites.length!==liked?.length)save()
+  const requested=location.hash.match(/^#(?:product|zoom)-(\d+)$/)||location.pathname.match(/\/products\/(\d+)\/$/)
+  const warn=get('availability-note')
+  if(bagChanged)cartNotice=tr('Корзина обновлена. Проверьте состав и сумму заказа.','Cart updated. Review the items and total.')
+  if(requested&&!byId.has(+requested[1])){
+    history.replaceState(null,'',baseURL.href)
+    warn.textContent=tr('Товар недоступен. Выберите другой букет.','Product unavailable. Please choose another bouquet.')
+    warn.hidden=false
+  }else if(cartNotice){warn.textContent=cartNotice;warn.hidden=false}
   const route=location.pathname.match(/\/catalog\/([a-z-]+)\/$/)
   if(route)category=+Object.keys(slugs).find(k=>slugs[k]===route[1])||0
   restoreSelection()
@@ -1045,9 +1025,8 @@ function start(data,names={}){
     <p>Разрешить подсчёт просмотров, кликов и действий с корзиной? Сервер за рубежом может получить ваш IP. Витрина работает и без статистики. <a href="./privacy.html#stats" target="_blank" rel="noopener">Подробнее</a></p>
     <div><button data-stats="no">Отказаться</button><button data-stats="yes">Разрешить</button></div></section>`)
   $('footer .legal-line').insertAdjacentHTML('beforebegin','<section class="shop-info">'+sellerInfo+'<div><a class="privacy-link" href="./offer.html#payment">Способы оплаты и возврат</a>'+payLogos+'</div></section>')
-  document.getElementById('preview-product')?.remove()
   if(location.hash||/\/products\/\d+\/$/.test(location.pathname))readURL()
-  render();social();analytics();loadAlbums()
+  render();social();analytics()
   document.addEventListener('click',click)
   document.addEventListener('input',edit)
   document.addEventListener('change',e=>{if(e.target.name==='date'&&e.target.value)draw(true)})
@@ -1080,7 +1059,8 @@ function start(data,names={}){
   }else get('bar').classList.add('scrolled')
   if(location.hash==='#catalog'||location.hash==='#instagram')readURL()
 }
-Promise.all([fetch('./catalog.json?v=15').then(r=>r.json()),english?fetch('./assets/catalog-en.json?v=14').then(r=>r.json()).catch(()=>({})):{}]).then(args=>start(...args)).catch(err=>{
+Promise.all([fetch('./catalog.json?v=15').then(r=>r.json()),english?fetch('./assets/catalog-en.json').then(r=>r.json()).catch(()=>({})):{},loadShowcase()]).then(args=>start(...args)).catch(err=>{
   console.error(err)
-  get('products').innerHTML='<div class="empty"><p>Не удалось загрузить каталог.</p><a class="phone-link" href="tel:+375291650055">+375 29 165-00-55</a><p><a href="">Повторить загрузку</a></p></div>'
+  get('products').innerHTML='<div class="empty"><p>Не удалось загрузить каталог.</p><a class="phone-link" href="tel:+375291650055">+375 29 165-00-55</a><p><a href="#" id="reload-catalog">Повторить загрузку</a></p></div>'
+  get('reload-catalog').onclick=e=>{e.preventDefault();location.reload()}
 })

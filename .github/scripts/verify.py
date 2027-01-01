@@ -16,7 +16,7 @@ descs=set()
 reached=set()
 allhtml=list(site.rglob('*.html'))
 redirects=json.loads((site/'product-redirects.json').read_text())
-assert len(allhtml)==len(sitemap)+3+len(redirects)
+assert len(allhtml)==len(sitemap)+len(products)+3+len(redirects)
 for key,to in redirects.items():
  assert key.isdigit() and int(key) not in products and to in products
  assert base+'products/'+key+'/' not in sitemap
@@ -31,6 +31,13 @@ assert 'noindex' in (site/'admin/index.html').read_text()
 for file in allhtml:
  if file.parent.name=="admin":continue
  src=file.read_text()
+ if file.parent.parent==site/'products':
+  pid=int(file.parent.name)
+  assert pid in products and base+'products/'+str(pid)+'/' not in sitemap
+  assert src==(site/'index.html').read_text().replace('<base href="./">','<base href="../../">')
+  assert all(metadata[str(pid)][k] for k in ['alt','seoTitle','seoDescription'])
+  reached.add(pid)
+  continue
  assert 'assets/logo.jpg' not in src
  s=BeautifulSoup(src,'html.parser')
  assert 'noindex' in s.select_one('meta[name=robots]')['content']
@@ -51,23 +58,12 @@ for file in allhtml:
  assert s.select_one('.admin-link')['href']=='./admin/'
  ld=json.loads(s.select_one('script[type="application/ld+json"]').string)['@graph']
  assert json.loads(s.select_one('#catalog-meta').string)['categories']
- if '/products/' in url:
-  pid=int(url.split('/')[-2]);p=products[pid];data=ld[1]
-  assert data['@type']=='Product' and data['name']==s.h1.text and float(data['offers']['price'])==p['price'] and data['offers']['priceCurrency']=='BYN'
-  assert data['url']==url and s.select_one('#preview-product img')['src']=='photos/'+str(pid)+'.webp'
-  detail=metadata[str(pid)]
-  assert title==detail['seoTitle'] and desc==detail['seoDescription'],pid
-  assert data['sku']==(p.get('sku') or p['name'].split('№')[-1])
-  assert s.select_one('#preview-product img')['alt']==detail['alt']
-  assert ('Курьер по Минску — '+('бесплатно' if p['price']>=150 else '15 BYN')) in s.select_one('#preview-product').text
-  assert 'availability' not in data['offers']
-  assert 'aggregateRating' not in data
- elif '/catalog/' in url:
-  for item in ld[1]['itemListElement']:reached.add(item['url'])
+ assert not any(x["@type"] in ("Product","ItemList") for x in ld)
+ assert "products/" not in src
  for a in s.select('[src],link[href],a[href]'):
   u=urljoin(root,a.get('src') or a.get('href'))
   if u.startswith(base):links.add(urlparse(u).path[len(urlparse(base).path):])
-assert reached=={base+'products/'+str(k)+'/' for k in products}
+assert reached==set(products)
 for path in links:
  f=site/path
  assert f.exists(),f
@@ -76,4 +72,4 @@ for folder in ['photos','thumbs']:
  assert {int(f.stem) for f in (site/folder).glob('*.webp')}==set(products)|set(map(int,redirects))
 assert not any('products/'+k+'/' in links for k in redirects)
 assert len({metadata[k]['seoDescription'].casefold() for k in metadata})==len(products)
-print('OK',len(titles),'unique titles and descriptions, H1, noindex;',len(links),'unique site paths;',len(sitemap),'canonicals & JSON-LD including',len(reached),'linked products')
+print('OK',len(sitemap),'catalog pages,',len(reached),'product shells,',len(links),'site paths')
