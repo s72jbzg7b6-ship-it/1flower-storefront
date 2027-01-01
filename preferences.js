@@ -2,10 +2,11 @@
 const english=(()=>{try{return localStorage.getItem('1flower.lang')==='en'}catch{return false}})()
 // Start both independent requests while the browser parses the storefront.
 const shopAPI=location.hostname==='127.0.0.1'?location.origin:'https://oneflower-catalog-studio.daringlily3.chatgpt.site'
-async function readShowcase(url,controller=new AbortController(),cache='no-store',onHeaders){
+// Revalidate the cached public catalog on every visit, including reloads.
+async function readShowcase(url,controller=new AbortController(),cache='no-cache',onHeaders){
  const timer=setTimeout(()=>controller.abort(),6000)
  try{
-   const r=await fetch(url,{credentials:'omit',cache,priority:cache==='no-store'?'high':'auto',referrerPolicy:'no-referrer',signal:controller.signal})
+   const r=await fetch(url,{credentials:'omit',cache,priority:cache==='no-cache'?'high':'auto',referrerPolicy:'no-referrer',signal:controller.signal})
    if(!r.ok)throw Error('Showcase HTTP '+r.status)
    onHeaders?.()
    const view=await r.json()
