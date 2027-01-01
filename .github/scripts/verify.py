@@ -68,8 +68,15 @@ for path in links:
  f=site/path
  assert f.exists(),f
  if f.is_dir():assert (f/'index.html').is_file(),f
+ids=set(products)|set(map(int,redirects))
 for folder in ['photos','thumbs']:
- assert {int(f.stem) for f in (site/folder).glob('*.webp')}==set(products)|set(map(int,redirects))
+ expected={f'{folder}/{pid}.webp' for pid in ids}
+ if folder=='photos':
+  for pid,product in products.items():
+   for path in product.get('photos',[]):
+    assert path.startswith(f'photos/{pid}') and (site/path).is_file(),path
+    expected.add(path)
+ assert {f.relative_to(site).as_posix() for f in (site/folder).glob('*.webp')}==expected
 assert not any('products/'+k+'/' in links for k in redirects)
 assert len({metadata[k]['seoDescription'].casefold() for k in metadata})==len(products)
 print('OK',len(sitemap),'catalog pages,',len(reached),'product shells,',len(links),'site paths')

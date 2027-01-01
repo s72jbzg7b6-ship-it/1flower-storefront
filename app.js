@@ -1917,7 +1917,7 @@ function start(data,names,view){
   }else get('bar').classList.add('scrolled')
   if(location.hash==='#catalog'||location.hash==='#instagram')readURL()
 }
-Promise.all([fetch('./catalog.json?v=17').then(r=>r.json()),english?fetch('./assets/catalog-en.json?v=16').then(r=>r.json()).catch(()=>({})):{},loadShowcase()]).then(([data,names,{view,live}])=>{
+Promise.all([fetch('./catalog.json?v=18').then(r=>r.json()),english?fetch('./assets/catalog-en.json?v=16').then(r=>r.json()).catch(()=>({})):{},loadShowcase()]).then(([data,names,{view,live}])=>{
   backupCatalog=!!live
   // The initial render mutates product records. Keep originals for the live update.
   start(live?JSON.parse(JSON.stringify(data)):data,names,view)

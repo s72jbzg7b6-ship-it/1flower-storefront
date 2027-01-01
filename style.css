@@ -654,9 +654,15 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
 #availability-note button{text-decoration:underline}
 .image{background:var(--soft)}
 .image .flag{position:absolute;left:10px;bottom:10px;background:var(--paper);font-size:12px;color:var(--wine);font-weight:580;padding:6px 10px;border-radius:7px}
-.image .flag[data-stock]{left:0;bottom:17px;border-radius:0 18px 18px 0;padding:7px 10px;font-weight:600;line-height:1.2;box-shadow:0 2px 8px #281a2520}
-.image .flag[data-stock=today]{background:#2e7964;color:#fff}
-.image .flag[data-stock=check]{background:#c5ed83;color:#203d1c}
+.image .flag[data-stock]{left:0;bottom:0;display:flex;align-items:center;gap:5px;max-width:100%;border-radius:0 15px 0 0;padding:9px 12px 1px 5px;font-weight:600;line-height:1.2}
+.image .flag[data-stock]::before{content:'';flex:none;width:7px;height:7px;border-radius:50%;background:currentColor}
+.image .flag[data-stock=today]{color:#195c46}
+.image .flag[data-stock=today]::before{background:#289368}
+[data-theme=dark] .image .flag[data-stock=today]{color:#8edcba}
+.image .flag[data-stock=check]{color:#c5ed83}
+.image .flag[data-stock=check]::before{background:transparent;border:2px solid currentColor}
+:root:not([data-theme=dark]) .image .flag[data-stock=check]{-webkit-text-stroke:1.6px #395526;paint-order:stroke fill}
+:root:not([data-theme=dark]) .image .flag[data-stock=check]::before{box-shadow:0 0 0 1px #395526,inset 0 0 0 1px #395526}
 .image .flag.discount{top:10px;bottom:auto}
 .image img.no-photo,.no-photo{object-fit:contain;padding:22%}
 .price-unit{min-width:0}
@@ -743,7 +749,7 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
  .delivery-toggle[aria-checked=true] i:before{transform:translateX(13px)}
  .price-unit span{font-size:11px}
  .image .flag{font-size:11px;padding:4px 7px;left:7px;bottom:7px}
- .image .flag[data-stock]{bottom:10px;padding:6px 8px}
+ .image .flag[data-stock]{padding:7px 8px 1px 5px;gap:4px;border-top-right-radius:12px}
 }
 @media(max-width:360px){header .logo:has(.wordmark) img{width:31px}.wordmark{font-size:22px}.copy p{font-size:12px}.price-unit strong{font-size:14px}.card .add{width:36px;min-height:36px}}
 @media(prefers-reduced-motion:reduce){*,*::after,*::before{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
