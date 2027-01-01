@@ -67,6 +67,19 @@ const get = id=>document.getElementById(id)
 const icon = name=>`<svg class="ico" aria-hidden="true"><use href="assets/icons.svg#${name}"/></svg>`
 const esc = s=>String(s??'').replace(/[<>"'&]/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
 const money = v=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:2})+' BYN'
+let bynPerEur
+const eurLabel=value=>bynPerEur?'≈ €'+Math.round(value/bynPerEur).toLocaleString('en-US'):''
+const productMoney=value=>money(value)+(english?`<small class="eur" data-byn="${Number(value)}" title="Approximate EUR value at the National Bank of Belarus exchange rate">${eurLabel(value)}</small>`:'')
+async function loadEur(url){
+ try{
+   const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer'})
+   if(!response.ok)return
+   const quote=await response.json()
+   if(!Number.isFinite(quote.bynPerEur)||quote.bynPerEur<=0)return
+   bynPerEur=quote.bynPerEur
+   document.querySelectorAll('.eur[data-byn]').forEach(el=>{el.textContent=eurLabel(el.dataset.byn)})
+ }catch{} // BYN prices remain available offline.
+}
 const forms=(v,one,two,many)=>v+' '+(v%100>10&&v%100<15?many:v%10===1?one:v%10>1&&v%10<5?two:many)
 const items=n=>english?n+' item'+(n===1?'':'s'):forms(n,'товар','товара','товаров')
 const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]+/g,' ').trim()
@@ -235,7 +248,7 @@ function pageState(){
   tagHeading(get('heading'),category&&!p?'h1':'h2')
   const title=p?(p.seoTitle||p.title+' №'+p.number+' в Минске | 1flower.by'):c?.title||seoData.title
   const description=p?(p.seoDescription||p.title+' №'+p.number+' за '+money(p.price).replace(/\s/g,' ') +'. Фото, доставка по Минску или самовывоз из магазинов 1flower.by.'):c?.description||seoData.description.replace('из трёх салонов','из салонов')
-  document.title=english?(p?p.title+' · 1flower.by':'Flowers in Minsk · 1flower.by'):title
+  document.title=english?(p?p.title+' · 1flower.by':'Flowers in Minsk, Belarus · 1flower.by'):title
   $('link[rel=canonical]').href=target
   $('meta[name=description]').content=description
   for(const [name,value] of Object.entries({title,description,url:target,type:p?'product':'website',image:new URL(p?photoList(p)[0]:c?.image||'assets/hero-1200.webp',baseURL).href}))$('meta[property="og:'+name+'"]').content=value
@@ -456,7 +469,7 @@ function priceStrip(){
  <button class="delivery-toggle" data-go="quote" role="switch" aria-checked="${filters.delivered}"><i></i>${tr('С доставкой','Include delivery')}</button>`
 }
 function featureRow(list){
- return list.map(p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}"><img src="${cover(p)}" loading="lazy" decoding="async" width="160" height="160" alt="${esc(p.title)}"><span>№${esc(p.number)}</span><b>${money(p.price)}</b></a>`).join('')
+ return list.map(p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}"><img src="${cover(p)}" loading="lazy" decoding="async" width="160" height="160" alt="${esc(p.title)}"><span>№${esc(p.number)}</span><b>${productMoney(p.price)}</b></a>`).join('')
 }
 function remember(p){
  seen=[p,...seen.filter(t=>t!==p)].slice(0,6)
@@ -549,7 +562,7 @@ function alternatives(p){
  </div>
  <div class="suggestions" id="related-list" data-for="${p.id}">${similar.map((x,i)=>`<a href="${hrefForProduct(x.id)}" data-go="product-${x.id}" title="${esc(x.title)}" aria-label="${esc(x.title)} №${esc(x.number)}, ${money(x.price)}">
  <img src="${cover(x)}" loading="${i<3?'eager':'lazy'}" decoding="async" width="160" height="160" alt="">
- <div><span>№${esc(x.number)}${x.widthInfo?' · '+x.widthInfo.size:''}</span><span class="similar-name">${esc(x.title)}</span><b>${money(x.price)}</b></div></a>`).join('')}</div></section>`
+ <div><span>№${esc(x.number)}${x.widthInfo?' · '+x.widthInfo.size:''}</span><span class="similar-name">${esc(x.title)}</span><b>${productMoney(x.price)}</b></div></a>`).join('')}</div></section>`
 }
 // Preserve the first visible match through quantity edits and a trip into a
 // recommendation. Only the strip scrolls, independently of the product gallery.
@@ -746,17 +759,26 @@ function control(p){
 function cardControl(p){
   return control(p)+(cart[p.id]?`<button class="in-bag" data-go="cart" aria-label="В корзине ${cart[p.id]}">${icon('shopping-bag')}<i>${cart[p.id]}</i></button>`:'')
 }
+function stockLabel(p){
+  const stock=p.stock?.filter(value=>value!=='pause')
+  if(p.unavailable||(p.stock?.length&&!stock.length))return tr('Недоступно','Unavailable')
+  if(stock?.includes('today'))return tr('В наличии','In stock')
+  if(stock?.length&&stock.every(value=>value==='order'))return tr('Под заказ','By order')
+  return tr('Уточнить наличие','Check availability')
+}
 function card(p,i){
   const first=i<(innerWidth>760?4:2)
   const amount=quote(p)
-  const stockLabel=p.unavailable?tr('Недоступно','Unavailable'):p.stock?.includes('today')?tr('Сегодня','Today'):p.stock?.every(v=>v==='order')?tr('Под заказ','By order'):''
   return `<article class="card" role="listitem">
     <a class="open" href="${hrefForProduct(p.id)}" data-go="product-${p.id}">
-      <div class="image"><img width="560" height="560" ${first||current==='favorites'?'src':'data-src'}="${cover(p)}" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${first?'eager':'lazy'}" decoding="async">${stockLabel||p.regular?`<span class="flag">${stockLabel||'−'+Math.round(100*(1-p.price/p.regular))+'%'}</span>`:''}</div>
+      <div class="image"><img width="560" height="560" ${first||current==='favorites'?'src':'data-src'}="${cover(p)}" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${first?'eager':'lazy'}" decoding="async">
+        <span class="flag">${stockLabel(p)}</span>
+        ${p.regular?`<span class="flag discount">−${Math.round(100*(1-p.price/p.regular))}%</span>`:''}
+      </div>
       ${cardFacts(p)}
     </a>
     ${fav(p)}
-    <div class="buy row"><div class="price-unit"><strong>${money(amount)}</strong>${filters.delivered?`<span>${tr('С доставкой','With delivery')}</span>`:p.regular?`<s>${money(p.regular)}</s>`:''}</div><div data-control="${p.id}">${cardControl(p)}</div></div>
+    <div class="buy row"><div class="price-unit"><strong>${productMoney(amount)}</strong>${filters.delivered?`<span>${tr('С доставкой','With delivery')}</span>`:p.regular?`<s>${money(p.regular)}</s>`:''}</div><div data-control="${p.id}">${cardControl(p)}</div></div>
   </article>`
 }
 function empty(ico,title,note,cta,go){
@@ -809,6 +831,7 @@ function toast(text,link=false){
   toastTimer=setTimeout(()=>t.classList.remove('visible'),2700)
 }
 const shopAPI=location.hostname==='127.0.0.1'?location.origin:'https://oneflower-catalog-studio.daringlily3.chatgpt.site'
+if(english)loadEur(shopAPI+'/api/eur')
 const analyticsKey='1flower.stats.v1'
 let optedIn=false,startedMetrics=false
 function metric(event,item=0,amount=1){
@@ -1151,14 +1174,14 @@ function product(p){
   const n=cart[p.id]||0
   return `<div class="product">
     <div class="product-main">
-      <div class="over row">${round('back','arrow-left','Назад')}<div class="row">${round('copy','share-2','Скопировать ссылку')+fav(p)+round('close','x','Закрыть')}</div></div>
+      <div class="over row">${round('back','arrow-left','Назад')}<div class="row">${fav(p)+round('close','x','Закрыть')}</div></div>
       <div class="p-scroll">
         ${galleryView(p)}
         <div class="product-text">
           <div class="product-line"><button class="to-family" data-family="${p.tags.find(k=>slugs[k])||0}">${icon('chevron-left')}${esc(translate(categories.find(([k])=>k&&p.tags.includes(k))?.[1]||'Все цветы'))}</button>
           <small title="${esc(p.name)}">№${esc(p.number)}${p.sku&&p.sku!==p.number?' · '+tr('Артикул','SKU')+' '+esc(p.sku):''}</small></div>
           <h1 id="dialogTitle" tabindex="-1">${esc(p.title)}</h1>
-          <div class="product-price"><div><strong class="bigprice">${money(p.price)}</strong>${p.regular?` <s>${money(p.regular)}</s>`:''}</div>
+          <div class="product-price"><div><strong class="bigprice">${productMoney(p.price)}</strong>${p.regular?` <s>${money(p.regular)}</s>`:''}</div>
             ${linkRow('delivery','truck',shipping(p.price))}
           </div>
           ${specifications(p)}
@@ -1171,10 +1194,10 @@ function product(p){
     </div>
   </div>`
 }
-const compact=p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}" class="mini"><img src="${cover(p)}" alt=""><span><small>${esc(p.name)}</small>${esc(p.title)}<strong>${money(p.price)}</strong></span></a>`
+const compact=p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}" class="mini"><img src="${cover(p)}" alt=""><span><small>${esc(p.name)}</small>${esc(p.title)}<strong>${productMoney(p.price)}</strong></span></a>`
 function bag(){
   if(!qty())return head('Корзина')+empty('shopping-bag','Корзина пуста',cartNotice||'Добавьте цветы из каталога, чтобы собрать заказ.','Перейти в каталог','catalog')
-  const rows=entries().map(([p,q])=>`<article class="bag-item">${compact(p)}${q>1?`<button data-delete="${p.id}" aria-label="Удалить все экземпляры">${icon('trash-2')}</button>`:''}<div class="row">${control(p)}<b>${money(p.price*q)}</b></div></article>`).join('')
+  const rows=entries().map(([p,q])=>`<article class="bag-item">${compact(p)}${q>1?`<button data-delete="${p.id}" aria-label="Удалить все экземпляры">${icon('trash-2')}</button>`:''}<div class="row">${control(p)}<b>${productMoney(p.price*q)}</b></div></article>`).join('')
   return head('Корзина')+`<div class="p-scroll pad">
     ${cartNotice?'<div role="status" class="notice">'+esc(cartNotice)+'</div>':''}
     <div class="notice row">${icon('truck')}${courierFee(total())?`До бесплатной доставки ещё ${money(150-total())}`:shipping(total())}</div>
@@ -1511,9 +1534,6 @@ function dispatch(go,el){
       else prompt(tr('Ссылка на подборку','Selection link'),url)
       break
     }
-    case 'copy':
-      if(!navigator.clipboard){prompt('Ссылка на товар',location.href);break}
-      navigator.clipboard.writeText(location.href).then(()=>{el.innerHTML=icon('check');el.setAttribute('aria-label','Ссылка скопирована');setTimeout(()=>el.innerHTML=icon('share-2'),1800)}).catch(()=>prompt('Ссылка на товар',location.href));break
     default:openPanel(go,el)
   }
 }

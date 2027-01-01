@@ -652,6 +652,7 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
 #availability-note button{text-decoration:underline}
 .image{background:var(--soft)}
 .image .flag{position:absolute;left:10px;bottom:10px;background:var(--paper);font-size:12px;color:var(--wine);font-weight:580;padding:6px 10px;border-radius:7px}
+.image .flag.discount{top:10px;bottom:auto}
 .image img.no-photo,.no-photo{object-fit:contain;padding:22%}
 .price-unit{min-width:0}
 .price-unit span,.price-unit s{display:block;font-size:12px;color:var(--muted);margin-top:3px}
@@ -1141,3 +1142,9 @@ header .logo.custom-logo,footer .logo.custom-logo{width:auto;max-width:clamp(110
 .custom-seller span,.faq details p{white-space:pre-line}
 .custom-seller:empty{display:none}
 @media(max-width:760px){header .logo.custom-logo{max-width:36vw}.logo.custom-logo img{height:42px}}
+
+.eur:empty{display:none}
+.buy strong:has(.eur){display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px}
+.buy strong .eur{margin:0}
+.eur:not(:empty){display:inline-block;margin:0 0 0 .5em;white-space:nowrap;font-size:max(12px,.78em);font-weight:500;letter-spacing:normal;color:var(--muted)}
+@media(max-width:600px){.bag-item .eur:not(:empty){display:block;margin:3px 0 0}}

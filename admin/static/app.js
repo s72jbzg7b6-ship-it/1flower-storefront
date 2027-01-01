@@ -1032,24 +1032,28 @@ async function myContact(){
    closeModal();if(here==='staff')await employees();notify('Контакт сохранён')
  },{track:true})
 }
+const dispatchLabels={waiting:'Ожидает',moving:'В пути',done:'Доставлен'};
+const rollbackStatus={moving:'waiting',done:'moving'};
 let boardOrders=[];
 async function deliveryBoard(change){
  const scope=selectedShop;
  const {orders}=await api('deliveries'+shopQuery(),change);
  if(!db||here!=='deliveries'||scope!==selectedShop)return;
- const labels={waiting:'Ожидает',moving:'В пути',done:'Доставлен'};
  orders.sort((a,b)=>(a.dispatch==='done')-(b.dispatch==='done')||a.date.localeCompare(b.date)||a.time.localeCompare(b.time,'ru',{numeric:true}));
  boardOrders=orders;
  $('#main').innerHTML=title('Заказы',btn('page:deliveries','Обновить','rotate-ccw'),orders.length)+
  `<div class="stack"><div class="hint">Тестовые заказы за последние 7 дней. Не собирайте и не доставляйте их.${db.user.admin?' Заказы без объекта видят только администраторы.':''}</div>
  ${orders.map(o=>{
    const pickup=o.mode.startsWith('Самовывоз');
-   return `<section class="card pad stack"><div class="between"><b>№T${o.id} · ${esc(o.mode)}</b><strong>${pickup?'Самовывоз':labels[o.dispatch]}</strong></div>
+   return `<section class="card pad stack"><div class="between"><b>№T${o.id} · ${esc(o.mode)}</b><strong>${pickup?'Самовывоз':dispatchLabels[o.dispatch]}</strong></div>
    <div class="between"><span>${esc(shopLabel(o.shop))}</span>
    ${db.user.admin&&(!o.shop||o.dispatch==='waiting'&&!pickup)?btn('assign:'+o.id,o.shop?'Сменить объект':'Назначить объект','store'):''}</div>
    <div>${esc(o.date.split('-').reverse().join('.'))} · ${esc(o.time)}</div>
    <div>${o.lines.map(x=>esc(x.name)+' × '+x.qty).join('<br>')}</div>
-   ${!pickup&&o.shop&&can('dispatch')&&o.dispatch!=='done'?'<div>'+btn('dispatch:'+o.id+':'+o.dispatch,o.dispatch==='waiting'?'Взять в доставку':'Отметить доставленным','','primary')+'</div>':''}</section>`
+   ${!pickup&&o.shop&&can('dispatch')?`<div class="flex wrap">
+     ${o.dispatch!=='done'?btn('dispatch:'+o.id+':'+o.dispatch,o.dispatch==='waiting'?'Взять в доставку':'Отметить доставленным','','primary'):''}
+     ${rollbackStatus[o.dispatch]?btn('rollback:'+o.id+':'+o.dispatch,'Вернуть в «'+dispatchLabels[rollbackStatus[o.dispatch]]+'»','rotate-ccw'):''}
+   </div>`:''}</section>`
  }).join('')||'<div class="empty">Заказов пока нет</div>'}</div>`
 }
 function assignOrder(id){
@@ -1243,10 +1247,13 @@ async function act(button){
   if(a==='open-alerts'&&db.user.admin){closeModal();here='alerts';return render()}
   if(a==='copy-contact'){await navigator.clipboard.writeText(k);return notify('Telegram ID скопирован')}
   if(a==='assign'&&db.user.admin)return assignOrder(id);
-  if(a==='dispatch'&&can('dispatch')){
-    if(arg==='moving'&&!confirm('Отметить заказ №T'+id+' доставленным?'))return;
-    button.disabled=true;
-    try{return await deliveryBoard({id,previous:arg,status:arg==='waiting'?'moving':'done'})}finally{button.disabled=false}
+  if((a==='dispatch'||a==='rollback')&&can('dispatch')){
+    const status=a==='rollback'?rollbackStatus[arg]:arg==='waiting'?'moving':'done';
+    if(a==='rollback'&&!confirm('Вернуть заказ №T'+id+' из статуса «'+dispatchLabels[arg]+'» в «'+dispatchLabels[status]+'»?'))return;
+    if(status==='done'&&!confirm('Отметить заказ №T'+id+' доставленным?'))return;
+    const actions=button.parentElement.querySelectorAll('button');
+    actions.forEach(b=>b.disabled=true);
+    try{return await deliveryBoard({id,previous:arg,status})}finally{actions.forEach(b=>b.disabled=false)}
   }
   if(['orders','order-retry'].includes(a)&&db.user.admin){
     if(here==='staff'&&dirty&&!confirm('Открыть заказы без сохранения прав?'))return;
