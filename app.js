@@ -389,7 +389,7 @@ function cardFacts(p){
 function specifications(p){
  const w=p.widthInfo,h=p.heightInfo
  const measure=(m,title,vertical)=>m?`<div><dt>${measureIcon(vertical)}${title}</dt><dd>${m.approx?'≈ ':''}${m.text}</dd></div>`:''
- const note=w?.approx||h?.approx?tr('Размеры со знаком ≈ оценены по фото с учётом оформления.','Measurements marked ≈ are estimates from the photo, including wrapping.'):''
+ const note=w?.approx||h?.approx?tr('≈ Оценка по фото с учётом оформления.','≈ Estimated from the photo, including wrapping.'):''
  return `<section class="bouquet-specs"><div class="spec-title"><h2>${tr('Состав','Flowers')}</h2>${paletteDots(p)}</div>
    <div class="ingredients">${esc(composition(p)||tr('Состав уточнит флорист','Ask our florist about the flowers'))}</div>
    ${w||h?`<dl class="dimensions">${w?`<div class="size-letter"><dt>${tr('Размер','Size')}</dt><dd>${w.size}</dd></div>`:''}${measure(w,widthLabel(p),false)}${measure(h,tr('Высота','Height'),true)}</dl>`:''}
@@ -437,11 +437,11 @@ function relatedProducts(p){
 function alternatives(p){
  const similar=relatedProducts(p)
  if(!similar.length)return ''
- return `<section class="alternatives"><h3>${tr('Похожие варианты','Similar arrangements')}</h3>
- <small>${tr('По составу, оттенкам и цене','Based on flowers, colours and price')}</small>
- <div class="suggestions${similar.length===2?' pair':''}">${similar.map(x=>`<a href="${hrefForProduct(x.id)}" data-go="product-${x.id}" title="${esc(x.title)}">
- <img src="${cover(x)}" loading="lazy" decoding="async" width="160" height="160" alt="${esc(x.title)}">
- <span>№${esc(x.number)}${x.widthInfo?' · '+x.widthInfo.size:''}</span><b>${money(x.price)}</b></a>`).join('')}</div></section>`
+ return `<section class="alternatives" aria-labelledby="alternatives-heading"><div class="alternatives-label"><h3 id="alternatives-heading">${tr('Похожие','Similar')}<span>${tr(' варианты',' arrangements')}</span></h3>
+ <small>${tr('По составу, оттенкам и цене','Based on flowers, colours and price')}</small></div>
+ <div class="suggestions${similar.length===2?' pair':''}">${similar.map(x=>`<a href="${hrefForProduct(x.id)}" data-go="product-${x.id}" title="${esc(x.title)}" aria-label="${esc(x.title)} №${esc(x.number)}, ${money(x.price)}">
+ <img src="${cover(x)}" decoding="async" width="160" height="160" alt="">
+ <div><span>№${esc(x.number)}${x.widthInfo?' · '+x.widthInfo.size:''}</span><span class="similar-name">${esc(x.title)}</span><b>${money(x.price)}</b></div></a>`).join('')}</div></section>`
 }
 function productInfo(p){
  const box=p.tags.some(t=>[120,96,95].includes(t))
@@ -800,28 +800,31 @@ function product(p){
   if(p.unavailable)return head(p.name?esc(p.name):'1flower.by')+empty('flower-2',tr('Сейчас недоступно','Currently unavailable'),tr('Посмотрите другие варианты.','Explore other arrangements.'),tr('Вернуться в каталог','Browse catalog'),'catalog')
   const n=cart[p.id]||0
   return `<div class="product">
-    <div class="over row">${round('back','arrow-left','Назад')}<div class="row">${round('copy','share-2','Скопировать ссылку')+fav(p)+round('close','x','Закрыть')}</div></div>
-    <div class="p-scroll">
-      ${galleryView(p)}
-      <div class="product-text">
-        <button class="to-family" data-family="${p.tags.find(k=>slugs[k])||0}">${icon('chevron-left')}${esc(translate(categories.find(([k])=>k&&p.tags.includes(k))?.[1]||'Все цветы'))}</button>
-        <small>${esc(p.name)}${p.sku&&p.sku!==p.number?' · '+tr('Артикул','SKU')+' '+esc(p.sku):''}</small>
-        <h1 id="dialogTitle">${esc(p.title)}</h1>
-        <strong class="bigprice">${money(p.price)}</strong>${p.regular?` <s>${money(p.regular)}</s>`:''}
-        ${specifications(p)}
-        ${p.about?`<p>${esc(p.about)}</p>`:''}
-        ${alternatives(p)}
-        <p>Флорист уточнит наличие цветов и согласует с вами возможные замены. Оттенки могут немного отличаться от фото.</p>
-        <div class="details">
-          ${linkRow('delivery','truck',shipping(p.price))}
-          ${linkRow('shops','store','Самовывоз из трёх магазинов')}
-          ${linkRow('service','mail','Открытка и фото букета в подарок')}
+    <div class="product-main">
+      <div class="over row">${round('back','arrow-left','Назад')}<div class="row">${round('copy','share-2','Скопировать ссылку')+fav(p)+round('close','x','Закрыть')}</div></div>
+      <div class="p-scroll">
+        ${galleryView(p)}
+        <div class="product-text">
+          <div class="product-line"><button class="to-family" data-family="${p.tags.find(k=>slugs[k])||0}">${icon('chevron-left')}${esc(translate(categories.find(([k])=>k&&p.tags.includes(k))?.[1]||'Все цветы'))}</button>
+          <small title="${esc(p.name)}">№${esc(p.number)}${p.sku&&p.sku!==p.number?' · '+tr('Артикул','SKU')+' '+esc(p.sku):''}</small></div>
+          <h1 id="dialogTitle">${esc(p.title)}</h1>
+          <div class="product-price"><div><strong class="bigprice">${money(p.price)}</strong>${p.regular?` <s>${money(p.regular)}</s>`:''}</div>
+            ${linkRow('delivery','truck',shipping(p.price))}
+          </div>
+          ${specifications(p)}
+          ${p.about?`<p>${esc(p.about)}</p>`:''}
+          <div class="details">
+            ${linkRow('shops','store','Самовывоз из трёх магазинов')}
+            ${linkRow('service','mail','Открытка и фото букета в подарок')}
+          </div>
+          <p>Флорист уточнит наличие цветов и согласует с вами возможные замены. Оттенки могут немного отличаться от фото.</p>
+          <a class="phone-link florist-link" href="tel:+375291650055">${icon('phone')}${tr('Уточнить наличие у флориста','Check with our florist')}</a>
+          ${productInfo(p)}
         </div>
-        <a class="phone-link florist-link" href="tel:+375291650055">${icon('phone')}${tr('Уточнить наличие у флориста','Check with our florist')}</a>
-        ${productInfo(p)}
       </div>
+      ${foot(n?control(p)+next('cart','Корзина · '+money(total())):`<button class="primary wide" data-add="${p.id}">${icon('shopping-bag')} Добавить · ${money(p.price)}</button>`)}
     </div>
-    ${foot(n?control(p)+next('cart','Корзина · '+money(total())):`<button class="primary wide" data-add="${p.id}">${icon('shopping-bag')} Добавить · ${money(p.price)}</button>`)}
+    ${alternatives(p)}
   </div>`
 }
 const compact=p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}" class="mini"><img src="${cover(p)}" alt=""><span><small>${esc(p.name)}</small>${esc(p.title)}<strong>${money(p.price)}</strong></span></a>`
@@ -1024,12 +1027,14 @@ function renderPanel(){
 }
 function draw(keep=false){
   const scroll=keep?$('.p-scroll')?.scrollTop||0:0
+  const detailsScroll=keep?$('.product-text')?.scrollTop||0:0
   panel.className='panel '+current.split('-')[0]+'-panel'
   panel.innerHTML=renderPanel()
   if(!panel.open)panel.showModal()
   if(current==='search'){searchResults();get('find').focus({preventScroll:true})}
   else if(['filter','finder'].includes(current)){syncFilters();findFlower()}
   if($('.p-scroll'))$('.p-scroll').scrollTop=scroll
+  if(detailsScroll&&$('.product-text'))$('.product-text').scrollTop=detailsScroll
   updateCounts()
 }
 let afterBack
