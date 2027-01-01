@@ -84,7 +84,7 @@ for source_id,target_id in redirects.items():
  target=next(p for p in goods if p['id']==target_id)
  assert not any(str(p['id'])==source_id for p in goods)
  dest=base+page(target)
- link_label=escape(productName(target))
+ link_label=escape('Открыть товар')
  url='../'+str(target_id)+'/'
  page_dir=site/'products'/source_id
  page_dir.mkdir(parents=True,exist_ok=True)

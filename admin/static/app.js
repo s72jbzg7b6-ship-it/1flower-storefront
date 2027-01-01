@@ -274,8 +274,12 @@ function readDraft(p,v,form){
  return next
 }
 
+const marked=(p,kind)=>p.terms.some(id=>terms.get(id)?.kind===kind);
 const checks={
- review:['Проверить метки состава',p=>needsReview(p),'recipe','Сверьте цветы для фильтров. Снимите пометку в заметках, когда будете готовы обновить витрину.'],
+ noColor:['Не отмечен оттенок',p=>!marked(p,'color'),'recipe','Выберите заметные оттенки цветков. Цвет бумаги и лент в палитру не входит.'],
+ noOccasion:['Не указан повод',p=>!marked(p,'occasion'),'recipe','Выберите подходящие поводы. Для сезонных композиций проверьте праздник.'],
+ noFlower:['Без меток состава',p=>!marked(p,'flower'),'recipe','Проверьте состав по фотографии перед включением в фильтры.'],
+ review:['Проверить метки состава',p=>needsReview(p),'recipe','На витрине видна проверенная часть состава. Снимите пометку в заметках после проверки остальных цветов.'],
  noCat:['Нет категории',p=>!category(p).length,'main','Укажите формат, чтобы товар появился в нужном разделе.'],
  noSeo:['Нет заголовка или описания для поиска',p=>!p.details.title||!p.details.meta,'seo','Заполните пустые поля и посмотрите пример выдачи.'],
  unconfirmed:['Наличие не проверено',p=>Object.keys(db.shops).some(k=>stock(p,k)==='check'),'stock','Проверьте доступность в каждой точке.'],
@@ -453,6 +457,7 @@ function filterPanel(){
 function picks(kind,label,product){
   const list=db.terms.filter(t=>t.kind===kind);
   const mini=kind==='category';
+  if(!mini)list.sort((a,b)=>Number(product.terms.includes(b.id))-Number(product.terms.includes(a.id))||a.name.localeCompare(b.name,'ru'));
   if(mini)list.sort((a,b)=>Number(product.terms.includes(b.id))-Number(product.terms.includes(a.id))||Number(['cat:88','cat:120','cat:89','cat:95','cat:96','cat:132'].includes(b.source))-Number(['cat:88','cat:120','cat:89','cat:95','cat:96','cat:132'].includes(a.source)));
   return `<div class="wide"><div class="between section-label">${label}${mini?btn('expand','Все категории ('+list.length+')','','link'):''}</div><div class="picks ${mini?'short':''}">${list.map(t=>`<label><input type="checkbox" name="terms" value="${t.id}" ${product.terms.includes(t.id)?'checked':''}>${ic('check',true)}${esc(t.name)}</label>`).join('')||'<small>Добавьте значения в разделе «Характеристики».</small>'}</div></div>`
 }
@@ -541,7 +546,7 @@ function edit(id=0,copy=false,focus='main'){
     ${field('Краткое описание',area('summary',p.summary,'maxlength="5000"'),true)}
     ${field('Описание товара',area('description',p.description,'maxlength="30000"'),true)}
     ${p.legacy?`<small class="wide">ID OpenCart ${p.legacy} · Изменено ${time(p.updated)}</small>`:''}`,
-    recipe:draftPanel(p)+recipePanel()+field('Описание состава и упаковки',area('recipe',d.recipe,'placeholder="Описание для флориста"'),true)+picks('flower','Цветы для фильтров',p)+picks('color','Цветовая гамма',p)+picks('size','Длина стебля',p)+picks('occasion','Поводы',p)+
+    recipe:draftPanel(p)+recipePanel()+field('Описание состава и упаковки',area('recipe',d.recipe,'placeholder="Описание для флориста"'),true)+picks('color','Палитра цветов',p)+picks('occasion','Поводы',p)+picks('flower','Состав для фильтров',p)+picks('size','Длина стебля',p)+
     '<h3 class="wide">Замеры для витрины</h3>'+extra('diameter','Диаметр, см')+extra('height','Высота, см')+
     field('Допустимые замены',area('replace',d.replace),true)+field('Заметка для сотрудников',area('notes',d.notes),true),
     price:`<div class="wide hint">Основная цена задаётся во вкладке «Основное». Акция действует включительно по дату окончания, по времени Минска. Пустая граница означает отсутствие ограничения.</div>
