@@ -895,12 +895,28 @@ function analytics(){
   },true)
   visit()
 }
+let backupCatalog=false
+const backupNotice=()=>tr('Цены и наличие могли измениться. Для оформления заказа обновите каталог.','Prices and availability may have changed. Refresh the catalog to check out.')
+async function readShowcase(url){
+ const controller=new AbortController()
+ const timer=setTimeout(()=>controller.abort(),6000)
+ try{
+   const r=await fetch(url,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal})
+   if(!r.ok)throw Error('Showcase HTTP '+r.status)
+   const view=await r.json()
+   if(!Array.isArray(view.removed)||!view.changes||!view.albums)throw Error('Invalid showcase')
+   return view
+ }finally{clearTimeout(timer)}
+}
 async function loadShowcase(){
- const r=await fetch(shopAPI+'/api/showcase',{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(6000)})
- if(!r.ok)throw Error()
- const view=await r.json()
- if(!Array.isArray(view.removed)||!view.changes||!view.albums)throw Error()
- return view
+ try{return await readShowcase(shopAPI+'/api/showcase')}
+ catch(error){
+   console.warn('Live catalog unavailable',error)
+   // Use a published snapshot with visibility rules, never the unfiltered base catalog.
+   const view=await readShowcase('./assets/showcase.json')
+   backupCatalog=true
+   return view
+ }
 }
 function applyShowcase({changes,albums,points}){
  setPoints(points||[])
@@ -1168,7 +1184,7 @@ function bag(){
     <div class="bag-estimate"><div><span>${tr('С курьером по Минску','Minsk delivery')}</span><b>${money(withCourier(total()))}</b></div><div><span>${tr('Самовывоз','Pickup')}</span><b>${money(total())}</b></div></div>
     <button class="morelink"  data-go="catalog">${icon('plus')} Продолжить покупку</button>
     <p class="hint">Состав тестового заказа увидит администратор. Оплаты и доставки нет.</p>
-    </div>`+foot(`<div class="summary"><span>${items(qty())}</span><b>${money(total())}</b></div>`+next('checkout','Перейти к оформлению'))
+    </div>`+foot(backupCatalog?`<p class="hint">${backupNotice()}</p>`+next('refresh-cart',tr('Обновить каталог','Refresh catalog')):`<div class="summary"><span>${items(qty())}</span><b>${money(total())}</b></div>`+next('checkout','Перейти к оформлению'))
 }
 function searchPanel(){
   return head('Поиск')+`<div class="search-input row">${icon('search')}<input id="find" type="search" maxlength="80" autocomplete="off" placeholder="Название, цветок или номер" aria-label="Поиск" enterkeyhint="search" value="${esc(searchTerm)}"></div><div class="p-scroll pad" id="matches"></div><div id="allFound"></div>`
@@ -1474,7 +1490,7 @@ function readURL(){
   const isProduct=/^(product|zoom)-\d+$/.test(key)&&byId.has(+key.split('-')[1])
   if(!isProduct&&!['favorites','cart','search','filter','finder','sort','delivery','service','shops','checkout','menu','done'].includes(key))key=''
   if(key==='done'&&!lastOrder)key=''
-  if(key==='checkout'&&!qty())key='cart'
+  if(key==='checkout'&&(backupCatalog||!qty()))key='cart'
   // A shared product URL needs a catalog entry underneath it for Back and checkout.
   if(key&&!history.state?.depth){
     history.replaceState(null,'',selectionURL())
@@ -1562,6 +1578,7 @@ function dispatch(go,el){
       get('products').children[first]?.querySelector('a')?.focus({preventScroll:true});break
     }
     case 'forget':seen=[];get('seen').replaceChildren();get('seen').hidden=true;break
+    case 'reload-catalog':location.reload();break
     case 'refresh-cart':
       history.replaceState(null,'',baseURL.href+'#cart')
       location.reload();break
@@ -1669,6 +1686,7 @@ function edit(e){
 let attempt=null,submitting=false
 async function finish(e){
   e.preventDefault()
+  if(backupCatalog)return
   if(!e.target.elements.privacy?.checked){e.target.reportValidity();return}
   for(const el of e.target.querySelectorAll('input[required]')){
     if(!el.value.trim()||el.type==='tel'&&!/^\+?[\d ()-]+$/.test(el.value)||el.type==='tel'&&![10,11,12,13,9].includes(el.value.replace(/\D/g,'').length)){
@@ -1786,6 +1804,7 @@ function start(data,names,view){
     else pendingBag[id]=q
   }
   let bagChanged=applyShowcase(view)
+  if(backupCatalog)for(const p of goods)delete p.stock
   for(const [id,q] of Object.entries(pendingBag)){
     if(byId.has(+id))cart[id]=q
     else bagChanged=true
@@ -1801,6 +1820,15 @@ function start(data,names,view){
     warn.textContent=tr('Товар недоступен. Выберите другой букет.','Product unavailable. Please choose another bouquet.')
     warn.hidden=false
   }else if(cartNotice){warn.textContent=cartNotice;warn.hidden=false}
+  if(backupCatalog){
+    warn.textContent=(warn.hidden?'':warn.textContent+' ')+backupNotice()+' '
+    const retry=document.createElement('button')
+    retry.type='button'
+    retry.dataset.go='reload-catalog'
+    retry.textContent=tr('Обновить каталог','Refresh catalog')
+    warn.append(retry)
+    warn.hidden=false
+  }
   const route=location.pathname.match(/\/catalog\/([a-z-]+)\/$/)
   if(route)category=+Object.keys(slugs).find(k=>slugs[k]===route[1])||0
   const saved=history.state?.selection
