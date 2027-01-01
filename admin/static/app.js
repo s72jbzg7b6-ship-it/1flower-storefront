@@ -5,6 +5,12 @@ const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const ic=(n,small=false)=>`<svg class="i ${small?'small':''}" aria-hidden="true"><use href="./static/icons.svg#i-${n}"></use></svg>`;
 const btn=(a,t,i='',cls='',extra='')=>`<button type="button" class="${cls}" data-act="${a}" ${extra}>${i?ic(i):''}${t}</button>`;
 const icon=(a,t,i,cls='flat')=>btn(a,'',i,'icon '+cls,`aria-label="${esc(t)}" title="${esc(t)}"`);
+function themeButton(){
+  return btn('theme',`<svg class="i" aria-hidden="true" viewBox="0 0 24 24">
+    <path class="moon" d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z"/>
+    <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+  </svg>`,'','icon flat',`aria-label="Тёмная тема" aria-pressed="${adminTheme.dark}" title="Тёмная тема"`)
+}
 const opts=(values,current)=>Object.entries(values).map(([v,n])=>`<option value="${esc(v)}" ${String(current)===v?'selected':''}>${esc(n)}</option>`).join('');
 const field=(label,content,wide=false)=>`<label class="field ${wide?'wide':''}">${label}${content}</label>`;
 const input=(name,value='',attr='')=>`<input name="${name}" value="${esc(value)}" ${attr}>`;
@@ -156,7 +162,7 @@ async function render(){
   <div class="nav-title">Управление</div><div class="nav">${db.user.admin?btn('branding','Витрина','images')+btn('legal','Документы','file-text')+nav('stats','list')+nav('staff','circle-user-round')+nav('points','store')+nav('alerts','settings')+nav('log','history')+nav('config','settings'):btn('logout','Выйти','log-out')}</div>
   <div class="side-art"></div><div class="sidebar-foot">${db.user.admin?`<a href="${projectPath('/api/backup')}"  class="side-backup" download>${ic('database-backup')} Каталог в JSON</a>`:''}</div></aside>
   <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt=""><bdi class="ell">${esc(db.project.name)}</bdi></div><div class="desktop flex" id="head-tools"><span>${['items','photos','groups','terms','trash'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
-  <div class="flex">${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> ${projectId?(db.project.published?'Витрина открыта':'Витрина закрыта'):'Витрина GitHub'}</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
+  <div class="flex">${themeButton()}${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> ${projectId?(db.project.published?'Витрина открыта':'Витрина закрыта'):'Витрина GitHub'}</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
   ${scopeBar()}<section id="main"></section></main>`;
   if($('#shopScope'))$('#shopScope').onchange=e=>switchShop(e.target.value).catch(error);
   if(menuScrollTop)app.querySelector('aside').scrollTop=menuScrollTop;
@@ -1234,6 +1240,11 @@ function productHistory(id){
 }
 async function act(button){
   const [a,k,arg]=button.dataset.act.split(':'),id=Number(k),p=byId?.get(id);
+  if(a==='theme'){
+    adminTheme.toggle();
+    button.setAttribute('aria-pressed',String(adminTheme.dark));
+    return
+  }
   if(a==='shopchat'&&db.user.admin&&!projectId)return editShopChat(k);
   if(a==='legal'&&db.user.admin){
     if(dirty&&!confirm('Перейти без сохранения изменений?'))return;

@@ -69,6 +69,16 @@ def extract(html, org):
     return raw, labels[0].text.replace(".", ",")
 
 
+def themed_badge(raw):
+    # The embedding image inherits the storefront's selected color scheme.
+    style = b"""<style>@media (prefers-color-scheme: dark) {
+        rect[fill="#F6F6F6" i] { fill: black }
+        text { fill: white }
+        path[fill="#4D4D4D" i] { fill: #ccc }
+    }</style>"""
+    return raw.replace(b"</svg>", style + b"</svg>")
+
+
 def download(org):
     url = f"https://yandex.ru/sprav/widget/rating-badge/{org}?type=rating"
     req = Request(url, headers={"Accept-Language": "ru", "Cache-Control": "no-cache"})
@@ -87,6 +97,7 @@ def refresh():
         for attempt in range(3):
             try:
                 raw, score = download(org)
+                raw = themed_badge(raw)
             except Exception as exc:
                 print(f"{store} · {exc}", flush=True)
                 if attempt < 2:

@@ -766,20 +766,21 @@ function control(p){
 function cardControl(p){
   return control(p)+(cart[p.id]?`<button class="in-bag" data-go="cart" aria-label="В корзине ${cart[p.id]}">${icon('shopping-bag')}<i>${cart[p.id]}</i></button>`:'')
 }
-function stockLabel(p){
+function stockBadge(p){
   const stock=p.stock?.filter(value=>value!=='pause')
-  if(p.unavailable||(p.stock?.length&&!stock.length))return tr('Недоступно','Unavailable')
-  if(stock?.includes('today'))return tr('В наличии','In stock')
-  if(stock?.length&&stock.every(value=>value==='order'))return tr('Под заказ','By order')
-  return tr('Уточнить наличие','Check availability')
+  if(p.unavailable||(p.stock?.length&&!stock.length))return {state:'pause',label:tr('Недоступно','Unavailable')}
+  if(stock?.includes('today'))return {state:'today',label:tr('В наличии','In stock')}
+  if(stock?.length&&stock.every(value=>value==='order'))return {state:'order',label:tr('Под заказ','By order')}
+  return {state:'check',label:tr('Уточнить наличие','Check availability')}
 }
 function card(p,i){
+  const badge=stockBadge(p)
   const first=i<(innerWidth>760?4:2)
   const amount=quote(p)
   return `<article class="card" role="listitem">
     <a class="open" href="${hrefForProduct(p.id)}" data-go="product-${p.id}">
       <div class="image"><img width="560" height="560" ${first||current==='favorites'?'src':'data-src'}="${cover(p)}" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${first?'eager':'lazy'}" decoding="async">
-        <span class="flag">${stockLabel(p)}</span>
+        <span class="flag" data-stock="${badge.state}">${badge.label}</span>
         ${p.regular?`<span class="flag discount">−${Math.round(100*(1-p.price/p.regular))}%</span>`:''}
       </div>
       ${cardFacts(p)}
@@ -1080,8 +1081,10 @@ function slide(delta){
   if(photos.length<2)return
   const index=((photoIndex.get(id)||0)+delta+photos.length)%photos.length
   photoIndex.set(id,index)
-  box.querySelector('.slide-image').src=photos[index]
-  box.querySelector('.slide-controls output').textContent=(index+1)+' / '+photos.length
+  for(const view of panel.querySelectorAll('[data-gallery]')){
+    view.querySelector('.slide-image').src=photos[index]
+    view.querySelector('.slide-controls output').textContent=(index+1)+' / '+photos.length
+  }
 }
 // Desktop dragging is limited to the photo so that shoppers can still select
 // description text. Leave clicks and vertical scrolling to the normal controls.
@@ -1126,6 +1129,10 @@ function bindProductTurns(){
 function bindSwipes(){
   let touch
   const reset=()=>{
+    if(touch?.zoom){
+      touch.zoom.classList.remove('dragging')
+      touch.zoom.style.translate=''
+    }
     touch=null
     panel.style.transform=''
   }
@@ -1134,9 +1141,10 @@ function bindSwipes(){
     if(e.touches.length!==1||e.target.closest('.alternatives,[data-turn],[data-slide]'))return
     const finger=e.touches[0],photo=e.target.closest('[data-gallery]')
     const browse=current.startsWith('product-')&&e.target.closest('.product .p-scroll')
-    const dismiss=(current.startsWith('product-')||['cart','favorites'].includes(current))&&matchMedia('(max-width:760px)').matches&&
+    const zoom=photo?.closest('.zoom')?.querySelector('.slide-image')
+    const dismiss=!!zoom||(current.startsWith('product-')||['cart','favorites'].includes(current))&&matchMedia('(max-width:760px)').matches&&
       (photo||e.target.closest('.p-head')||(panel.querySelector('.p-scroll')?.scrollTop||0)<=1)
-    if(dismiss||photo||browse)touch={x:finger.clientX,y:finger.clientY,photo,browse,dismiss,key:current}
+    if(dismiss||photo||browse)touch={x:finger.clientX,y:finger.clientY,photo,browse,dismiss,zoom,key:current}
   },{passive:true})
   panel.addEventListener('touchmove',e=>{
     if(!touch)return
@@ -1149,7 +1157,12 @@ function bindSwipes(){
       else return reset()
     }
     e.preventDefault()
-    if(touch.axis==='down')panel.style.transform='translateY('+Math.max(0,dy)+'px)'
+    if(touch.axis==='down'){
+      if(touch.zoom){
+        touch.zoom.classList.add('dragging')
+        touch.zoom.style.translate='0 '+Math.max(0,dy)*.55+'px'
+      }else panel.style.transform='translateY('+Math.max(0,dy)+'px)'
+    }
   },{passive:false})
   panel.addEventListener('touchend',e=>{
     if(!touch?.axis||touch.key!==current)return reset()
@@ -1347,7 +1360,7 @@ function checkout(){
   const times=slots(order.date,now,pick)
   if(!times.includes(order.time))order.time=times[0]
   const check=(name,label)=>`<label class="check"><input type="checkbox" name="${name}" ${order[name]?'checked':''}>${label}</label>`
-  const field=(k,label,ph='',type='text')=>`<label>${label}<input required type="${type}" name="${k}" placeholder="${ph}" value="${esc(order[k])}" maxlength="${type==='tel'?24:100}" minlength="2" autocomplete="off"></label>`
+  const field=(k,label,ph='',type='text')=>`<label>${label}<input required type="${type}" name="${k}" enterkeyhint="next" placeholder="${ph}" value="${esc(order[k])}" maxlength="${type==='tel'?24:100}" minlength="2" autocomplete="off"></label>`
   const select=(k,label,options)=>`<label>${label}<select name="${k}">${options.map(v=>`<option value="${esc(v)}" ${order[k]===v?'selected':''}>${v}</option>`).join('')}</select></label>`
   const cost=deliveryCost()
   const blocked=i=>entries().some(([p])=>p.stock?.[i]==='pause')
@@ -1416,14 +1429,71 @@ function fitKeyboard(){
     field.scrollIntoView({block:'center',behavior:'instant'})
 }
 window.visualViewport?.addEventListener('resize',fitKeyboard)
+window.visualViewport?.addEventListener('scroll',fitKeyboard)
 panel.addEventListener('focusin',()=>requestAnimationFrame(fitKeyboard))
 panel.addEventListener('focusout',()=>requestAnimationFrame(fitKeyboard))
+// Keep the product mounted so the return animation follows the same crop and scroll position.
+function photoTransition(){
+  const product=panel.querySelector('.product')
+  const gallery=product?.querySelector('.full-photo')
+  if(!gallery)return false
+  let zoom=panel.querySelector('.zoom')
+  const opening=current==='zoom-'+gallery.dataset.gallery
+  if(!opening&&(!zoom||current!=='product-'+gallery.dataset.gallery))return false
+  if(opening&&!zoom){
+    for(const animation of panel.getAnimations())if(animation.animationName==='open')animation.finish()
+    panel.insertAdjacentHTML('afterbegin',renderPanel())
+    zoom=panel.firstElementChild
+    zoom.querySelector('h2').remove()
+    zoom.classList.add('zoom-panel')
+    product.inert=true
+    zoom.querySelector('button').focus({preventScroll:true})
+  }
+  const finish=()=>{
+    if(opening||!zoom.isConnected)return
+    zoom.remove()
+    product.inert=false
+    gallery.querySelector('.enlarge').focus({preventScroll:true})
+  }
+  const running=zoom.getAnimations({subtree:true}).filter(animation=>animation.id==='photo-zoom')
+  if(running.length){
+    for(const animation of running)animation.reverse()
+    running.find(animation=>animation.effect.target===zoom).onfinish=finish
+    return true
+  }
+  const source=gallery.querySelector('img'),image=zoom.querySelector('img')
+  if(!source.naturalWidth||matchMedia('(prefers-reduced-motion: reduce)').matches){
+    finish()
+    return true
+  }
+  const box=source.getBoundingClientRect(),screen=zoom.getBoundingClientRect()
+  const fit=getComputedStyle(source).objectFit==='cover'?Math.max:Math.min
+  const ratio=source.naturalWidth/source.naturalHeight
+  const height=Math.min(screen.width/ratio,screen.height)
+  const scale=fit(box.width/ratio,box.height)/height
+  const dx=box.left+box.width/2-screen.width/2,dy=box.top+box.height/2-screen.height/2
+  // Scale uniformly and uncover the cropped edges as the photo reaches the centre.
+  const x=Math.max(0,(screen.width-box.width/scale)/2)
+  const y=Math.max(0,(screen.height-box.height/scale)/2)
+  const options={id:'photo-zoom',duration:440,easing:'cubic-bezier(.42,0,.2,1)',direction:opening?'normal':'reverse'}
+  const background=zoom.animate([{backgroundColor:'transparent'},{backgroundColor:getComputedStyle(zoom).backgroundColor}],options)
+  image.animate([
+    {transform:`translate(${dx}px,${dy}px) scale(${scale})`,clipPath:`inset(${y}px ${x}px round 20px)`},
+    {offset:.56,transform:`translate(${dx*.1}px,${dy*.1}px) scale(${scale*.7+.3})`,clipPath:`inset(${y*.72}px ${x*.72}px round 14px)`},
+    {transform:'translate(0,0) scale(1)',clipPath:'inset(0px 0px round 0px)'}
+  ],options)
+  for(const control of zoom.querySelectorAll(':scope > button,.slide-controls'))
+    control.animate([{opacity:0},{offset:.65,opacity:0},{opacity:1}],options)
+  background.onfinish=finish
+  return true
+}
 function draw(keep=false){
   const scroll=keep?$('.p-scroll')?.scrollTop||0:0
   const expanded=keep?[...panel.querySelectorAll('.product-text details')].map(el=>el.open):[]
   const detailsScroll=keep?$('.product-text')?.scrollTop||0:0
   panel.className='panel '+current.split('-')[0]+'-panel'
   panel.innerHTML=renderPanel()
+  if(!keep)panel.scrollTop=0
   if(!panel.open)panel.showModal()
   panel.querySelectorAll('.product-text details').forEach((el,i)=>{if(expanded[i])el.open=true})
   bindRelated()
@@ -1482,7 +1552,7 @@ function readURL(){
   }
   pageState()
   get('toast').classList.remove('visible')
-  draw()
+  if(!photoTransition())draw()
 }
 function openPanel(key,origin){
   if(key===current)return
@@ -1780,7 +1850,8 @@ function start(data,names,view){
     if(el.form.querySelector(':invalid'))return
     el.setAttribute('aria-invalid','true')
     get('privacy-error').hidden=false
-    el.focus({preventScroll:true})
+    el.focus()
+    el.scrollIntoView({block:'nearest'})
   },true)
   document.addEventListener('keydown',e=>{if(e.target.id==='find'&&e.key==='Enter'&&get('allFound').textContent)dispatch('results')})
   panel.addEventListener('cancel',e=>{e.preventDefault();back()})
@@ -1801,7 +1872,7 @@ function start(data,names,view){
   }else get('bar').classList.add('scrolled')
   if(location.hash==='#catalog'||location.hash==='#instagram')readURL()
 }
-Promise.all([fetch('./catalog.json?v=16').then(r=>r.json()),english?fetch('./assets/catalog-en.json?v=16').then(r=>r.json()).catch(()=>({})):{},loadShowcase()]).then(args=>start(...args)).catch(err=>{
+Promise.all([fetch('./catalog.json?v=17').then(r=>r.json()),english?fetch('./assets/catalog-en.json?v=16').then(r=>r.json()).catch(()=>({})):{},loadShowcase()]).then(args=>start(...args)).catch(err=>{
   console.error(err)
   get('products').innerHTML='<div class="empty"><p>Не удалось загрузить каталог.</p><p><a href="#" id="reload-catalog">Повторить загрузку</a></p></div>'
   get('reload-catalog').onclick=e=>{e.preventDefault();location.reload()}
