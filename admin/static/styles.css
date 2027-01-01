@@ -588,3 +588,7 @@ main.auth{width:100%;margin:0;min-height:100vh;min-height:100dvh;padding:18px}
  .purge-dialog .modalfoot button.primary{flex:1}
 }
 @media(max-width:375px){.trash-tools button svg{display:none}}
+
+.point-order{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;align-items:center;gap:8px}
+.point-order button.icon{width:44px;height:44px;color:var(--berry)}
+.point-order button:disabled{opacity:.32;cursor:default}

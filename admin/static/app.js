@@ -944,11 +944,17 @@ async function employees(){
   })
 }
 function pointBoard(){
+  const move=(p,delta,disabled)=>{
+    const label=(delta<0?'Переместить выше':'Переместить ниже')+' · '+esc(p.address);
+    return btn('move-point:'+p.key+':'+delta,'',delta<0?'arrow-up':'arrow-down','icon',
+      `aria-label="${label}" title="${label}" ${disabled?'disabled':''}`)
+  };
   $('#main').innerHTML=title('Объекты',btn('point:new','Добавить объект','plus','primary'),db.points.length)+
-    '<div class="stack"><p class="hint">Адреса, контакты и часы работы видны покупателям. По этим же точкам ведётся наличие товаров и оформляется самовывоз.</p>'+
-    (db.points.map(p=>`<section class="card pad stack" style="overflow-wrap:anywhere">
-      <h3>${esc(p.address)}</h3>
-      <div>${esc(p.name)}${p.metro?' · м. '+esc(p.metro):''}<small>${esc(p.phone)} · ${esc(p.hours)}</small>${p.note?'<small>'+esc(p.note)+'</small>':''}</div>
+    '<div class="stack"><p class="hint">Меняйте порядок стрелками. Он сохранится автоматически и будет одинаковым в списках сотрудников, наличии товаров и самовывозе.</p>'+
+    (db.points.map((p,i)=>`<section class="card pad stack" style="overflow-wrap:anywhere">
+      <div class="point-order"><h3>${esc(p.address)}</h3>
+        ${move(p,-1,i===0)}${move(p,1,i===db.points.length-1)}</div>
+      <div>${esc(p.name)}${p.metro?' · м. '+esc(p.metro):''}<small style="display:block">${esc(p.phone)} · ${esc(p.hours)}</small>${p.note?'<small>'+esc(p.note)+'</small>':''}</div>
       <div class="flex" style="flex-wrap:wrap">${btn('point:'+p.key,'Изменить','pencil')}
       ${p.map?`<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(p.map)}">Яндекс Карты</a>`:''}
       ${btn('remove-point:'+p.key,'Удалить','trash-2','flat')}</div>
@@ -972,12 +978,12 @@ function pointDialog(key,remove){
 }
 function editEmployee(id){
   const a=team.accounts.find(x=>x.id===id);
-  const body=field('Имя',input('name',a?.name,'required maxlength="90"'))+
+  const body=field('Роль',select('role',a?.role==='seller'?{...roleNames,seller:roleLabel('seller')}:roleNames,a?.role??'florist'))+
+    field('Имя',input('name',a?.name,'required maxlength="90"'))+
     field('Логин',input('login',a?.login,'required minlength="3" maxlength="64" autocomplete="off" autocapitalize="off"'))+
     field('Объект',select('shop',{'':'Без привязки',...team.shops},a?.shop||''))+
     '<small>Сотрудники видят заказы и наличие только своего объекта в пределах прав роли. Администраторы видят все объекты.</small>'+
     contactField(a?.telegramId)+
-    field('Роль',select('role',a?.role==='seller'?{...roleNames,seller:roleLabel('seller')}:roleNames,a?.role??'florist'))+
     field(a?'Новый пароль · оставьте пустым, чтобы сохранить текущий':'Пароль · от 12 символов',input('password','','type="password" minlength="12" maxlength="160" autocomplete="new-password" '+(a?'':'required')))+
     `<label class="flex"><input type="checkbox" name="enabled" ${!a||a.enabled?'checked':''}>Разрешить вход</label><small>Админ получает полный доступ, включая управление сотрудниками. После изменения доступа сотруднику нужно войти заново.</small>`;
   dialog(a?'Изменить доступ':'Добавить сотрудника','<div class="stack">'+body+'</div>','Сохранить',async v=>{
@@ -1242,6 +1248,19 @@ async function act(button){
   if(here==='staff'&&dirty&&['contact','employee','page','logout','refresh'].includes(a)){
     if(!confirm('Продолжить без сохранения прав?'))return;
     dirty=false
+  }
+  if(a==='move-point'&&db.user.admin){
+    busy=true;
+    try{
+      await api('points',{key:k,move:Number(arg),version:db.pointVersion});
+      await refresh();
+      const controls=$$('[data-act^="move-point:"]').filter(el=>el.dataset.act.split(':')[1]===k);
+      const next=controls.find(el=>!el.disabled&&el.dataset.act===button.dataset.act)||controls.find(el=>!el.disabled);
+      next?.focus({preventScroll:true});
+      next?.scrollIntoView({block:'nearest'});
+      notify('Порядок объектов сохранён')
+    }finally{busy=false}
+    return
   }
   if(['point','remove-point'].includes(a)&&db.user.admin)return pointDialog(k,a==='remove-point');
   if(a==='employee'&&db.user.admin)return editEmployee(k);
