@@ -1,4 +1,67 @@
 'use strict'
+
+// Storefront copy is plain text. The API only accepts image keys from this store.
+let shopDesign
+function shopContact(phone,label=phone){
+ return phone?`<a class="phone-link" href="tel:${phone.replace(/[^+0-9]/g,'')}">${esc(label)}</a>`:''
+}
+function publicSeller(b){
+ const name=[b.company,b.tax&&'УНП '+b.tax].filter(Boolean).join(' · ')
+ const lines=[b.address,b.registry,b.bank].filter(Boolean).map(s=>'<span>'+esc(s)+'</span>').join('')
+ const email=b.email?`<a href="mailto:${esc(b.email)}">${esc(b.email)}</a>`:''
+ return `<div class="seller custom-seller">${name?'<strong>'+esc(name)+'</strong>':''}${lines}${email}</div>`
+}
+function renderIdentity(b,asset){
+ if(!b)return
+ const changed=k=>b.changed.includes(k)
+ const setText=(selector,k)=>{if(changed(k)&&$(selector))$(selector).textContent=b[k]}
+ if(b.logo){
+   for(const link of document.querySelectorAll('.logo')){
+     const img=document.createElement('img')
+     img.alt=link.textContent.trim()||document.title;img.src=asset(b.logo)
+     link.classList.add('custom-logo');link.replaceChildren(img)
+   }
+   for(const icon of document.querySelectorAll('link[rel~=icon],link[rel=apple-touch-icon]')){
+     icon.removeAttribute('type');icon.removeAttribute('sizes');icon.href=asset(b.logo)
+   }
+   if($('#instagram .insta-status img'))$('#instagram .insta-status img').src=asset(b.logo)
+ }
+ const banner=$('.hero .banner')
+ if(banner&&(b.banner||b.mobileBanner)){
+   const original=banner.src, mobile=matchMedia('(max-width:760px)')
+   banner.removeAttribute('srcset')
+   function choose(){const key=mobile.matches&&b.mobileBanner||b.banner;banner.src=key?asset(key):original;banner.classList.toggle('custom-banner',!!key)}
+   choose();mobile.addEventListener('change',choose)
+ }
+ if(changed('headline')||changed('accent')){
+   const hero=get('hero-heading')
+   hero.replaceChildren(b.headline)
+   if(b.accent){const em=document.createElement('em');em.textContent=b.accent;hero.append(document.createElement('br'),em)}
+ }
+ if(changed('caption')){
+   const copy=$('.copy p');copy.replaceChildren()
+   b.caption.split('\n').forEach((line,i)=>{if(i)copy.append(document.createElement('br'));copy.append(line)})
+   copy.hidden=!b.caption
+ }
+ if(changed('cta'))$('.hero-actions .primary').firstChild.textContent=b.cta+' '
+ setText('.hero-actions .assist','finder')
+ setText('.hours','hours')
+ setText('#faq h2','faq')
+ document.querySelectorAll('.benefits button span').forEach((el,i)=>{
+   const a='benefit'+(i+1),n='note'+(i+1)
+   if(changed(a)||changed(n)){
+     const sub=document.createElement('small');sub.textContent=b[n]
+     el.replaceChildren(b[a],sub);el.closest('button').hidden=!b[a]&&!b[n]
+   }
+ })
+ document.querySelectorAll('#faq details').forEach((el,i)=>{
+   const q='question'+(i+1),a='answer'+(i+1)
+   if(changed(q))el.querySelector('summary').textContent=b[q]
+   if(changed(a))el.querySelector('p').textContent=b[a]
+   el.hidden=!b[q]||!b[a]
+ })
+}
+
 const $ = s=>document.querySelector(s)
 const get = id=>document.getElementById(id)
 const icon = name=>`<svg class="ico" aria-hidden="true"><use href="assets/icons.svg#${name}"/></svg>`
@@ -163,7 +226,7 @@ function pageState(){
       const props=[[tr('Состав','Flowers'),composition(p)],[widthLabel(p),metric(p.widthInfo)],[tr('Высота','Height'),metric(p.heightInfo)]]
       graph[1].additionalProperty=props.filter(([,v])=>v).map(([name,value])=>({'@type':'PropertyValue',name,value}))
       if(p.widthInfo)graph[1].size=p.widthInfo.size
-      graph[1].offers={'@type':'Offer',price:p.price.toFixed(2),priceCurrency:'BYN',url:target,seller:{'@type':'Organization',name:'ООО «Цикас»'}}
+      graph[1].offers={'@type':'Offer',price:p.price.toFixed(2),priceCurrency:'BYN',url:target,seller:{'@type':'Organization',name:shopDesign?.company??'ООО «Цикас»'}}
     }
     data.textContent=JSON.stringify({'@context':'https://schema.org','@graph':graph})
   }else if(onOriginal)data.textContent=data.dataset.initial
@@ -181,9 +244,12 @@ function pageState(){
 function updateCatalogTitle(){
   const c=category&&seoData.categories[category]
   const title=english&&category?translate(categories.find(v=>v[0]===category)?.[1]):c?.heading||'Каталог цветов'
-  get('heading').textContent=title
+  get('heading').textContent=!category&&shopDesign?.changed.includes('catalog')?shopDesign.catalog:title
   $('.hero').hidden=!!category
   const intro=get('category-text')
+  if(!category&&shopDesign?.changed.includes('intro')){
+    intro.hidden=!shopDesign.intro;intro.textContent=shopDesign.intro;return
+  }
   intro.hidden=!(c?.text||(!category&&seoData.text))
   intro.textContent=english?'Order flowers for delivery in Minsk or pick up your arrangement at any of our three stores.':c?.text||(!category&&seoData.text)||''
 }
@@ -287,9 +353,9 @@ function setInstagram(active){
   $('.insta-status').hidden=active
   $('.widget-off').hidden=!active
   if(!active)return
-  feed.innerHTML=`<span role="status">Загружаем публикации…</span><iframe id="profile" title="Публикации @1flowerby в Instagram" referrerpolicy="no-referrer" height="490" width="520" src="https://www.instagram.com/1flowerby/embed/"></iframe>`
+  feed.innerHTML=`<span role="status">Загружаем публикации…</span><iframe id="profile" title="Публикации @${esc(shopDesign?.instagram??'1flowerby')} в Instagram" referrerpolicy="no-referrer" height="490" width="520" src="https://www.instagram.com/${esc(shopDesign?.instagram??'1flowerby')}/embed/"></iframe>`
   profileTimer=setTimeout(()=>{
-    feed.innerHTML=`<a class="map-link" target="_blank" rel="noopener noreferrer" href="https://www.instagram.com/1flowerby/">Открыть публикации в Instagram ${icon('external-link')}</a>`
+    feed.innerHTML=`<a class="map-link" target="_blank" rel="noopener noreferrer" href="https://www.instagram.com/${esc(shopDesign?.instagram??'1flowerby')}/">Открыть публикации в Instagram ${icon('external-link')}</a>`
   },12000)
 }
 function social(){
@@ -589,7 +655,7 @@ function productInfo(p){
  <details class="care"><summary>${tr('Наличие и замены','Availability and substitutions')}</summary>
    ${p.stock?shops.map(({address:s},i)=>`<div class="product-charges"><span>${esc(translate(s))}</span><b>${availability[p.stock[i]]||availability.check}</b></div>`).join(''):''}
    <p>Флорист уточнит наличие цветов и согласует с вами возможные замены. Оттенки могут немного отличаться от фото.</p>
-   <a class="phone-link florist-link" href="tel:+375291650055">${icon('phone')}${tr('Уточнить наличие у флориста','Check with our florist')}</a>
+   ${shopContact(storePhone(),tr('Уточнить наличие у флориста','Check with our florist'))}
  </details>
  <details class="care"><summary>${tr('Самовывоз и подарки','Pickup and gifts')}</summary>
    <div class="details">
@@ -1209,13 +1275,14 @@ const payMethods={
   transfer:'Безналичный расчёт'
 }
 const payLogos='<img class="pay-logos" src="assets/payments.png" width="1050" height="63" alt="WEBPAY, Mastercard, Mastercard SecureCode, Visa, Verified by Visa, БЕЛКАРТ, БЕЛКАРТ ИнтернетПароль">'
+const storePhone=()=>shopDesign?.phone??'+375 29 165-00-55'
 const offerLink='<a class="privacy-link" href="./offer.html" target="_blank" rel="noopener">Проект публичной оферты</a>'
-const sellerInfo=`<div class="seller"><strong>ООО «Цикас» · УНП 190237218</strong>
+let sellerInfo=`<div class="seller"><strong>ООО «Цикас» · УНП 190237218</strong>
   <span>Минск, ул. Чкалова, 9, корп. 2</span>
   <span>Торговый реестр № 414207 от 03.05.2018</span>
   <a href="mailto:1flowerby@gmail.com">1flowerby@gmail.com</a>${offerLink}</div>`
 function about(key){
-  if(key==='menu')return head('1flower.by')+`<div class="p-scroll pad">${linkRow('catalog','layout-grid','Каталог цветов')+linkRow('delivery','truck','Доставка и оплата')+linkRow('shops','store','Магазины в Минске')+linkRow('service','gift','Открытка и фото')}<p>Ежедневно с 9:00 до 21:00</p><a class="phone-link" href="tel:+375291650055">${icon('phone')}+375 29 165-00-55</a><p class="hint">Тестовые заказы без оплаты и доставки.</p><a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">Политика обработки персональных данных</a>${sellerInfo}</div>`
+  if(key==='menu')return head('1flower.by')+`<div class="p-scroll pad">${linkRow('catalog','layout-grid','Каталог цветов')+linkRow('delivery','truck','Доставка и оплата')+linkRow('shops','store','Магазины в Минске')+linkRow('service','gift','Открытка и фото')}<p>${esc(shopDesign?.hours??'Ежедневно с 9:00 до 21:00')}</p>${shopContact(storePhone())}<p class="hint">Тестовые заказы без оплаты и доставки.</p><a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">Политика обработки персональных данных</a>${sellerInfo}</div>`
   if(key==='shops')return head('Магазины в Минске')+`<div class="p-scroll pad">
     ${branchCards()}${sellerInfo}</div>`
   if(key==='delivery')return head('Доставка и оплата')+`<div class="p-scroll pad info">
@@ -1232,7 +1299,7 @@ function about(key){
     <p>Для онлайн-оплаты через WEBPAY предусмотрены карты Visa, Mastercard и БЕЛКАРТ. Банк может запросить подтверждение через Verified by Visa, Mastercard SecureCode или БЕЛКАРТ ИнтернетПароль.</p>
     <p>В ЕРИП магазин ищут по коду услуги 4665391. Для оплаты нужен номер подтверждённого заказа.</p>
     <p><a class="privacy-link" href="./offer.html#payment" target="_blank" rel="noopener">Порядок оплаты, отмены и возврата</a></p>
-    <a class="phone-link" href="tel:+375291650055">${icon('phone')} +375 29 165-00-55</a></div>`
+    ${shopContact(storePhone())}</div>`
   return head('К вашему букету')+`<div class="p-scroll pad info"><h3>Бесплатная открытка</h3><p>При оформлении добавьте текст поздравления. Флорист подпишет открытку и вложит её в букет.</p><h3>Фото перед отправкой</h3><p>${tr('Перед отправкой пришлём фото готового букета. Скажите флористу, в какой мессенджер его отправить.','We send a photo before dispatch. Tell the florist which messenger to use.')}</p></div>`
 }
 const minsk=()=>new Date(new Date().toLocaleString('en-US',{timeZone:'Europe/Minsk'}))
@@ -1262,7 +1329,7 @@ function checkout(){
     <div class="switch row recipient-mode" role="group" aria-label="Как получить цветы"><button type="button" data-method="courier" aria-pressed="${!pick&&!other}">Мне</button><button type="button" data-method="surprise" aria-pressed="${other}">Другому человеку</button><button type="button" data-method="pickup" ${shops.length?"":"disabled"} aria-pressed="${pick}">Самовывоз</button></div>
     ${other?'<small>Для теста придумайте имя и телефон получателя.</small>':''}
     ${pick?`<label>Магазин в Минске<select name="shop" required>${shopOptions}</select></label><div id="pickup-map">${defaultShop?pickupInfo(defaultShop):tr('Нет общего пункта выдачи. Выберите курьера.','No shared pickup location. Choose delivery.')}</div>`:(other?check('ask','Уточнить адрес у получателя'):'')+(other&&order.ask?'':field('address','Адрес в Минске','Улица, дом, квартира'))}
-    ${other&&order.ask?`<p class="hint">${tr('До оплаты позвоните флористу. Согласуйте, что сказать получателю, и уточните стоимость после подтверждения адреса.','Call before payment to discuss what to tell the recipient and confirm the fee after checking the address.')} <a class="phone-link" href="tel:+375291650055">+375 29 165-00-55</a></p>`:''}
+    ${other&&order.ask?`<p class="hint">${tr('До оплаты позвоните флористу. Согласуйте, что сказать получателю, и уточните стоимость после подтверждения адреса.','Call before payment to discuss what to tell the recipient and confirm the fee after checking the address.')} ${shopContact(storePhone())}</p>`:''}
     <div class="when">
       <label>Дата<input type="date" name="date" required min="${iso(first)}" value="${esc(order.date)}"></label>
       ${select('time','Время',times)}
@@ -1370,7 +1437,7 @@ function readURL(){
     catalogAnchor=0
     if(location.hash==='#catalog')goCatalog()
     if(location.hash==='#instagram'&&get('branches').childElementCount){
-      get('instagram').scrollIntoView({block:'start'})
+      get('instagram')?.scrollIntoView({block:'start'})
       history.replaceState(null,'',hrefForCategory(category))
     }
     return
@@ -1574,6 +1641,32 @@ async function finish(e){
 
 }
 function start(data,names,view){
+  shopDesign=view.branding
+  if(shopDesign){
+    const b=shopDesign
+    sellerInfo=publicSeller(b)+offerLink
+    if(b.changed.includes('phone')||b.changed.includes('hours')){
+      for(const a of document.querySelectorAll('header .phone,footer a[href^="tel:"]')){
+        if(!b.phone){a.remove();continue}
+        a.href='tel:'+b.phone.replace(/[^+0-9]/g,'')
+        const span=a.querySelector('span')
+        if(span){const small=document.createElement('small');small.textContent=b.hours;span.replaceChildren(b.phone,small)}
+        else a.textContent=b.phone
+      }
+      const faq=document.querySelectorAll('#faq details')[1]?.querySelector('p')
+      if(faq)faq.textContent=faq.textContent.replace('+375 29 165-00-55',b.phone||'магазина')
+    }
+    if(b.changed.includes('instagram')){
+      if(!b.instagram)get('instagram')?.remove()
+      for(const a of document.querySelectorAll('a[href*="instagram.com/"]')){
+        if(!b.instagram)a.remove()
+        else a.href='https://www.instagram.com/'+b.instagram+'/'
+      }
+      for(const el of document.querySelectorAll('#instagram .contact-note,#instagram .insta-status p')){
+        for(const node of el.childNodes)if(node.nodeType===3)node.textContent=node.textContent.replace('@1flowerby','@'+b.instagram)
+      }
+    }
+  }
   document.addEventListener('error',e=>{
     const img=e.target
     if(img instanceof HTMLImageElement&&img.closest('.image,.mini,.suggestions,[data-gallery]')&&!img.dataset.fallback){
@@ -1643,6 +1736,7 @@ function start(data,names,view){
   if(location.hash||/\/products\/\d+\/$/.test(location.pathname))readURL()
   if(saved?.limit>20)limit=saved.limit
   render(false);social();analytics()
+  renderIdentity(shopDesign,key=>shopAPI+'/api/design/'+key)
   document.addEventListener('click',click)
   document.addEventListener('input',edit)
   document.addEventListener('change',e=>{if(e.target.name==='date'&&e.target.value)draw(true)})
@@ -1677,6 +1771,6 @@ function start(data,names,view){
 }
 Promise.all([fetch('./catalog.json?v=16').then(r=>r.json()),english?fetch('./assets/catalog-en.json?v=16').then(r=>r.json()).catch(()=>({})):{},loadShowcase()]).then(args=>start(...args)).catch(err=>{
   console.error(err)
-  get('products').innerHTML='<div class="empty"><p>Не удалось загрузить каталог.</p><a class="phone-link" href="tel:+375291650055">+375 29 165-00-55</a><p><a href="#" id="reload-catalog">Повторить загрузку</a></p></div>'
+  get('products').innerHTML='<div class="empty"><p>Не удалось загрузить каталог.</p><p><a href="#" id="reload-catalog">Повторить загрузку</a></p></div>'
   get('reload-catalog').onclick=e=>{e.preventDefault();location.reload()}
 })

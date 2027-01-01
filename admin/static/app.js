@@ -153,7 +153,7 @@ async function render(){
   ${can('catalog')?`  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+nav('review','flower-2')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}${db.user.admin?nav('trash','trash-2'):''}</div>
   <div class="nav-title">Подборки</div><div class="nav shortcuts">${btn('preset:sale','Акции','percent')}${btn('preset:noCat','Без категории <span class="badge">'+db.products.filter(p=>p.status==='active'&&!category(p).length).length+'</span>','folder') }${btn('preset:noFlower','Без отметок о цветах','flower-2')}${db.units?btn('preset:noRecipe','Нет норм расхода <span class="badge">'+db.products.filter(p=>!p.ingredients?.length).length+'</span>','list'):''}${btn('preset:review','Метки состава <span class="badge">'+db.products.filter(needsReview).length+'</span>','circle-alert')}</div>
 `:''}
-  <div class="nav-title">Управление</div><div class="nav">${db.user.admin?nav('stats','list')+nav('staff','circle-user-round')+nav('points','store')+nav('alerts','settings')+nav('log','history')+nav('config','settings'):btn('logout','Выйти','log-out')}</div>
+  <div class="nav-title">Управление</div><div class="nav">${db.user.admin?btn('branding','Витрина','images')+nav('stats','list')+nav('staff','circle-user-round')+nav('points','store')+nav('alerts','settings')+nav('log','history')+nav('config','settings'):btn('logout','Выйти','log-out')}</div>
   <div class="side-art"></div><div class="sidebar-foot">${db.user.admin?`<a href="${projectPath('/api/backup')}"  class="side-backup" download>${ic('database-backup')} Каталог в JSON</a>`:''}</div></aside>
   <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt=""><bdi class="ell">${esc(db.project.name)}</bdi></div><div class="desktop flex" id="head-tools"><span>${['items','photos','groups','terms','trash'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
   <div class="flex">${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> ${projectId?(db.project.published?'Витрина открыта':'Витрина закрыта'):'Витрина GitHub'}</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
@@ -1128,7 +1128,7 @@ async function telegram(){
 }
 function config(){
   $('#main').innerHTML=title('Настройки')+`<div class="settings">
-  <div class="card pad stack"><h3 class="flex">${ic('database')} Общий каталог</h3>
+  <div class="card pad stack">${btn('branding','Оформление и контакты витрины','images')}<h3 class="flex">${ic('database')} Общий каталог</h3>
   <div class="hint">${db.products.length} товаров<br>${projectId?esc(db.project.name):'Цены, акции, наличие и галереи обновляются на витрине GitHub после перезагрузки. Действующий магазин 1flower.by работает отдельно.'}</div>
   <h3 class="flex">${ic('file-spreadsheet')} Excel</h3>
   <p>Скачайте каталог, внесите правки в Excel и загрузите файл обратно. На листе «Рецептура» для каждого сорта или материала отведена отдельная строка. Ссылки на все снимки есть на листе «Фотографии». Для просмотра войдите в панель.</p>
@@ -1218,6 +1218,11 @@ function productHistory(id){
 async function act(button){
   const [a,k,arg]=button.dataset.act.split(':'),id=Number(k),p=byId?.get(id);
   if(a==='shopchat'&&db.user.admin&&!projectId)return editShopChat(k);
+  if(a==='branding'&&db.user.admin){
+    if(dirty&&!confirm('Перейти без сохранения изменений?'))return;
+    document.body.classList.remove('navopen');
+    return storefrontEditor()
+  }
   if(a==='projects'&&db.owner){
     document.body.classList.remove('navopen');
     if(dirty&&!confirm('Открыть проекты без сохранения изменений?'))return;
@@ -1434,7 +1439,7 @@ function projectForm(p){
    ${field('Описание витрины для поиска',area('description',p?.description,'maxlength="300"'))}
    ${field('Цвет витрины',input('color',p?.color||'#af2357','type="color"'))}
    ${p?.template==='full'?`<details class="stack"><summary>Соцсети и документы магазина</summary>
-     ${field('Профиль Instagram',input('instagram',p.links?.instagram,'placeholder="@profile" maxlength="31"'))}
+     <small>Профиль Instagram меняется в разделе «Витрина».</small>
      ${field('Политика обработки данных',input('privacy',p.links?.privacy,'type="url" placeholder="https://" maxlength="1024"'))}
      ${field('Публичная оферта',input('offer',p.links?.offer,'type="url" placeholder="https://" maxlength="1024"'))}
    </details>`:''}
@@ -1442,10 +1447,94 @@ function projectForm(p){
      <div class="hint">Посетители увидят активные товары, адреса и телефоны объектов. Сохранённые SEO-тексты карточек останутся прежними.</div>`:
      '<div class="hint">Товары, данные организации и SEO не копируются. Витрина останется закрытой до публикации.</div>'}
  </div>`,p?'Сохранить':'Создать и открыть',async data=>{
-   if(p?.template==='full')data.links={instagram:data.instagram,privacy:data.privacy,offer:data.offer};
+   if(p?.template==='full')data.links={instagram:p.links?.instagram,privacy:data.privacy,offer:data.offer};
    if(p)Object.assign(data,{id:p.id,version:p.version,published:!!data.published});
    const result=await api('projects',data);
    if(p){closeModal();await refresh();return projectDialog()}
    location.assign(panelHome(result.id))
  },{track:true});
+}
+
+async function storefrontEditor(){
+ const project=db.project, basic=project.template==='basic';
+ const {version,fields,defaults,images,limits}=await api('branding');
+ if(db?.project!==project)return;
+ const media={...images},pending={},uploads=new Map();
+ const text=(key,label,multi=false)=>{
+   const value=fields[key]??defaults[key]??'';
+   const attr='maxlength="'+limits[key]+'"'+(['headline','cta','finder','catalog'].includes(key)?' required':'');
+   return field(label,multi?area(key,value,attr):input(key,value,attr))
+ };
+ const pictureRow=(key,label,hint)=>`<div class="brand-image" data-image="${key}">
+   <div class="brand-preview">${ic('images')}</div>
+   <div><b>${label}</b><small>${hint}</small>
+   <div class="flex"><button type="button" class="btn" data-pick>Выбрать файл</button>
+     <button type="button" class="link" data-reset ${images[key]?'':'hidden'}>Сбросить</button>
+     <input type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div></div>`;
+ const block=(title,body,open=false)=>`<details class="design-block" ${open?'open':''}><summary>${title}</summary><div class="stack">${body}</div></details>`;
+ const hero=basic?text('headline','Заголовок')+text('intro','Текст над каталогом',true):
+   text('headline','Заголовок баннера')+text('accent','Вторая строка')+text('caption','Подзаголовок',true)+
+   text('cta','Кнопка каталога')+text('finder','Кнопка подбора')+text('catalog','Заголовок каталога')+text('intro','Текст под каталогом',true);
+ const extra=basic?'':block('Преимущества',[1,2,3].map(n=>text('benefit'+n,'Заголовок '+n)+text('note'+n,'Подпись')).join(''))+
+   block('Вопросы и ответы',text('faq','Заголовок раздела')+[1,2,3,4].map(n=>text('question'+n,'Вопрос '+n)+text('answer'+n,'Ответ',true)).join(''));
+ const body=`<div class="design-form"><p class="hint">Изменения будут видны на витрине «${esc(project.name)}» после сохранения и обновления страницы.</p>`+
+   block('Логотип и баннеры',pictureRow('logo','Логотип','PNG с прозрачным фоном или JPG, WebP')+
+     pictureRow('banner','Главный баннер','Горизонтальный, например 2050 × 760')+
+     pictureRow('mobileBanner','Баннер для телефона','Если не задан, используем главный баннер.')+
+     '<small>PNG, JPG или WebP до 8 МБ. Сброс возвращает оформление по умолчанию.</small>',true)+
+   block('Тексты главной страницы',hero)+extra+
+   block('Контакты',text('phone','Общий телефон')+text('email','Электронная почта')+text('hours','Часы работы')+text('instagram','Instagram · имя профиля')+
+   '<small>Телефоны и адреса точек самовывоза меняются в разделе «Объекты».</small>')+
+   block('Реквизиты организации',text('company','Юридическое наименование')+text('tax','УНП')+text('address','Юридический адрес',true)+text('registry','Сведения о регистрации',true)+text('bank','Банковские и другие публичные реквизиты',true)+
+   '<small>Данные публикуются на витрине. Тексты юридических документов редактируются отдельно.</small>')+'</div>';
+ dialog('Витрина · '+project.name,body,'Сохранить',async (data,form)=>{
+   await Promise.all(Object.values(pending));
+   const changes={};
+   for(const [k,v] of Object.entries(data))if(Object.hasOwn(limits,k)&&v.trim()!==(defaults[k]??''))changes[k]=v.trim();
+   for(const [key,file] of uploads){
+     const payload=new FormData();payload.set('image',file);
+     media[key]=(await api('branding-upload',payload)).key
+   }
+   if(!form.isConnected)return;
+   await api('branding',{fields:changes,images:media,version});
+   closeModal();notify('Витрина «'+project.name+'» сохранена')
+ },{track:true});
+ const form=modal.querySelector('form');
+ form.addEventListener('invalid',e=>{const box=e.target.closest('details');if(box)box.open=true},true);
+ for(const row of form.querySelectorAll('[data-image]')){
+   const key=row.dataset.image,preview=row.querySelector('.brand-preview'),picker=row.querySelector('input'),reset=row.querySelector('[data-reset]');
+   const empty=preview.innerHTML;
+   let generation=0;
+   async function show(blob,seq){
+     const src=URL.createObjectURL(blob),img=new Image();
+     img.src=src;img.alt='';
+     try{await img.decode();if(generation===seq)preview.replaceChildren(img)}
+     catch{throw Error('Не удалось открыть изображение. Проверьте файл.')}
+     finally{URL.revokeObjectURL(src)}
+   }
+   function showDefault(seq){
+     if((key==='logo'&&!projectId)||(key==='banner'&&!basic)){
+       panelFile('/api/branding-default/'+key).then(file=>show(file,seq)).catch(error)
+     }
+   }
+   if(media[key])panelFile('/api/branding-file/'+media[key]).then(file=>show(file,0)).catch(error);
+   else showDefault(0);
+   row.querySelector('[data-pick]').onclick=()=>picker.click();
+   reset.onclick=()=>{
+     generation++;delete pending[key];delete media[key];uploads.delete(key);
+     preview.innerHTML=empty;picker.value='';reset.hidden=true;dirty=true;showDefault(generation)
+   };
+   picker.onchange=()=>{
+     const file=picker.files[0];if(!file)return;
+     const seq=++generation;
+     pending[key]=(async()=>{
+       if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8388608)throw Error('Выберите PNG, JPG или WebP до 8 МБ.');
+       await show(file,seq);
+       if(generation!==seq)return;
+       uploads.set(key,file);reset.hidden=false;dirty=true;
+       form.querySelector('.err').textContent=''
+     })();
+     pending[key].catch(e=>{if(generation===seq){reset.hidden=false;error(e)}})
+   }
+ }
 }

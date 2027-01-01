@@ -1133,3 +1133,11 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
  .panel.typing .p-foot{padding-block:3px}
  .panel.typing #allFound:has(button){max-height:52px;overflow:auto}
 }
+
+header .logo.custom-logo,footer .logo.custom-logo{width:auto;max-width:clamp(110px,22vw,230px)}
+.logo.custom-logo img{display:block;width:auto;max-width:100%;height:62px;object-fit:contain}
+.hero .banner.custom-banner{left:0;width:100%;object-position:center}
+#hero-heading,.hero .copy,.custom-seller,.faq p,.contact-grid{overflow-wrap:anywhere}
+.custom-seller span,.faq details p{white-space:pre-line}
+.custom-seller:empty{display:none}
+@media(max-width:760px){header .logo.custom-logo{max-width:36vw}.logo.custom-logo img{height:42px}}
