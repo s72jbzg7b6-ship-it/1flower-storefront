@@ -44,7 +44,6 @@ function renderIdentity(b,asset){
    b.caption.split('\n').forEach((line,i)=>{if(i)copy.append(document.createElement('br'));copy.append(line)})
    copy.hidden=!b.caption
  }
- if(changed('cta'))$('.hero-actions .primary').firstChild.textContent=b.cta+' '
  setText('.hero-actions .assist','finder')
  setText('.hours','hours')
  setText('#faq h2','faq')
@@ -459,14 +458,12 @@ function revealChoice(row){
 function priceStrip(){
  const selected=([l,h])=>+filters.min===l&&+filters.max===h
  const budget=get('budget')
- // Keep focus, horizontal scroll and the switch transition across catalog updates.
- if(budget.querySelector('.delivery-toggle')){
+ // Keep focus and horizontal scroll across catalog updates.
+ if(budget.querySelector('.budget-list')){
    budget.querySelectorAll('[data-budget]').forEach((el,i)=>el.setAttribute('aria-pressed',String(selected(ranges[i]))))
-   budget.querySelector('.delivery-toggle').setAttribute('aria-checked',String(filters.delivered))
    return
  }
- budget.innerHTML=`<div class="budget-list"><span>BYN</span>${ranges.map(r=>`<button data-budget="${r}" aria-pressed="${selected(r)}">${rangeLabel(r).replace(' – ','–')}</button>`).join('')}</div>
- <button class="delivery-toggle" data-go="quote" role="switch" aria-checked="${filters.delivered}"><i></i>${tr('С доставкой','Include delivery')}</button>`
+ budget.innerHTML=`<div class="budget-list"><span>BYN</span>${ranges.map(r=>`<button data-budget="${r}" aria-pressed="${selected(r)}">${rangeLabel(r).replace(' – ','–')}</button>`).join('')}</div>`
 }
 function featureRow(list){
  return list.map(p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}"><img src="${cover(p)}" loading="lazy" decoding="async" width="160" height="160" alt="${esc(p.title)}"><span>№${esc(p.number)}</span><b>${productMoney(p.price)}</b></a>`).join('')
@@ -902,8 +899,7 @@ function analytics(){
   },true)
   visit()
 }
-let backupCatalog=false
-const backupNotice=()=>tr('Цены и наличие могли измениться. Для оформления заказа обновите каталог.','Prices and availability may have changed. Refresh the catalog to check out.')
+let backupCatalog=false, catalogCheck
 function applyShowcase({changes,albums,points}){
  setPoints(points||[])
  let bagChanged=false
@@ -1205,7 +1201,7 @@ function bag(){
     <div class="bag-estimate"><div><span>${tr('С курьером по Минску','Minsk delivery')}</span><b>${money(withCourier(total()))}</b></div><div><span>${tr('Самовывоз','Pickup')}</span><b>${money(total())}</b></div></div>
     <button class="morelink"  data-go="catalog">${icon('plus')} Продолжить покупку</button>
     <p class="hint">Состав тестового заказа увидит администратор. Оплаты и доставки нет.</p>
-    </div>`+foot(backupCatalog?`<p class="hint">${backupNotice()}</p>`+next('refresh-cart',tr('Обновить каталог','Refresh catalog')):`<div class="summary"><span>${items(qty())}</span><b>${money(total())}</b></div>`+next('checkout','Перейти к оформлению'))
+    </div>`+foot(`<div class="summary"><span>${items(qty())}</span><b>${money(total())}</b></div>`+next('checkout','Перейти к оформлению'))
 }
 function searchPanel(){
   return head('Поиск')+`<div class="search-input row">${icon('search')}<input id="find" type="search" maxlength="80" autocomplete="off" placeholder="Название, цветок или номер" aria-label="Поиск" enterkeyhint="search" value="${esc(searchTerm)}"></div><div class="p-scroll pad" id="matches"></div><div id="allFound"></div>`
@@ -1612,11 +1608,10 @@ function dispatch(go,el){
       get('products').children[first]?.querySelector('a')?.focus({preventScroll:true});break
     }
     case 'forget':seen=[];get('seen').replaceChildren();get('seen').hidden=true;break
-    case 'reload-catalog':location.reload();break
+    case 'checkout':return beginCheckout(el)
     case 'refresh-cart':
       history.replaceState(null,'',baseURL.href+'#cart')
       location.reload();break
-    case 'quote':filters.delivered=!filters.delivered;render();break
     case 'more-species':
       el.setAttribute('aria-expanded',String(el.getAttribute('aria-expanded')!=='true'))
       findFlower()
@@ -1813,6 +1808,37 @@ function installCatalog(data,names,view){
   if(!backupCatalog&&(bagChanged||favorites.length!==liked?.length))save()
   return bagChanged
 }
+// Share the background request with checkout. Retry on demand after a failed request.
+function checkCatalog(request){
+  catalogCheck=request.then(async view=>{
+    if(!view)return
+    const [data,names]=await initialStore
+    const checkout=panel.querySelector('[data-go="checkout"][aria-busy="true"]')
+    refreshCatalog(data,names,view)
+    if(checkout&&current==='cart'&&qty()&&!cartNotice)openPanel('checkout')
+  }).catch(console.error).finally(()=>{catalogCheck=null})
+}
+async function beginCheckout(button){
+  if(!backupCatalog)return openPanel('checkout')
+  button.disabled=true
+  button.setAttribute('aria-busy','true')
+  if(!catalogCheck)checkCatalog(readShowcase(shopAPI+'/api/showcase'))
+  await catalogCheck
+  if(!button.isConnected)return
+  button.disabled=false
+  button.removeAttribute('aria-busy')
+  if(backupCatalog){
+    let error=get('checkout-error')
+    if(!error){
+      error=document.createElement('p')
+      error.id='checkout-error'
+      error.className='hint'
+      error.setAttribute('role','alert')
+      button.before(error)
+    }
+    error.textContent=tr('Нет связи с магазином. Попробуйте ещё раз.','Cannot reach the store. Please try again.')
+  }
+}
 function refreshCatalog(data,names,view){
   const before=total()
   backupCatalog=false
@@ -1884,15 +1910,6 @@ function start(data,names,view){
     warn.textContent=tr('Товар недоступен. Выберите другой букет.','Product unavailable. Please choose another bouquet.')
     warn.hidden=false
   }else if(cartNotice){warn.textContent=cartNotice;warn.hidden=false}
-  if(backupCatalog){
-    warn.textContent=(warn.hidden?'':warn.textContent+' ')+backupNotice()+' '
-    const retry=document.createElement('button')
-    retry.type='button'
-    retry.dataset.go='reload-catalog'
-    retry.textContent=tr('Обновить каталог','Refresh catalog')
-    warn.append(retry)
-    warn.hidden=false
-  }
   const route=location.pathname.match(/\/catalog\/([a-z-]+)\/$/)
   if(route)category=+Object.keys(slugs).find(k=>slugs[k]===route[1])||0
   const saved=history.state?.selection
@@ -1961,9 +1978,7 @@ initialStore.then(([data,names,{view,live}])=>{
   backupCatalog=!!live
   // The initial render mutates product records. Keep originals for the live update.
   start(live?JSON.parse(JSON.stringify(data)):data,names,view)
-  if(live)live.then(fresh=>{
-    if(fresh)refreshCatalog(data,names,fresh)
-  }).catch(console.error)
+  if(live)checkCatalog(live)
 }).catch(err=>{
   console.error(err)
   get('products').innerHTML='<div class="empty"><p>Не удалось загрузить каталог.</p><p><a href="#" id="reload-catalog">Повторить загрузку</a></p></div>'

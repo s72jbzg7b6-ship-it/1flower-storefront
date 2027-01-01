@@ -294,7 +294,6 @@ WEBPAY, Mastercard, Mastercard SecureCode, Visa, Verified by Visa, БЕЛКАР�
 Разрешить подсчёт просмотров, кликов и действий с корзиной? Сервер за рубежом может получить ваш IP. Витрина работает и без статистики.|Allow us to count views, clicks and cart activity? A server abroad may receive your IP address. Declining does not limit the store.
 Разрешить|Allow
 Отказаться|Decline
-В каталог|Browse flowers
 Подобрать букет|Find a bouquet
 Доставка от 150 BYN бесплатно.|Free delivery from BYN 150.
 Самовывоз из трёх салонов.|Pick up at any of our three stores.
