@@ -1476,6 +1476,9 @@ function photoTransition(){
   background.onfinish=finish
   return true
 }
+// A direct link has no preceding grid interaction. Keep the slide, but
+// shorten its travel time only on the first mobile product render.
+let openingLink=false
 function draw(keep=false){
   const scroll=keep?$('.p-scroll')?.scrollTop||0:0
   const expanded=keep?[...panel.querySelectorAll('.product-text details')].map(el=>el.open):[]
@@ -1485,7 +1488,7 @@ function draw(keep=false){
   if(!keep)panel.scrollTop=0
   if(!panel.open){
     panel.showModal()
-    if(current.startsWith('product-')&&mobileSheet())moveSheet(panel.offsetHeight,0,340,'cubic-bezier(.22,.75,.22,1)')
+    if(current.startsWith('product-')&&mobileSheet())moveSheet(panel.offsetHeight,0,openingLink?110:340,'cubic-bezier(.22,.75,.22,1)')
     else moveSheet(12,0,200,'ease-out',null,true)
   }
   panel.querySelectorAll('.product-text details').forEach((el,i)=>{if(expanded[i])el.open=true})
@@ -1905,7 +1908,10 @@ function start(data,names,view){
     <p>Разрешить подсчёт просмотров, кликов и действий с корзиной? Сервер за рубежом может получить ваш IP. Витрина работает и без статистики. <a href="./privacy.html#stats" target="_blank" rel="noopener">Подробнее</a></p>
     <div><button data-stats="no">Отказаться</button><button data-stats="yes">Разрешить</button></div></section>`)
   $('footer .legal-line').insertAdjacentHTML('beforebegin','<section class="shop-info">'+sellerInfo+'<div><a class="privacy-link" href="./offer.html#payment">Способы оплаты и возврат</a>'+payLogos+'</div></section>')
-  if(location.hash||/\/products\/\d+\/$/.test(location.pathname))readURL()
+  if(location.hash||/\/products\/\d+\/$/.test(location.pathname)){
+    openingLink=true
+    try{readURL()}finally{openingLink=false}
+  }
   if(!deferBackdrop())restoreBanner()
   else{
     const wide=matchMedia('(min-width:761px)')
@@ -1950,6 +1956,7 @@ function start(data,names,view){
 // On wide screens the banner is visible behind the product dialog.
 if(matchMedia("(min-width:761px)").matches)restoreBanner()
 
+if(matchMedia('(max-width:760px)').matches&&typeof warmProductPhoto==='function')warmProductPhoto()
 initialStore.then(([data,names,{view,live}])=>{
   backupCatalog=!!live
   // The initial render mutates product records. Keep originals for the live update.

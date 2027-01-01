@@ -5,7 +5,7 @@ const shopAPI=location.hostname==='127.0.0.1'?location.origin:'https://oneflower
 async function readShowcase(url,controller=new AbortController(),cache='no-store',onHeaders){
  const timer=setTimeout(()=>controller.abort(),6000)
  try{
-   const r=await fetch(url,{credentials:'omit',cache,referrerPolicy:'no-referrer',signal:controller.signal})
+   const r=await fetch(url,{credentials:'omit',cache,priority:cache==='no-store'?'high':'auto',referrerPolicy:'no-referrer',signal:controller.signal})
    if(!r.ok)throw Error('Showcase HTTP '+r.status)
    onHeaders?.()
    const view=await r.json()
@@ -49,7 +49,7 @@ async function storefrontData(){
 }
 // Warm the static photo in parallel with live visibility and price checks.
 // Keep the shared product shell free of per-item content.
-if(document.currentScript?.hasAttribute('data-catalog')){
+function warmProductPhoto(){
  const id=location.pathname.match(/\/products\/(\d+)\/$/)?.[1]
  if(id&&!location.hash&&!navigator.connection?.saveData){
    const hint=document.createElement('link')
@@ -61,6 +61,8 @@ if(document.currentScript?.hasAttribute('data-catalog')){
  }
 }
 const initialStore=document.currentScript?.hasAttribute('data-catalog')?storefrontData():null
+// Mobile waits for the application script before competing for bandwidth.
+if(initialStore&&matchMedia('(min-width:761px)').matches)warmProductPhoto()
 initialStore?.catch(()=>{}) // app.js renders a retry action on failure
 
 const messages=new Map(`Не удалось загрузить каталог.|Unable to load the catalog.

@@ -62,7 +62,7 @@ def make(path,seo,ld,links='',key=None):
  html=html.replace('  <link rel="icon" href="./assets/flower-32.png"',st+'  <link rel="icon" href="./assets/flower-32.png"')
  html=re.sub(r'<noscript>.*?</noscript>','<noscript>'+links+'</noscript>',html,flags=re.S)
  if path:
-  html=html.replace('<base href="./">','<base href="../../">').replace('class="hero"','class="hero" hidden').replace('h1 id="hero-heading"','div id="hero-heading"').replace('</em></h1>','</em></div>').replace('fetchpriority="high"', 'loading="lazy"')
+  html=html.replace('<base href="./">','<base href="../../">').replace('class="hero"','class="hero" hidden').replace('h1 id="hero-heading"','div id="hero-heading"').replace('</em></h1>','</em></div>').replace('alt="" fetchpriority="high"', 'alt="" loading="lazy"')
  if key:
   # Only warm the first row. Live data still controls which items can appear.
   snapshot=json.loads((site/'assets/showcase.json').read_text())
@@ -72,7 +72,8 @@ def make(path,seo,ld,links='',key=None):
    tags=snapshot['changes'].get(pid,{}).get('tags') or p['tags']
    if p['id'] in snapshot['removed'] or key not in tags:continue
    if not snapshot['albums'].get(pid) and (site/f'thumbs/{pid}.webp').exists():
-    first.append(f'  <link rel="preload" as="image" href="thumbs/{pid}.webp" fetchpriority="high">')
+    media=' media="(min-width:761px)"' if first else ''
+    first.append(f'  <link rel="preload" as="image"{media} href="thumbs/{pid}.webp" fetchpriority="high">')
    if len(first)==2:break
   html=re.sub(r'  <link rel="preload" as="image" imagesrcset=.*?>', '\n'.join(first), html)
   html=html.replace('<h2 id="heading">Каталог цветов</h2>',f'<h1 id="heading">{heading}</h1>').replace('<p class="category-text" id="category-text" hidden></p>',f'<p class="category-text" id="category-text">{escape(seo["text"])}</p>')
