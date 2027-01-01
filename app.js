@@ -585,9 +585,18 @@ function productInfo(p){
  const care=woody?tr('Держите хвою вдали от батарей, открытого огня и прямого солнца. Если в основе есть флористическая губка, поддерживайте её влажной.','Keep evergreens out of direct sun and away from heaters and flames. If the base contains floral foam, keep it moist.'):box?tr('Держите композицию вдали от батарей и солнца. Если внутри есть флористическая губка, понемногу добавляйте воду прямо на неё.','Keep away from heat and sun. If there is floral foam inside, gently add water directly to the foam.'):
  tr('Подрежьте стебли перед тем, как поставить букет в чистую вазу. Уберите листья ниже уровня воды. Меняйте воду ежедневно.','Trim stems before placing them in a clean vase. Remove submerged leaves and change the water daily.')
  const availability={today:tr('Сегодня','Today'),order:tr('Под заказ','By order'),check:tr('Уточнить','Check first'),pause:tr('Недоступно','Unavailable')}
- return `<div class="product-charges"><span>${tr('С доставкой по Минску','With Minsk delivery')}</span><b>${money(withCourier(p.price))}</b></div>
- ${p.minutes?`<p class="facts">${tr('Сборка','Preparation')} ${esc(p.minutes)} ${tr('мин','min')}</p>`:''}
- ${p.stock?`<details class="care"><summary>${tr('Наличие в салонах','Store availability')}</summary>${shops.map(({address:s},i)=>`<div class="product-charges"><span>${esc(translate(s))}</span><b>${availability[p.stock[i]]}</b></div>`).join('')}</details>`:''}
+ return `${p.minutes?`<p class="facts">${tr('Сборка','Preparation')} ${esc(p.minutes)} ${tr('мин','min')}</p>`:''}
+ <details class="care"><summary>${tr('Наличие и замены','Availability and substitutions')}</summary>
+   ${p.stock?shops.map(({address:s},i)=>`<div class="product-charges"><span>${esc(translate(s))}</span><b>${availability[p.stock[i]]||availability.check}</b></div>`).join(''):''}
+   <p>Флорист уточнит наличие цветов и согласует с вами возможные замены. Оттенки могут немного отличаться от фото.</p>
+   <a class="phone-link florist-link" href="tel:+375291650055">${icon('phone')}${tr('Уточнить наличие у флориста','Check with our florist')}</a>
+ </details>
+ <details class="care"><summary>${tr('Самовывоз и подарки','Pickup and gifts')}</summary>
+   <div class="details">
+     ${linkRow('shops','store','Самовывоз')}
+     ${linkRow('service','mail','Открытка и фото букета в подарок')}
+   </div>
+ </details>
  <details class="care"><summary>${tr('Как ухаживать за цветами','Flower care')}</summary><p>${care}</p></details>
 `
 }
@@ -1088,18 +1097,12 @@ function product(p){
           </div>
           ${specifications(p)}
           ${p.about?`<p>${esc(p.about)}</p>`:''}
-          <div class="details">
-            ${linkRow('shops','store','Самовывоз')}
-            ${linkRow('service','mail','Открытка и фото букета в подарок')}
-          </div>
-          <p>Флорист уточнит наличие цветов и согласует с вами возможные замены. Оттенки могут немного отличаться от фото.</p>
-          <a class="phone-link florist-link" href="tel:+375291650055">${icon('phone')}${tr('Уточнить наличие у флориста','Check with our florist')}</a>
           ${productInfo(p)}
+          ${alternatives(p)}
         </div>
       </div>
       ${foot(n?control(p)+next('cart','Корзина · '+money(total())):`<button class="primary wide" data-add="${p.id}">${icon('shopping-bag')} Добавить · ${money(p.price)}</button>`)}
     </div>
-    ${alternatives(p)}
   </div>`
 }
 const compact=p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}" class="mini"><img src="${cover(p)}" alt=""><span><small>${esc(p.name)}</small>${esc(p.title)}<strong>${money(p.price)}</strong></span></a>`
@@ -1319,10 +1322,12 @@ panel.addEventListener('focusin',()=>requestAnimationFrame(fitKeyboard))
 panel.addEventListener('focusout',()=>requestAnimationFrame(fitKeyboard))
 function draw(keep=false){
   const scroll=keep?$('.p-scroll')?.scrollTop||0:0
+  const expanded=keep?[...panel.querySelectorAll('.product-text details')].map(el=>el.open):[]
   const detailsScroll=keep?$('.product-text')?.scrollTop||0:0
   panel.className='panel '+current.split('-')[0]+'-panel'
   panel.innerHTML=renderPanel()
   if(!panel.open)panel.showModal()
+  panel.querySelectorAll('.product-text details').forEach((el,i)=>{if(expanded[i])el.open=true})
   bindRelated()
   const photo=panel.querySelector('.full-photo')
   if(photo){

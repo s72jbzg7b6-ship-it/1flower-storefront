@@ -915,7 +915,7 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
  box-shadow:0 2px 12px #29102020
 }
 .turn-product{width:46px;height:46px;pointer-events:auto}
-.turn-product:disabled{opacity:.48;cursor:default}
+.turn-product:disabled{visibility:hidden}
 .turn-product .ico{width:25px;height:25px}
 .product-position{position:absolute;top:17px;left:71px;font-size:13px;font-weight:550;line-height:36px;padding:0 14px;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:default}
 @media(hover:hover){
@@ -936,13 +936,9 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
 }
 
 /* A single native scroll area supports touch and trackpad gestures. */
-.alternatives{
- --shown:3;--rail-gap:18px;--rail-image:clamp(112px,16dvh,144px);
- display:flex;align-items:center;gap:20px;flex:none;min-width:0;
- padding:14px 22px;border-top:1px solid var(--line);background:var(--soft)
-}
-.alternatives-label{flex:none;width:156px}
-.alternatives-label output{display:block;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;margin:4px 0 11px}
+.alternatives{--shown:3;--rail-gap:12px;margin:18px 0 8px}
+.alternatives-label{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.alternatives-label output{margin-left:auto;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 .related-controls{display:flex;gap:9px}
 .related-controls button{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);color:var(--wine);background:var(--paper)}
 .related-controls button:disabled{opacity:.42}
@@ -959,47 +955,15 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
 .alternatives .suggestions{user-select:none;-webkit-user-select:none}
 .alternatives .dragging{scroll-snap-type:none}
 .alternatives .dragging a{cursor:grabbing}
-.alternatives a{display:flex;align-items:center;min-width:0;gap:12px;border-radius:12px;scroll-snap-align:start}
+.alternatives a{display:flex;flex-direction:column;min-width:0;gap:6px;border-radius:12px;scroll-snap-align:start}
 .alternatives a:focus-visible{outline-offset:-2px}
-.alternatives a>div{min-width:0}
-.alternatives img{flex:none;width:var(--rail-image);height:var(--rail-image);margin:0}
-.suggestions .similar-name{display:-webkit-box;overflow:hidden;-webkit-line-clamp:3;-webkit-box-orient:vertical;font-size:14px;line-height:1.28;color:var(--ink);margin:4px 0 6px}
-.alternatives b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}
-@media(min-width:761px) and (max-width:1120px){
- .alternatives{--shown:2;--rail-gap:14px;--rail-image:clamp(106px,14vw,136px);gap:16px;padding-inline:16px}
- .alternatives a{gap:10px}
- .alternatives-label{width:118px}
- .alternatives h3 span{display:none}
-}
-@media(max-width:760px){
- .alternatives{--shown:2;--rail-gap:10px;gap:14px;padding:10px 14px 8px}
- .alternatives-label{width:85px}
+.alternatives img{width:100%;height:auto;margin:0}
+.alternatives .suggestions a span,.alternatives h3 span{display:none}
+.alternatives b{display:block;text-align:center;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+@media(max-width:499px),(min-width:761px) and (max-width:1120px){
+ .alternatives{--shown:2}
+ .alternatives-label{gap:6px}
  .alternatives h3{font-size:15px}
- .alternatives h3 span,.alternatives .suggestions a span{display:none}
- .alternatives-label output{font-size:12px;margin:3px 0 9px}
- .related-controls{gap:7px}
- .related-controls button{width:39px;height:39px}
- .alternatives a{flex-direction:column;gap:4px}
- .alternatives img{width:100%;height:clamp(76px,11.8dvh,118px);border-radius:11px}
- .alternatives b{font-size:13px;line-height:1.3}
-}
-@media(min-width:500px) and (max-width:760px){.alternatives{--shown:3}}
-@media(max-width:365px){
- .alternatives{--rail-gap:8px;gap:10px;padding-inline:10px}
- .alternatives b{font-size:12px}
-}
-@media(max-height:550px){
- .alternatives{--rail-image:68px;padding-block:6px}
- .alternatives-label{width:100px}
- .alternatives h3,.alternatives .suggestions .similar-name{display:none}
- .alternatives-label output{margin:0 0 3px}
- .alternatives a{gap:6px}
- .alternatives img{height:var(--rail-image)}
-}
-@media(max-height:550px) and (min-width:560px) and (max-width:760px){
- .alternatives a{flex-direction:row;justify-content:center}
- .alternatives img{width:64px;height:64px}
- .alternatives b{font-size:12px}
 }
 
 /* Touch layout */
@@ -1054,7 +1018,6 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
  .product-price{gap:4px 8px}
  .product-price .linkrow{min-height:40px}
  .related-controls button{width:42px;height:42px}
- .alternatives-label{width:91px}
  .faq summary{min-height:48px}
  .legal-line a,.benefits button{display:flex;align-items:center;min-height:44px}
 }
@@ -1092,7 +1055,6 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
  .copy p{max-width:57%}
  nav.mob button{font-size:11px}
  .panel .step button{width:38px}
- .alternatives{gap:8px}
 }
 @media(max-height:650px) and (max-width:545px){
  .copy{padding-block:13px 6px}
@@ -1102,10 +1064,6 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
  .product .product-line{min-height:34px}
  .product #dialogTitle{font-size:20px}
  .product .bigprice{font-size:20px}
- .alternatives{padding-block:6px}
- .alternatives img{height:68px}
- .alternatives-label output{margin:0 0 3px}
- .alternatives h3{font-size:14px}
 }
 /* Side-by-side detail view on short landscape screens. */
 @media(min-width:560px) and (max-width:760px) and (max-height:550px){
