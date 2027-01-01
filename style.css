@@ -440,7 +440,6 @@ a.contact-note,.branch h3 a:hover,.legal-line a:hover,.top .social-link{color:va
 .rating-stars{fill:currentColor}
 .rating-source{grid-column:1/-1;text-align:center;font-size:12px}
 .shop-rating:hover{box-shadow:0 0 0 1px var(--wine)}
-.ratings-checked:not(:empty){display:block;font-size:13px;color:var(--muted);margin:14px 0 2px;line-height:1.45}
 .map-link,.admin-link{display:inline-flex;gap:7px;align-items:center;justify-content:center;min-height:42px;font-size:14px;font-weight:550;color:var(--wine);padding:10px 15px;background:var(--pink);border-radius:30px}
 .map-link .ico{width:16px;height:16px}
 .map-link:hover,.legal-line .admin-link:hover{background:var(--wine);color:white}
@@ -584,7 +583,7 @@ header::before{content:"";position:absolute;inset:auto 0 100%;height:100vh;backg
 [data-theme=dark] :is(.top,.branch,.searchbox,.round,.over .round,.p-head .round,.image,.full-photo,.search-input,.tags button,.notice,.linkrow:hover,.options button,.benefits,.chip,input,select,textarea,.p-scroll input:not([type=checkbox]),.privacy-check){background:var(--surface);color:var(--ink);border-color:var(--line)}
 [data-theme=dark] :is(.primary,.chip[aria-pressed=true],.in-bag i,.tools i,button i[data-count]){background:#c03167;color:#fff}
 [data-theme=dark] :is(.switch button,.options button)[aria-pressed=true]{background:var(--pink);color:var(--wine);border-color:var(--wine)}
-[data-theme=dark] :is(.p-scroll p,.copy p,.empty p,small,.contact-note,.demo,.seller,.legal-line,.branch small,.privacy-check,.tags button,.category-text,.map-link,.ratings-checked,.contact-grid h2){color:var(--muted)}
+[data-theme=dark] :is(.p-scroll p,.copy p,.empty p,small,.contact-note,.demo,.seller,.legal-line,.branch small,.privacy-check,.tags button,.category-text,.map-link,.contact-grid h2){color:var(--muted)}
 [data-theme=dark] :is(.map-link,.privacy-link,.legal-line a,.wordmark,.step,.add,.linkrow:hover,.fav.loved,.top .social-link,.contact-note a,.privacy-error){color:var(--wine)}
 [data-theme=dark] .hero{background:#331e2b}
 [data-theme=dark] .hero:after{background:linear-gradient(90deg,#311d29 0%,#311d29eb 32%,#311d2950 62%,transparent)}

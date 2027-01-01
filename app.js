@@ -320,10 +320,6 @@ function badge(id,address){
     <span class="rating-source">${tr('Рейтинг в Яндексе','Yandex rating')}</span>
   </a>`
 }
-function checkedLabel(){
-  const dates=shops.map(shop=>ratings[shop.org]?.date)
-  return dates[0]&&dates.every(d=>d===dates[0])?'Рейтинги Яндекса проверены '+dates[0]:''
-}
 function loadRatings(){return fetch('assets/ratings.json',{cache:'no-cache'}).then(r=>r.json()).then(data=>{
   for(const {address,org:id} of shops){
     const row=data[id]
@@ -332,7 +328,6 @@ function loadRatings(){return fetch('assets/ratings.json',{cache:'no-cache'}).th
     for(const link of document.querySelectorAll(`[data-review="${id}"]`))link.outerHTML=badge(id,address)
   }
   get('branches').innerHTML=branchCards()
-  for(const line of document.querySelectorAll('.ratings-checked'))line.textContent=checkedLabel()
 }).catch(()=>{})}
 function branchCards(){
   if(!shops.length)return '<p>'+tr('Самовывоз временно недоступен.','Pickup is temporarily unavailable.')+'</p>'
@@ -351,7 +346,7 @@ function branchCards(){
       </div>
     </article>`
   }).join('')
-  return `<div class="branches">${cards}</div><small class="ratings-checked">${checkedLabel()}</small>`
+  return `<div class="branches">${cards}</div>`
 }
 let profileTimer
 function setInstagram(active){

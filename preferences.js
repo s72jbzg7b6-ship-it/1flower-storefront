@@ -276,7 +276,7 @@ function translate(value){
     .replace('До бесплатной доставки ещё','Free delivery in another').replace('Доставка по Минску','Minsk delivery')
     .replace('Добавить ','Add ').replace(' в корзину',' to cart').replace('Добавить ·','Add ·')
     .replace('В корзине','In cart').replace('Корзина ·','Cart ·').replace('Яндекс Карты','Yandex Maps')
-    .replace('Рейтинги Яндекса проверены','Yandex ratings checked').replace('Открыть отзывы','Open reviews')
+    .replace('Открыть отзывы','Open reviews')
     .replace('Оценка в Яндексе','Yandex rating').replace(' из 5',' out of 5')
     .replace(/\b(\d+) (января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря) (\d+) г\./,(_,d,m,y)=>d+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']['января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split(' ').indexOf(m)]+' '+y)
     .replace(/(?:^| )[Дд]о (\d)/,' up to $1').replace(/^[Оо]т (\d)/,'From $1')
