@@ -561,7 +561,7 @@ function alternatives(p){
    <div class="related-controls">${arrow(-1,tr('Предыдущие товары','Previous items'))}${arrow(1,tr('Следующие товары','Next items'))}</div>
  </div>
  <div class="suggestions" id="related-list" data-for="${p.id}">${similar.map((x,i)=>`<a href="${hrefForProduct(x.id)}" data-go="product-${x.id}" title="${esc(x.title)}" aria-label="${esc(x.title)} №${esc(x.number)}, ${money(x.price)}">
- <img src="${cover(x)}" loading="${i<3?'eager':'lazy'}" decoding="async" width="160" height="160" alt="">
+ <img data-later="${cover(x)}" decoding="async" width="160" height="160" alt="">
  <div><span>№${esc(x.number)}${x.widthInfo?' · '+x.widthInfo.size:''}</span><span class="similar-name">${esc(x.title)}</span><b>${productMoney(x.price)}</b></div></a>`).join('')}</div></section>`
 }
 // Preserve the first visible match through quantity edits and a trip into a
@@ -772,7 +772,7 @@ function card(p,i){
   const amount=quote(p)
   return `<article class="card" role="listitem">
     <a class="open" href="${hrefForProduct(p.id)}" data-go="product-${p.id}">
-      <div class="image"><img width="560" height="560" ${first||current==='favorites'?'src':'data-src'}="${cover(p)}" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${first?'eager':'lazy'}" decoding="async">
+      <div class="image"><img width="560" height="560" ${first||current==='favorites'?'src':'data-src'}="${cover(p)}" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${first?'eager':'lazy'}" fetchpriority="${i===0?'high':'auto'}" decoding="async">
         <span class="flag" data-stock="${badge.state}">${badge.label}</span>
         ${p.regular?`<span class="flag discount">−${Math.round(100*(1-p.price/p.regular))}%</span>`:''}
       </div>
@@ -975,7 +975,7 @@ function panelState(depth){
 }
 function galleryView(p,zoom=false){
   const photos=photoList(p),index=Math.min(photoIndex.get(p.id)||0,photos.length-1)
-  const image=src=>`<img class="slide-image" ${src===photos[index]?'fetchpriority="high"':'loading="lazy" fetchpriority="low"'} src="${src}" draggable="false" alt="${esc(p.alt||p.title+' №'+p.number)}">`
+  const image=src=>`<img class="slide-image" ${src===photos[index]?'fetchpriority="high" src':'data-later'}="${src}" draggable="false" alt="${esc(p.alt||p.title+' №'+p.number)}">`
   const enlarge=(src,i)=>`<button class="enlarge" data-photo="${i}" aria-current="${i===index}" data-go="zoom-${p.id}" aria-label="Увеличить фотографию">
     ${image(src)}<span class="round">${icon('zoom-in')}</span></button>`
   const content=zoom?image(photos[index]):photos.length>1
@@ -987,7 +987,35 @@ function galleryView(p,zoom=false){
   return `<div class="${zoom?'zoom-gallery':'full-photo'}" data-gallery="${p.id}">
     ${content}${controls}</div>`
 }
+// Native lazy loading may request every horizontal slide immediately.
+let detailImages
+function revealImage(img){
+ if(!img?.dataset.later)return
+ img.src=img.dataset.later
+ delete img.dataset.later
+ detailImages?.unobserve(img)
+}
+function watchDetails(){
+ detailImages?.disconnect()
+ const waiting=panel.querySelectorAll('img[data-later]')
+ if(!waiting.length)return
+ if(!('IntersectionObserver' in window)){waiting.forEach(revealImage);return}
+ const observer=detailImages=new IntersectionObserver(entries=>{
+   for(const e of entries)if(e.isIntersecting)revealImage(e.target)
+ },{rootMargin:'140px 0px'})
+ const watch=()=>{
+   if(detailImages!==observer||!panel.open)return
+   for(const img of waiting)if(img.isConnected&&img.dataset.later)observer.observe(img)
+ }
+ const primary=panel.querySelector('.slide-image[src]')
+ if(!primary||primary.complete)watch()
+ else{
+   primary.addEventListener('load',watch,{once:true})
+   primary.addEventListener('error',watch,{once:true})
+ }
+}
 function markPhoto(strip,index){
+  revealImage(strip.children[index]?.querySelector('img'))
   for(const item of strip.children)item.setAttribute('aria-current',String(item===strip.children[index]))
 }
 function showPhoto(box,index){
@@ -1012,6 +1040,10 @@ function bindPhotoStrip(box){
   const strip=box.querySelector('.photo-strip')
   if(!strip)return
   const id=Number(box.dataset.gallery),items=strip.children
+  strip.addEventListener('pointerdown',()=>{
+    const i=photoIndex.get(id)||0
+    for(const n of [i-1,i+1])revealImage(items[n]?.querySelector('img'))
+  },{passive:true})
   strip.scrollLeft=items[photoIndex.get(id)||0].offsetLeft
   strip.addEventListener('scroll',()=>{
     const index=Math.max(0,Math.min(items.length-1,Math.round(strip.scrollLeft/items[1].offsetLeft)))
@@ -1452,6 +1484,7 @@ function draw(keep=false){
   }
   panel.querySelectorAll('.product-text details').forEach((el,i)=>{if(expanded[i])el.open=true})
   bindRelated()
+  watchDetails()
   const photo=panel.querySelector('.full-photo')
   if(photo){
     bindPhotoStrip(photo)
@@ -1506,7 +1539,7 @@ function applyPanel(key){
   if(key==='search'&&!current)searchTerm=query
   if(!key){
     restoreBanner()
-    if(panel.open){relatedObserver?.disconnect();panel.close();panel.replaceChildren()}
+    if(panel.open){detailImages?.disconnect();relatedObserver?.disconnect();panel.close();panel.replaceChildren()}
     if(focusOrigin?.isConnected)focusOrigin.focus({preventScroll:true})
     focusOrigin=null
     if(current)order={}
