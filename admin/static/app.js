@@ -123,6 +123,7 @@ async function render(){
     else if(!['items','quality','review','photos','groups','terms'].includes(here)&&!(here==='deliveries'&&can('deliveries')))here='items'
   }
   document.title=pages[here]+' · 1flower.by';
+  const menuScrollTop=app.querySelector('aside')?.scrollTop ?? 0;
   app.innerHTML=`<div class="shade" data-act="nav"></div><aside>${brand}
   ${can('deliveries')?'<div class="nav-title">Заказы</div><div class="nav">'+nav('deliveries','box')+'</div>':''}
   ${can('catalog')?`  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+nav('review','flower-2')+(db.user.admin?btn('orders','Заказы','box'):'')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}</div>
@@ -133,6 +134,7 @@ async function render(){
   <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt="">1flower.by</div><div class="desktop flex" id="head-tools"><span>${['items','photos','groups','terms'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
   <div class="flex">${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> Витрина GitHub</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
   <section id="main"></section></main>`;
+  if(menuScrollTop)app.querySelector('aside').scrollTop=menuScrollTop;
   if(here==='photos'){
     history.replaceState(null,'','#photos');
     photoLibrary().catch(error)
@@ -152,6 +154,13 @@ async function render(){
 }
 const title=(t,actions='',count='')=>`<div class="between title"><h1>${esc(t)}${count!==''?`<span class="num">${count}</span>`:''}</h1><div class="actions">${actions}</div></div>`;
 const optionsOf=kind=>Object.fromEntries(db.terms.filter(t=>t.kind===kind).map(t=>[t.id,t.name]));
+function revealTab(row){
+  const active=row?.querySelector('button.on')
+  if(!active||row.scrollWidth<=row.clientWidth)return
+  const delta=active.getBoundingClientRect().left-row.getBoundingClientRect().left
+  if(delta<0||delta+active.offsetWidth>row.clientWidth)
+    row.scrollLeft+=delta-(row.clientWidth-active.offsetWidth)/2
+}
 function catalog(){
   $("#head-tools").replaceChildren();
   $('#main').innerHTML=title('Товары',(db.user.admin?btn('export','<span class="desktop">Экспорт</span>','download','','aria-label="Экспорт"'):'')+(can('create')?btn('new','<span class="desktop">Добавить товар</span><span class="only-mobile">Добавить</span>','plus','primary'):''),db.products.length)+
@@ -160,9 +169,10 @@ function catalog(){
   <div class="find">${ic('search')}<input type="search" id="search" placeholder="Поиск по названию, артикулу или составу" aria-label="Поиск" value="${esc(filters.q)}"><kbd>/</kbd></div>
   <select id="category" aria-label="Категория"><option value="">Все категории</option>${opts(optionsOf('category'),filters.cat)}</select>
   ${btn('filters','Фильтры','sliders-horizontal')}
-  <div class="orders"><button data-act="sortmenu" id="orderMode">${ic('arrow-down')}<span>${sorts[order+':'+direction]||'Порядок'}</span>${ic('chevron-down',true)}</button></div>
+  <div class="orders"><button data-act="sortmenu" id="orderMode" aria-label="Сортировка">${ic('arrow-down')}<span>${sorts[order+':'+direction]||'Порядок'}</span>${ic('chevron-down',true)}</button></div>
   <div class="view">${icon('view:list','Список','list','flat '+(view==='list'?'on':''))}${icon('view:tiles','Плитка','layout-grid','flat '+(view==='tiles'?'on':''))}</div></div>
   <div id="chips"></div><div id="selection"></div><div id="listing"></div></div>`;
+  revealTab($('#main>.tabbar'))
   placeSearch();
   $('#search').oninput=e=>{filters.q=e.target.value;resetSelection()};
   $('#category').onchange=e=>{filters.cat=e.target.value;resetSelection()};
@@ -519,6 +529,7 @@ const editTabs={main:'Основное',recipe:'Состав',price:'Цены и
 function switchEditor(k){
   $$('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==k);
   $$('.editor-tabs button').forEach(b=>b.classList.toggle('on',b.dataset.act==='editor:'+k));
+  revealTab($('.editor-tabs'))
   $('.modalbody').scrollTop=0
 }
 function edit(id=0,copy=false,focus='main'){

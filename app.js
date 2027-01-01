@@ -351,9 +351,16 @@ function restoreSelection(s=new URL(location.href).searchParams){
  filters.allFlowers=!!filters.flowers.length&&s.get('allFlowers')==='1'
  filters.delivered=s.get('courier')==='1'
 }
+function revealChoice(row){
+ const item=row.querySelector('[aria-pressed=true]')
+ if(!item||row.scrollWidth<=row.clientWidth)return
+ const left=item.offsetLeft, width=item.offsetWidth
+ if(left<row.scrollLeft+8||left+width>row.scrollLeft+row.clientWidth-8)
+   row.scrollLeft=left-(row.clientWidth-width)/2
+}
 function priceStrip(){
  const selected=([l,h])=>+filters.min===l&&+filters.max===h
- get('budget').innerHTML=`<div class="budget-list"><span>BYN</span>${ranges.map(r=>`<button data-budget="${r}" aria-pressed="${selected(r)}">${rangeLabel(r)}</button>`).join('')}</div>
+ get('budget').innerHTML=`<div class="budget-list"><span>BYN</span>${ranges.map(r=>`<button data-budget="${r}" aria-pressed="${selected(r)}">${rangeLabel(r).replace(' – ','–')}</button>`).join('')}</div>
  <button class="delivery-toggle" data-go="quote" role="switch" aria-checked="${filters.delivered}"><i></i>${tr('С доставкой','Include delivery')}</button>`
 }
 function featureRow(list){
@@ -681,6 +688,7 @@ function render(reset=true){
   $('#filter i').textContent=n
   get('filter').classList.toggle('active',!!n)
   for(const el of document.querySelectorAll('[data-cat]'))el.setAttribute('aria-pressed',String(+el.dataset.cat===category))
+  revealChoice(get('categories'))
   const tag=(k,t)=>`<button data-remove="${k}">${esc(t)} ${icon('x')}</button>`
   const price=[filters.min?'от '+filters.min:'',filters.max?'до '+filters.max:''].join(' ').trim()
   get('applied').innerHTML=(query?tag('search','«'+query+'»'):'')+(price?tag('price',price+' BYN'):'')+
@@ -815,12 +823,7 @@ function resetList(){
 }
 function goCatalog(){
   document.getElementById('catalog').scrollIntoView({block:'start'})
-  const selected=$('#categories [aria-pressed=true]')
-  if(selected){
-    const row=get('categories')
-    if(selected.offsetLeft<row.scrollLeft||selected.offsetLeft+selected.offsetWidth>row.scrollLeft+row.clientWidth)
-      row.scrollLeft=selected.offsetLeft-(row.clientWidth-selected.offsetWidth)/2
-  }
+  revealChoice(get('categories'))
 }
 const round=(go,ic,label)=>`<button type="button" class="round" data-go="${go}" aria-label="${label}">${icon(ic)}</button>`
 const head=title=>`<div class="p-head row">${history.state?.depth>1?round('back','arrow-left','Назад'):''}<h2 id="dialogTitle">${title}</h2>${round('close','x','Закрыть')}</div>`
@@ -1270,6 +1273,23 @@ function renderPanel(){
     default:return about(key)
   }
 }
+// The visual viewport shrinks independently of dvh on mobile Safari.
+function fitKeyboard(){
+  const view=window.visualViewport
+  if(!view||!panel.open)return
+  const editing=panel.contains(document.activeElement)&&document.activeElement.matches('input,textarea,select')
+  const reduced=editing&&view.scale===1&&innerHeight-view.height>100
+  panel.classList.toggle('typing',reduced)
+  if(!reduced)return
+  panel.style.setProperty('--visible-height',view.height+'px')
+  panel.style.setProperty('--visible-top',view.offsetTop+'px')
+  const field=document.activeElement,box=field.getBoundingClientRect()
+  if(box.bottom>view.offsetTop+view.height||box.top<view.offsetTop)
+    field.scrollIntoView({block:'center',behavior:'instant'})
+}
+window.visualViewport?.addEventListener('resize',fitKeyboard)
+panel.addEventListener('focusin',()=>requestAnimationFrame(fitKeyboard))
+panel.addEventListener('focusout',()=>requestAnimationFrame(fitKeyboard))
 function draw(keep=false){
   const scroll=keep?$('.p-scroll')?.scrollTop||0:0
   const detailsScroll=keep?$('.product-text')?.scrollTop||0:0
@@ -1277,6 +1297,13 @@ function draw(keep=false){
   panel.innerHTML=renderPanel()
   if(!panel.open)panel.showModal()
   bindRelated()
+  const photo=panel.querySelector('.full-photo')
+  if(photo){
+    const scroller=photo.closest('.p-scroll'),bar=panel.querySelector('.over')
+    const shade=()=>bar.classList.toggle('solid',scroller.scrollTop>photo.offsetHeight-bar.offsetHeight)
+    scroller.addEventListener('scroll',shade,{passive:true})
+    requestAnimationFrame(shade)
+  }
   if(current==='search'){searchResults();get('find').focus({preventScroll:true})}
   else if(['filter','finder'].includes(current)){syncFilters();findFlower()}
   if($('.p-scroll'))$('.p-scroll').scrollTop=scroll

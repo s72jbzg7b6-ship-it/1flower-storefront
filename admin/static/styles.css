@@ -440,3 +440,60 @@ main.auth{width:100%;margin:0;min-height:100vh;min-height:100dvh;padding:18px}
 .estimate label.flex{gap:9px;font-weight:550}
 @media(max-width:1090px){.pair-list{grid-template-columns:minmax(0,1fr)}.pair-photo img{max-height:290px}}
 @media(max-width:540px){.pair-grid,.estimate-sizes,.estimate-info{gap:10px}.pair-card,.estimate{padding:12px}.estimate-info h3{font-size:16px}.estimate-info p,.estimate-info small,.pair-item small{font-size:12px}.estimate-info img{aspect-ratio:3/4}.pair-item b{font-size:13px}.pair-item .tiny{padding:0 5px}}
+
+/* Narrow screens and touch controls */
+@media(max-width:1080px){
+ aside{width:min(290px,90vw);overscroll-behavior:contain}
+ aside .nav button{min-height:46px;white-space:normal;text-align:left;gap:9px}
+ .nav .badge{flex:none;min-width:max-content}
+ .title,.title .actions{flex-wrap:wrap;row-gap:10px}
+ .title h1{min-width:0;overflow-wrap:anywhere}
+ .modalbody{scroll-padding-block:18px;overscroll-behavior:contain}
+ .tabbar{scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+ .tabbar button{scroll-snap-align:start}
+}
+@media(max-width:710px){
+ .title .actions button,.actions .icon{min-height:42px}
+ .title .actions .icon,.pager button.icon{min-width:40px;height:40px}
+ .toolbar .find input[type=search],.summary-fields .field input,.summary-fields .field select,
+ .field input,.field select,.field textarea,#ownerForm input{font-size:16px}
+ .toolbar .view button.flat{width:36px;height:36px}
+ .toolbar button#orderMode,.toolbar [data-act="filters"]{min-width:40px;min-height:43px}
+ .toolbar select{min-width:0;height:43px;font-size:13px;width:0;flex:1 1 0}
+ .toolbar .view{padding:2px}
+ .tabbar button{min-height:44px}
+ .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .tile .tile-cover input{height:22px;width:22px}
+ .tile-content button.icon{flex:none;width:36px;height:36px;margin:-7px -8px -4px 0}
+ .tile-content .item-title{min-width:0;overflow-wrap:anywhere;text-align:left}
+ .tile .tile-sub{font-size:12px}
+ .tile .tile-bottom{margin-top:auto}
+ .modalhead{padding:11px 14px;gap:8px}
+ .modalhead h2{min-width:0;overflow-wrap:anywhere}
+ .modalfoot{padding:10px 12px}
+ .modalfoot button{min-height:44px}
+ .modalbody{padding:14px}
+ .fields>*{min-width:0}
+ dialog .tabbar{padding:3px 14px 0}
+}
+@media(max-width:400px){
+ .toolbar [data-act="filters"]{font-size:0;gap:0}
+ .toolbar{gap:5px}
+ .tile .tile-content{padding-inline:8px}
+ .tile .tile-cover .pill{max-width:calc(100% - 42px)}
+}
+@media(max-height:500px){
+ .modalhead,.modalfoot{padding-block:6px}
+ dialog .tabbar{padding-top:0}
+ .modalbody{padding-block:10px}
+}
+@media(max-width:710px){
+ .modalhead button.icon{width:42px;height:42px;flex:none}
+ .editor-tabs{scroll-padding-inline:12px}
+ .toolbar .view button.flat{height:39px}
+}
+@media(max-height:360px){
+ .modalhead,.modalfoot{padding-block:3px}
+ .modalhead h2{font-size:17px}
+ dialog .tabbar button{height:40px;min-height:40px}
+}
