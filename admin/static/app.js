@@ -153,7 +153,7 @@ async function render(){
   ${can('catalog')?`  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+nav('review','flower-2')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}${db.user.admin?nav('trash','trash-2'):''}</div>
   <div class="nav-title">Подборки</div><div class="nav shortcuts">${btn('preset:sale','Акции','percent')}${btn('preset:noCat','Без категории <span class="badge">'+db.products.filter(p=>p.status==='active'&&!category(p).length).length+'</span>','folder') }${btn('preset:noFlower','Без отметок о цветах','flower-2')}${db.units?btn('preset:noRecipe','Нет норм расхода <span class="badge">'+db.products.filter(p=>!p.ingredients?.length).length+'</span>','list'):''}${btn('preset:review','Метки состава <span class="badge">'+db.products.filter(needsReview).length+'</span>','circle-alert')}</div>
 `:''}
-  <div class="nav-title">Управление</div><div class="nav">${db.user.admin?btn('branding','Витрина','images')+nav('stats','list')+nav('staff','circle-user-round')+nav('points','store')+nav('alerts','settings')+nav('log','history')+nav('config','settings'):btn('logout','Выйти','log-out')}</div>
+  <div class="nav-title">Управление</div><div class="nav">${db.user.admin?btn('branding','Витрина','images')+btn('legal','Документы','file-text')+nav('stats','list')+nav('staff','circle-user-round')+nav('points','store')+nav('alerts','settings')+nav('log','history')+nav('config','settings'):btn('logout','Выйти','log-out')}</div>
   <div class="side-art"></div><div class="sidebar-foot">${db.user.admin?`<a href="${projectPath('/api/backup')}"  class="side-backup" download>${ic('database-backup')} Каталог в JSON</a>`:''}</div></aside>
   <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt=""><bdi class="ell">${esc(db.project.name)}</bdi></div><div class="desktop flex" id="head-tools"><span>${['items','photos','groups','terms','trash'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
   <div class="flex">${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> ${projectId?(db.project.published?'Витрина открыта':'Витрина закрыта'):'Витрина GitHub'}</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
@@ -1218,6 +1218,12 @@ function productHistory(id){
 async function act(button){
   const [a,k,arg]=button.dataset.act.split(':'),id=Number(k),p=byId?.get(id);
   if(a==='shopchat'&&db.user.admin&&!projectId)return editShopChat(k);
+  if(a==='legal'&&db.user.admin){
+    if(dirty&&!confirm('Перейти без сохранения изменений?'))return;
+    document.body.classList.remove('navopen');
+    return documentList()
+  }
+  if(a==='document'&&db.user.admin)return documentEditor(k)
   if(a==='branding'&&db.user.admin){
     if(dirty&&!confirm('Перейти без сохранения изменений?'))return;
     document.body.classList.remove('navopen');
@@ -1438,8 +1444,8 @@ function projectForm(p){
    </fieldset>`}
    ${field('Описание витрины для поиска',area('description',p?.description,'maxlength="300"'))}
    ${field('Цвет витрины',input('color',p?.color||'#af2357','type="color"'))}
-   ${p?.template==='full'?`<details class="stack"><summary>Соцсети и документы магазина</summary>
-     <small>Профиль Instagram меняется в разделе «Витрина».</small>
+   ${p?.template==='full'?`<details class="stack"><summary>Внешние ссылки на документы</summary>
+     <small>Ссылки действуют до публикации собственных текстов в разделе «Документы».</small>
      ${field('Политика обработки данных',input('privacy',p.links?.privacy,'type="url" placeholder="https://" maxlength="1024"'))}
      ${field('Публичная оферта',input('offer',p.links?.offer,'type="url" placeholder="https://" maxlength="1024"'))}
    </details>`:''}
@@ -1486,7 +1492,7 @@ async function storefrontEditor(){
    block('Контакты',text('phone','Общий телефон')+text('email','Электронная почта')+text('hours','Часы работы')+text('instagram','Instagram · имя профиля')+
    '<small>Телефоны и адреса точек самовывоза меняются в разделе «Объекты».</small>')+
    block('Реквизиты организации',text('company','Юридическое наименование')+text('tax','УНП')+text('address','Юридический адрес',true)+text('registry','Сведения о регистрации',true)+text('bank','Банковские и другие публичные реквизиты',true)+
-   '<small>Данные публикуются на витрине. Тексты юридических документов редактируются отдельно.</small>')+'</div>';
+   '<small>Данные публикуются на витрине. Оферта и политика в разделе «Документы» используют эти реквизиты автоматически.</small>')+'</div>';
  dialog('Витрина · '+project.name,body,'Сохранить',async (data,form)=>{
    await Promise.all(Object.values(pending));
    const changes={};
@@ -1537,4 +1543,91 @@ async function storefrontEditor(){
      pending[key].catch(e=>{if(generation===seq){reset.hidden=false;error(e)}})
    }
  }
+}
+
+const shopDocuments={offer:'Публичная оферта',privacy:'Политика обработки персональных данных'};
+async function documentList(){
+ const project=db.project;
+ const cards=await Promise.all(Object.entries(shopDocuments).map(async([kind,label])=>{
+   const info=await api('legal/'+kind);
+   const state=[info.live?(projectId&&!project.published?'Готово к открытию витрины':'На витрине'):info.external?'Внешняя ссылка':'Нет на витрине',info.hasDraft?'Есть черновик':''].filter(Boolean).join(' · ');
+   return `<button type="button" class="legal-card" data-act="document:${kind}">${ic('file-text')}<span>${label}<small>${state}</small></span>${ic('pencil')}</button>`
+ }));
+ if(db?.project!==project)return;
+ dialog('Документы · '+project.name,`<div class="stack">${cards.join('')}<div class="hint">Оба документа используют реквизиты и общие контакты этой витрины. Изменения реквизитов сразу видны в опубликованных документах.</div>
+ ${btn('branding','Изменить реквизиты','store')}</div>`,'',null,{cancel:'Закрыть'})
+}
+async function documentEditor(kind){
+ const project=db.project,route='legal/'+kind;
+ const info=await api(route);
+ if(db?.project!==project)return;
+ const title=shopDocuments[kind];
+ const isClosed=projectId&&!project.published;
+ const path=projectId?(remotePanel||'')+'/store/'+projectId+'/':(location.hostname==='127.0.0.1'&&!remotePanel?'/shop/':'https://s72jbzg7b6-ship-it.github.io/1flower-storefront/');
+ const link=info.live&&!isClosed?`<a href="${path+kind}.html" target="_blank" rel="noopener noreferrer">Открыть на витрине</a>`:'';
+ const version=info.hasDraft?'Сохранённый черновик':info.live?'Опубликованная версия':'Новый документ';
+ const languages=['ru','en'];
+ const fields=languages.map(lang=>`<section class="stack" data-doc-lang="${lang}" ${lang==='en'?'hidden':''}>
+   ${field('Заголовок',input(lang+'Title',info.text[lang].title,'maxlength="180"'))}
+   ${field(lang==='ru'?'Текст документа':'Перевод на английский · необязательно',area(lang+'Body',info.text[lang].body,'maxlength="60000" lang="'+lang+'" placeholder="Введите текст или вставьте его из файла"'))}
+ </section>`).join('');
+ const inserts=Object.entries(info.labels).map(([k,labels])=>`<button type="button" data-insert="${k}">${esc(labels[0])}</button>`).join('');
+ const body=`<div class="doc-edit stack">
+   <div class="between"><small>${esc(project.name)} · ${version}</small>${link}</div>
+   <div class="doc-tools"><div class="flex"><button type="button" aria-pressed="true" data-lang="ru">Русский</button><button type="button" aria-pressed="false" data-lang="en">English</button></div>
+   <button type="button" data-preview>Предпросмотр</button></div>
+   <div class="stack" data-writing>${fields}
+     <details><summary>Вставить данные проекта в текст</summary>
+       <p>Реквизиты появятся в конце документа автоматически. Чтобы сослаться на них ещё и в тексте, поставьте курсор в нужное место и нажмите на поле.</p>
+       <div class="flex">${inserts}</div>
+       <p>Для подзаголовка начните строку с ## и пробела. Для выделения напишите **слово**. Ссылки можно оформить как [название](https://example.org).</p>
+     </details>
+     <small>Редактируйте переводы отдельно. Если английский текст пуст, на витрине откроется русский.</small>
+     ${info.hasDraft?'<button type="button" class="link" data-discard>Удалить черновик</button>':''}
+   </div>
+   <article class="doc-review" inert hidden></article>
+   <div class="hint">${isClosed?'Витрина закрыта. Документ станет доступен покупателям после её открытия.':info.external&&!info.live?'После публикации этот текст заменит внешнюю ссылку на витрине.':'Сохранённый черновик видят только администраторы проекта.'}</div>
+ </div>`;
+ const payload=(action,form)=>({action,version:info.version,values:info.values,projectVersion:info.projectVersion,
+   text:Object.fromEntries(languages.map(lang=>[lang,{title:form.elements[lang+'Title'].value,body:form.elements[lang+'Body'].value}]))});
+ dialog(title,body,'Опубликовать',async(_,form)=>{
+   if(!confirm('Опубликовать документ «'+title+'» для проекта «'+project.name+'»?'))return;
+   await api(route,payload('publish',form));
+   closeModal();await documentList();notify('Документ опубликован')
+ },{track:true,left:'<button type="button" data-draft>Сохранить черновик</button>'});
+ const form=modal.querySelector('form'),review=form.querySelector('article'),writing=form.querySelector('[data-writing]'),preview=form.querySelector('[data-preview]');
+ let lang='ru';
+ const run=fn=>async()=>{
+   if(busy)return;
+   busy=true;form.querySelector('.err').textContent='';
+   try{await fn()}catch(e){error(e)}finally{busy=false}
+ };
+ function write(){
+   review.hidden=true;writing.hidden=false;preview.textContent='Предпросмотр';
+ }
+ for(const control of form.querySelectorAll('[data-lang]'))control.onclick=()=>{
+   if(busy)return;
+   lang=control.dataset.lang;write();
+   for(const node of form.querySelectorAll('[data-lang]'))node.setAttribute('aria-pressed',String(node.dataset.lang===lang));
+   for(const section of form.querySelectorAll('[data-doc-lang]'))section.hidden=section.dataset.docLang!==lang
+ };
+ for(const button of form.querySelectorAll('[data-insert]'))button.onclick=()=>{
+   const area=form.elements[lang+'Body'];area.setRangeText('{{'+button.dataset.insert+'}}',area.selectionStart,area.selectionEnd,'end');area.focus();dirty=true
+ };
+ preview.onclick=run(async()=>{
+   if(!review.hidden)return write();
+   const result=await api(route,{...payload('preview',form),lang});
+   review.innerHTML=result.html;
+   for(const img of review.querySelectorAll('img'))img.remove();
+   writing.hidden=true;review.hidden=false;preview.textContent='Редактировать';
+   form.querySelector('.modalbody').scrollTop=0
+ });
+ form.querySelector('[data-draft]').onclick=run(async()=>{
+   await api(route,payload('draft',form));closeModal();await documentList();notify('Черновик сохранён')
+ });
+ const discard=form.querySelector('[data-discard]');
+ if(discard)discard.onclick=run(async()=>{
+   if(!confirm('Удалить черновик и несохранённые изменения? Опубликованный текст сохранится.'))return;
+   await api(route,{action:'discard',version:info.version});closeModal();await documentList()
+ })
 }

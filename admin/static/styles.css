@@ -622,3 +622,22 @@ dialog:has(.design-form){width:min(650px,96vw)}
 .brand-preview{display:grid;place-items:center;height:94px;border:1px solid var(--line);border-radius:11px;color:var(--muted);background:var(--bg);overflow:hidden}
 .brand-preview img{width:100%;height:94px;object-fit:contain}
 @media(max-width:550px){.brand-image{grid-template-columns:84px 1fr;gap:10px}.brand-image .flex{gap:4px 10px}.brand-preview,.brand-preview img{height:80px}}
+.legal-card{display:flex;width:100%;text-align:left;gap:14px;align-items:center;padding:18px 16px;white-space:normal;height:auto}
+.legal-card span{flex:1;line-height:1.45}
+.legal-card small{display:block;color:var(--muted);font-weight:400;margin-top:3px}
+.legal-card svg{color:var(--berry);flex:none}
+dialog:has(.doc-edit){width:min(820px,96vw)}
+.doc-edit .between,.doc-edit .flex,.doc-tools{flex-wrap:wrap;gap:8px}
+.doc-edit .between a,.doc-edit summary{color:var(--berry);cursor:pointer;font-size:14px}
+.doc-tools{display:flex;align-items:center;justify-content:space-between}
+.doc-tools [aria-pressed=true]{color:var(--berry);border-color:var(--berry);background:var(--pale)}
+.doc-edit textarea{min-height:clamp(195px,36vh,460px);font:400 16px/1.6 Onest,sans-serif;resize:vertical}
+.doc-edit details p,.doc-edit small{font-size:14px;line-height:1.5;color:var(--muted)}
+.doc-review{line-height:1.6;overflow-wrap:anywhere}
+.doc-review h1,.doc-review h2{line-height:1.2;margin:21px 0 12px}
+.doc-review h1{font-size:25px}
+.doc-review h2{font-size:20px}
+.doc-review p{margin:0 0 14px;font-size:16px}
+.doc-review .org-details{padding:0 16px 10px;background:var(--pale);display:flow-root;border-radius:12px}
+.doc-review .org-details p{margin:5px 0;font-size:14px}
+@media(max-width:600px){dialog:has(.doc-edit) .modalfoot .grow{flex-basis:100%}dialog:has(.doc-edit) .modalfoot .grow button{width:100%}.doc-tools button{font-size:13px;padding:8px}}
