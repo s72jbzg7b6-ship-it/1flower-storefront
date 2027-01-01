@@ -6,7 +6,7 @@ function shopContact(phone,label=phone){
  return phone?`<a class="phone-link" href="tel:${phone.replace(/[^+0-9]/g,'')}">${esc(label)}</a>`:''
 }
 function publicSeller(b){
- const name=[b.company,b.tax&&'УНП '+b.tax].filter(Boolean).join(' · ')
+ const name=[b.company,b.tax&&(english?'Tax ID ':'УНП ')+b.tax].filter(Boolean).join(' · ')
  const lines=[b.address,b.registry,b.bank].filter(Boolean).map(s=>'<span>'+esc(s)+'</span>').join('')
  const email=b.email?`<a href="mailto:${esc(b.email)}">${esc(b.email)}</a>`:''
  return `<div class="seller custom-seller">${name?'<strong>'+esc(name)+'</strong>':''}${lines}${email}</div>`
@@ -66,7 +66,7 @@ const $ = s=>document.querySelector(s)
 const get = id=>document.getElementById(id)
 const icon = name=>`<svg class="ico" aria-hidden="true"><use href="assets/icons.svg#${name}"/></svg>`
 const esc = s=>String(s??'').replace(/[<>"'&]/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
-const money = v=>Number(v).toLocaleString('ru-RU',{maximumFractionDigits:2})+' BYN'
+const money = v=>Number(v).toLocaleString(english?'en-GB':'ru-RU',{maximumFractionDigits:2})+' BYN'
 let bynPerEur
 const eurLabel=value=>bynPerEur?'≈ €'+Math.round(value/bynPerEur).toLocaleString('en-US'):''
 const productMoney=value=>money(value)+(english?`<small class="eur" data-byn="${Number(value)}" title="Approximate EUR value at the National Bank of Belarus exchange rate">${eurLabel(value)}</small>`:'')
@@ -247,11 +247,11 @@ function pageState(){
   tagHeading(get('hero-heading'),p||category?'div':'h1')
   tagHeading(get('heading'),category&&!p?'h1':'h2')
   const title=p?(p.seoTitle||p.title+' №'+p.number+' в Минске | 1flower.by'):c?.title||seoData.title
-  const description=p?(p.seoDescription||p.title+' №'+p.number+' за '+money(p.price).replace(/\s/g,' ') +'. Фото, доставка по Минску или самовывоз из магазинов 1flower.by.'):c?.description||seoData.description.replace('из трёх салонов','из салонов')
+  const description=english?(p?p.title+' · ':'')+'Flower delivery in Minsk and in-store pickup at 1flower.by.':p?(p.seoDescription||p.title+' №'+p.number+' за '+money(p.price).replace(/\s/g,' ') +'. Фото, доставка по Минску или самовывоз из магазинов 1flower.by.'):c?.description||seoData.description.replace('из трёх салонов','из салонов')
   document.title=english?(p?p.title+' · 1flower.by':'Flowers in Minsk, Belarus · 1flower.by'):title
   $('link[rel=canonical]').href=target
   $('meta[name=description]').content=description
-  for(const [name,value] of Object.entries({title,description,url:target,type:p?'product':'website',image:new URL(p?photoList(p)[0]:c?.image||'assets/hero-1200.webp',baseURL).href}))$('meta[property="og:'+name+'"]').content=value
+  for(const [name,value] of Object.entries({title:document.title,description,url:target,type:p?'product':'website',image:new URL(p?photoList(p)[0]:c?.image||'assets/hero-1200.webp',baseURL).href}))$('meta[property="og:'+name+'"]').content=value
   if(!current&&!/^#product-\d+$/.test(location.hash)&&location.href!==selectionURL()&&!['#instagram','#catalog'].includes(location.hash))history.replaceState(null,'',selectionURL())
 }
 function updateCatalogTitle(){
@@ -919,6 +919,7 @@ function applyShowcase({changes,albums,points}){
    }
    if(!p.dynamic&&fields.tags&&!p.tags.some(k=>slugs[k]))p.tags.push(...p.baseTags.filter(k=>slugs[k]))
    if(!p.dynamic&&fields.name&&!english)p.number=String(fields.name.split('№')[1]||p.number)
+   if(english&&!p.dynamic)p.alt=p.title+' №'+p.number
    textIndex(p,p.namesEn)
  }
  for(const [id,keys] of Object.entries(albums)){
@@ -1661,7 +1662,7 @@ async function finish(e){
 
 }
 function start(data,names,view){
-  shopDesign=view.branding
+  shopDesign=localDesign(view.branding)
   if(shopDesign){
     const b=shopDesign
     sellerInfo=publicSeller(b)+offerLink
@@ -1707,6 +1708,10 @@ function start(data,names,view){
     const namesEn=names[p.id]
     p.namesEn=namesEn
     textIndex(p,namesEn)
+    if(english&&!namesEn){
+      p.name=p.title=p.alt='Flowers №'+p.number
+      p.about=''
+    }
     if(english&&namesEn){
       p.name=namesEn[0]+' №'+p.number
       p.title=namesEn[1]

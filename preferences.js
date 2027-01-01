@@ -1,6 +1,23 @@
 'use strict'
 const english=(()=>{try{return localStorage.getItem('1flower.lang')==='en'}catch{return false}})()
-const messages=new Map(`Перейти к товарам|Skip to products
+const messages=new Map(`Не удалось загрузить каталог.|Unable to load the catalog.
+Повторить загрузку|Retry
+Управление|Administration
+Наш магазин|Our store
+Букеты наших флористов|Bouquets by our florists
+Загружаем публикации…|Loading posts…
+Открыть публикации в Instagram|View posts on Instagram
+Отключить Instagram|Disable Instagram
+При включении Instagram получит ваш IP-адрес и сведения о браузере. Возможны cookies и обработка за рубежом.|If enabled, Instagram receives your IP address and browser information. Cookies and processing abroad may apply.
+Здесь будут ваши цветы|Your favourite flowers will appear here
+ООО «Цикас»|Cycas LLC
+Публичная оферта|Terms of sale
+Политика обработки персональных данных|Privacy policy
+Ежедневно с 9:00 до 21:00|Daily from 9 am to 9 pm
+WEBPAY, Mastercard, Mastercard SecureCode, Visa, Verified by Visa, БЕЛКАРТ, БЕЛКАРТ ИнтернетПароль|WEBPAY, Mastercard, Mastercard SecureCode, Visa, Verified by Visa, BELKART, BELKART Internet Password
+Заявку можно оставить круглосуточно. Часы работы указаны у каждого магазина. На 14 февраля, 7 и 8 марта, 30 и 31 декабря точное время не назначается. Курьер вручит букет в течение дня до 22:00 по Минску после звонка получателю.|Requests are welcome 24 hours a day. Check each store for opening hours. On 14 February, 7–8 March and 30–31 December we call the recipient first and deliver by 10 pm Minsk time, without an exact time slot.
+Заявку можно оставить круглосуточно. Часы работы указаны у каждого магазина. На 14 февраля, 7 и 8 марта, 30 и 31 декабря точное время не назначается. Курьер вручит букет в течение дня до 22:00 после звонка получателю.|Requests are welcome 24 hours a day. Check each store for opening hours. On 14 February, 7–8 March and 30–31 December we call the recipient first and deliver by 10 pm Minsk time, without an exact time slot.
+Перейти к товарам|Skip to products
 Минск|Minsk
 Доставка и оплата|Delivery and payment
 Наши магазины|Our stores
@@ -233,10 +250,26 @@ const messages=new Map(`Перейти к товарам|Skip to products
 Да, перед отправкой флорист пришлёт фото готового букета. Договоритесь, в какой мессенджер его отправить. Если нужных цветов нет, флорист согласует с вами замену и итоговую стоимость.|Yes. Tell your florist which messenger to use for the photo before dispatch. If any flowers are unavailable, the florist will agree on substitutions and the final price with you.
 Как выбрать время вручения?|Can I select a delivery time?
 Заявку можно оставить круглосуточно. Салоны работают с 9:00 до 21:00. На 14 февраля, 7 и 8 марта, 30 и 31 декабря точное время не назначается. Курьер вручит букет в течение дня до 22:00 по Минску после звонка получателю.|Requests are accepted 24 hours a day. Stores open from 9 am to 9 pm. On 14 February, 7–8 March and 30–31 December we call the recipient first and deliver by 10 pm Minsk time, without an exact time slot.`.split('\n').map(line=>line.split('|')))
+function localDesign(b){
+  if(!english||!b?.en)return b
+  if(b.glossary){
+    for(const row of b.glossary.split('\n')){
+      const [source,target]=row.split('|').map(s=>s.trim())
+      if(source&&target)messages.set(source,target)
+    }
+    localize(document.body)
+  }
+  return {...b,...b.en,changed:[...b.changed,...Object.keys(b.en).filter(k=>b.changed.includes('en_'+k))]}
+}
 function translate(value){
   if(!english||!value||!/[а-яё]/i.test(value))return value
   const key=value.trim().replace(/\s+/g,' ')
   const out=messages.get(key)||key
+    .replace(/^Посмотрите новые работы из профиля (@[\w.]+) прямо здесь\.$/,'Explore new arrangements from $1 here.')
+    .replace(/^© (.+)$/,(_,name)=>'© '+(messages.get(name)||name))
+    .replace(/^Публикации (@[\w.]+) в Instagram$/,'Instagram posts by $1')
+    .replace(/(Яндекс Карты|Открыть отзывы) — ([^·]+?)(?= ·|$)/,(_,label,address)=>label+' — '+(messages.get(address)||address))
+    .replace(/УНП /g,'Tax ID ')
     .replace(/^Показано (\d+) из (\d+)/,'Showing $1 of $2').replace('Показать ещё','Show more')
     .replace('Показать ','Show ').replace('Найдено · ','Found · ').replace(/(\d+) товар(?:а|ов)?/g,(_,n)=>n+' item'+(n==='1'?'':'s'))
     .replace('До бесплатной доставки ещё','Free delivery in another').replace('Доставка по Минску','Minsk delivery')
@@ -255,7 +288,7 @@ function localize(root){
     if(text!==root.data)root.data=text
     return
   }
-  if(root.nodeType!==1||root.matches('script,style,textarea,[data-original]'))return
+  if(root.nodeType!==1||root.matches('script,style,[data-original]'))return
   for(const key of ['aria-label','placeholder','alt','title']){
     const old=root.getAttribute(key)
     if(old&&translate(old)!==old)root.setAttribute(key,translate(old))
@@ -276,7 +309,7 @@ function setTheme(dark){
 try{setTheme(localStorage.getItem('1flower.theme')==='dark')}catch{setTheme(false)}
 document.addEventListener('DOMContentLoaded',()=>{
   const header=document.querySelector('.top .row')||document.querySelector('header .row')
-  header.insertAdjacentHTML('beforeend','<div class="preferences"><button type="button" data-language aria-label="'+(english?'Русский':'English')+'">'+(english?'RU':'EN')+'</button><button type="button" data-theme-switch></button></div>')
+  header.insertAdjacentHTML('beforeend','<div class="preferences"><button type="button" data-language aria-label="'+(english?'Switch to Russian':'Switch to English')+'"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.3" ry="9.5"/><path d="M2.5 12h19"/></svg>'+(english?'RU':'EN')+'</button><button type="button" data-theme-switch></button></div>')
   setTheme(html.dataset.theme==='dark')
   header.querySelector('[data-theme-switch]').onclick=()=>{
     setTheme(html.dataset.theme!=='dark')

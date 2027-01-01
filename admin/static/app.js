@@ -1033,6 +1033,7 @@ async function myContact(){
  },{track:true})
 }
 const dispatchLabels={waiting:'Ожидает',moving:'В пути',done:'Доставлен'};
+const pickupLabels={waiting:'Ожидает',moving:'Готов к выдаче',done:'Выдан'};
 const rollbackStatus={moving:'waiting',done:'moving'};
 let boardOrders=[];
 async function deliveryBoard(change){
@@ -1045,16 +1046,28 @@ async function deliveryBoard(change){
  `<div class="stack"><div class="hint">Тестовые заказы за последние 7 дней. Не собирайте и не доставляйте их.${db.user.admin?' Заказы без объекта видят только администраторы.':''}</div>
  ${orders.map(o=>{
    const pickup=o.mode.startsWith('Самовывоз');
-   return `<section class="card pad stack"><div class="between"><b>№T${o.id} · ${esc(o.mode)}</b><strong>${pickup?'Самовывоз':dispatchLabels[o.dispatch]}</strong></div>
+   return `<section class="card pad stack"><div class="between"><b>№T${o.id} · ${esc(o.mode)}</b><strong>${(pickup?pickupLabels:dispatchLabels)[o.dispatch]}</strong></div>
    <div class="between"><span>${esc(shopLabel(o.shop))}</span>
    ${db.user.admin&&(!o.shop||o.dispatch==='waiting'&&!pickup)?btn('assign:'+o.id,o.shop?'Сменить объект':'Назначить объект','store'):''}</div>
    <div>${esc(o.date.split('-').reverse().join('.'))} · ${esc(o.time)}</div>
    <div>${o.lines.map(x=>esc(x.name)+' × '+x.qty).join('<br>')}</div>
+   ${o.shop&&db.user.admin?'<div>'+btn('order-status:'+o.id,'Изменить статус','pencil')+'</div>':''}
    ${!pickup&&o.shop&&can('dispatch')?`<div class="flex wrap">
      ${o.dispatch!=='done'?btn('dispatch:'+o.id+':'+o.dispatch,o.dispatch==='waiting'?'Взять в доставку':'Отметить доставленным','','primary'):''}
      ${rollbackStatus[o.dispatch]?btn('rollback:'+o.id+':'+o.dispatch,'Вернуть в «'+dispatchLabels[rollbackStatus[o.dispatch]]+'»','rotate-ccw'):''}
    </div>`:''}</section>`
  }).join('')||'<div class="empty">Заказов пока нет</div>'}</div>`
+}
+function editOrderStatus(id){
+ const order=boardOrders.find(o=>o.id===id);
+ if(!order)return;
+ const labels=order.mode.startsWith('Самовывоз')?pickupLabels:dispatchLabels;
+ dialog('Статус заказа №T'+id,'<div class="stack"><p>'+esc(order.mode)+' · '+esc(shopLabel(order.shop))+'</p>'+
+   field('Статус',select('status',labels,order.dispatch))+'</div>','Сохранить',async ({status})=>{
+     if(status===order.dispatch)return closeModal();
+     await deliveryBoard({id,previous:order.dispatch,status});
+     closeModal();notify('Заказ №T'+id+' · '+labels[status])
+   })
 }
 function assignOrder(id){
  const order=boardOrders.find(o=>o.id===id);
@@ -1246,6 +1259,7 @@ async function act(button){
   }
   if(a==='open-alerts'&&db.user.admin){closeModal();here='alerts';return render()}
   if(a==='copy-contact'){await navigator.clipboard.writeText(k);return notify('Telegram ID скопирован')}
+  if(a==='order-status'&&db.user.admin)return editOrderStatus(id);
   if(a==='assign'&&db.user.admin)return assignOrder(id);
   if((a==='dispatch'||a==='rollback')&&can('dispatch')){
     const status=a==='rollback'?rollbackStatus[arg]:arg==='waiting'?'moving':'done';
@@ -1473,7 +1487,13 @@ async function storefrontEditor(){
  const {version,fields,defaults,images,limits}=await api('branding');
  if(db?.project!==project)return;
  const media={...images},pending={},uploads=new Map();
+ const translations=[];
  const text=(key,label,multi=false)=>{
+   const en='en_'+key;
+   if(limits[en]){
+     const attr='lang="en" maxlength="'+limits[en]+'"';
+     translations.push(field(label+' · EN', (multi?area:input)(en,fields[en]||'',attr)))
+   }
    const value=fields[key]??defaults[key]??'';
    const attr='maxlength="'+limits[key]+'"'+(['headline','cta','finder','catalog'].includes(key)?' required':'');
    return field(label,multi?area(key,value,attr):input(key,value,attr))
@@ -1499,7 +1519,10 @@ async function storefrontEditor(){
    block('Контакты',text('phone','Общий телефон')+text('email','Электронная почта')+text('hours','Часы работы')+text('instagram','Instagram · имя профиля')+
    '<small>Телефоны и адреса точек самовывоза меняются в разделе «Объекты».</small>')+
    block('Реквизиты организации',text('company','Юридическое наименование')+text('tax','УНП')+text('address','Юридический адрес',true)+text('registry','Сведения о регистрации',true)+text('bank','Банковские и другие публичные реквизиты',true)+
-   '<small>Данные публикуются на витрине. Оферта и политика в разделе «Документы» используют эти реквизиты автоматически.</small>')+'</div>';
+   '<small>Данные публикуются на витрине. Оферта и политика в разделе «Документы» используют эти реквизиты автоматически.</small>')+
+   block('English · Перевод витрины','<small>Здесь можно указать английские тексты и точное написание реквизитов для витрины и документов. Для стандартных реквизитов 1flower.by уже есть перевод. При изменении исходных данных обновите и ручной перевод.</small>'+translations.join('')+
+     field('Дополнительные переводы · одна строка на фразу',area('glossary',fields.glossary||'','rows="5" maxlength="24000" placeholder="Название категории | Category name"'))+
+     '<small>Укажите точные названия товаров, категорий, объектов или адреса и их переводы через |. Эти строки публичны.</small>')+'</div>';
  dialog('Витрина · '+project.name,body,'Сохранить',async (data,form)=>{
    await Promise.all(Object.values(pending));
    const changes={};
@@ -1589,7 +1612,7 @@ async function documentEditor(kind){
        <div class="flex">${inserts}</div>
        <p>Для подзаголовка начните строку с ## и пробела. Для выделения напишите **слово**. Ссылки можно оформить как [название](https://example.org).</p>
      </details>
-     <small>Редактируйте переводы отдельно. Если английский текст пуст, на витрине откроется русский.</small>
+     <small>Редактируйте переводы отдельно. Если перевод не готов, посетитель увидит подсказку на английском, как открыть оригинал.</small>
      ${info.hasDraft?'<button type="button" class="link" data-discard>Удалить черновик</button>':''}
    </div>
    <article class="doc-review" inert hidden></article>
