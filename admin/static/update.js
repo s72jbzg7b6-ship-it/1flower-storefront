@@ -42,7 +42,9 @@
        redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal})
      if(!response.ok||!response.headers.get('content-type')?.includes('javascript'))return
      const stamp=Date.parse(response.headers.get('last-modified'))
-     if(!Number.isFinite(stamp)||stamp<=latest)return
+     // Pages replicas can timestamp the same build a few seconds apart.
+     const skew=location.hostname.endsWith('.github.io')?15000:0
+     if(!Number.isFinite(stamp)||stamp<=latest+skew)return
      latest=stamp
      if(!current){current=stamp;return}
      if(dialog)observer.observe(dialog,{attributes:true,attributeFilter:['open'],childList:true})
