@@ -40,6 +40,7 @@ function orderMessage(id,d,icons={}){
  const pickup=d.mode.startsWith('Самовывоз');
  line('title',id===null?'1FLOWER.BY · Проверка эмодзи':'1FLOWER.BY · Новый тестовый заказ №T'+id);
  for(const item of d.lines)line(orderProductIcon(item.name),item.name+' × '+item.qty);
+ if(d.postcard)line('title','Открытка · '+d.postcard.name);
  line(pickup?'pickup':d.mode.startsWith('Сюрприз')?'surprise':'courier',d.mode);
  line('date','Дата · '+d.date.split('-').reverse().join('.'));
  line('time','Время · '+d.time);

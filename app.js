@@ -1349,6 +1349,56 @@ function slots(date,now,pick=false){
   if(!pick&&['02-14','03-07','03-08','12-30','12-31'].includes(date.slice(5)))return ['По согласованию']
   return [9,12,15,18].filter(h=>date!==iso(now)||h>now.getHours()).map(h=>h+':00 – '+(h+3)+':00')
 }
+const postcardURL=photo=>shopAPI+'/api/postcard-image/'+photo
+function postcardButton(){
+  const card=order.postcard
+  return `<button type="button" class="postcard-open" aria-haspopup="dialog" data-go="postcards">
+    ${card?`<img src="${esc(postcardURL(card.photo))}" alt=""><span>${esc(card.name)}<small>${tr('Изменить дизайн','Change design')}</small></span>`:icon('mail')+tr('Выбрать дизайн открытки','Choose a postcard design')}
+    ${icon('chevron-right')}</button>`
+}
+async function choosePostcard(button){
+  if(submitting)return
+  const picker=document.createElement('dialog')
+  picker.className='postcard-picker'
+  picker.setAttribute('aria-labelledby','postcard-title')
+  picker.innerHTML=`<header><h2 id="postcard-title">${tr('Дизайн открытки','Postcard design')}</h2>
+    <button aria-label="${tr('Закрыть','Close')}">${icon('x')}</button></header>
+    <div role="status">${tr('Загружаем открытки…','Loading postcards…')}</div>
+    <button class="postcard-reset">${tr('Без выбора дизайна','No design preference')}</button>`
+  document.body.append(picker)
+  const status=picker.querySelector('[role=status]')
+  picker.querySelector('header button').onclick=()=>picker.close()
+  picker.onclose=()=>picker.remove()
+  picker.onclick=e=>{
+    if(e.target!==picker)return
+    const box=picker.getBoundingClientRect()
+    if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)picker.close()
+  }
+  const select=card=>{
+    picker.close()
+    if(!button.isConnected)return
+    if(get('order-error')?.dataset.postcard)get('order-error').hidden=true
+    order.postcard=card
+    button.outerHTML=postcardButton()
+    panel.querySelector('.postcard-open').focus({preventScroll:true})
+  }
+  picker.querySelector('.postcard-reset').onclick=()=>select(undefined)
+  picker.showModal()
+  try{
+    const response=await fetch(shopAPI+'/api/postcards',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)})
+    if(!response.ok)throw Error()
+    const {postcards}=await response.json()
+    if(!postcards.length){
+      status.textContent=tr('Сейчас нет доступных дизайнов. Можно оставить текст для флориста.','No designs available. You can still leave a message for the florist.')
+      return
+    }
+    status.innerHTML=`<div class="postcard-grid">${postcards.map(card=>`<button aria-pressed="${order.postcard?.photo===card.photo}">
+      <img loading="lazy" src="${esc(postcardURL(card.photo))}" alt="">${esc(card.name)}</button>`).join('')}</div>`
+    status.querySelectorAll('button').forEach((el,i)=>el.onclick=()=>select(postcards[i]))
+  }catch{
+    status.textContent=tr('Не удалось загрузить открытки. Попробуйте позже.','Could not load postcards. Please try again later.')
+  }
+}
 function checkout(){
   const now=minsk(), first=new Date(now)
   if(now.getHours()>=18)first.setDate(now.getDate()+1)
@@ -1380,6 +1430,7 @@ function checkout(){
     ${field('name','Ваше имя','Имя')+field('phone','Ваш телефон','+375 00 000-00-00','tel')}
     ${other?field('recipient','Имя получателя')+field('recipientPhone','Телефон получателя','+375 00 000-00-00','tel'):''}
     <h3>К букету</h3>
+    ${postcardButton()}
     <label>Текст бесплатной открытки<textarea rows="2" name="card" maxlength="250" placeholder="По желанию">${esc(order.card)}</textarea></label>
     ${pick?check('photo',tr('Прислать фото перед самовывозом','Send a photo before pickup')):`<p class="hint">${tr('Перед отправкой флорист пришлёт фото готового букета. Согласуйте мессенджер с флористом.','The florist will send a photo before dispatch. Agree on a messenger with your florist.')}</p>`}
     <label>Комментарий к заказу<textarea rows="2" name="message" maxlength="300" placeholder="Пожелания флористу">${esc(order.message)}</textarea></label>
@@ -1502,6 +1553,7 @@ function draw(keep=false){
   const expanded=keep?[...panel.querySelectorAll('.product-text details')].map(el=>el.open):[]
   const detailsScroll=keep?$('.product-text')?.scrollTop||0:0
   panel.className='panel '+current.split('-')[0]+'-panel'
+  document.querySelector('.postcard-picker[open]')?.close()
   panel.innerHTML=renderPanel()
   if(!keep)panel.scrollTop=0
   if(!panel.open){
@@ -1566,6 +1618,7 @@ function applyPanel(key){
   if(key==='search'&&!current)searchTerm=query
   if(!key){
     restoreBanner()
+    document.querySelector('.postcard-picker[open]')?.close()
     if(panel.open){detailImages?.disconnect();relatedObserver?.disconnect();panel.close();panel.replaceChildren()}
     if(focusOrigin?.isConnected)focusOrigin.focus({preventScroll:true})
     focusOrigin=null
@@ -1647,6 +1700,7 @@ function dispatch(go,el){
       applyList();break
     case 'erase':searchTerm=get('find').value='';get('find').focus();searchResults();break
     case 'results':resetList();query=searchTerm.trim();applyList();break
+    case 'postcards':return choosePostcard(el)
     case 'sample':
       Object.assign(order,english?{name:'Example Customer',phone:'+375 00 000-00-00',recipient:'Recipient',recipientPhone:'+375 00 000-00-01',address:'1 Example Street'}:{name:'Тестовый клиент',phone:'+375 00 000-00-00',recipient:'Получатель',recipientPhone:'+375 00 000-00-01',address:'Тестовая улица, д. 1'})
       draw(true);el=get('form');el.querySelector('[data-go=sample]').textContent='Пример заполнен ✓';break
@@ -1748,7 +1802,7 @@ async function finish(e){
   const method=order.method||'courier'
   const snapshot={test:true,consent:true,method,lines:entries().map(([p,q])=>[p.id,q]),total:Math.round((total()+deliveryCost())*100),
     shop:shops[fields.shop?.selectedIndex]?.key,shopAddress:shops[fields.shop?.selectedIndex]?.address,date:fields.date.value,time:fields.time.value==='By arrangement'||fields.time.value==='By agreement'?'По согласованию':fields.time.value,payment:fields.payment.value,
-    ask:!!fields.ask?.checked,photo:method!=='pickup'||!!fields.photo?.checked,card:!!fields.card.value.trim(),note:!!fields.message.value.trim()}
+    ask:!!fields.ask?.checked,photo:method!=='pickup'||!!fields.photo?.checked,postcard:order.postcard?.photo,card:!!fields.card.value.trim(),note:!!fields.message.value.trim()}
   const signature=JSON.stringify(snapshot)
   if(signature!==attempt?.signature)attempt={key:crypto.randomUUID(),signature}
   const submit=panel.querySelector('button[form=form]'),warn=get('order-error')
@@ -1769,11 +1823,17 @@ async function finish(e){
     cartNotice='';cart={};order={};save();render(false)
     closeAll(()=>openPanel('done'))
   }catch(err){
-    const message=err.message==='409'?(english?'Check product availability and prices.':'Проверьте наличие и цену товаров.'):
+    if(err.message==='412'&&form.isConnected){
+      delete order.postcard
+      form.querySelector('.postcard-open').outerHTML=postcardButton()
+    }
+    const message=err.message==='412'?tr('Открытка закончилась. Выберите другой дизайн или оформите заказ без выбора.','This postcard sold out. Choose another design or continue without one.'):
+      err.message==='409'?(english?'Check product availability and prices.':'Проверьте наличие и цену товаров.'):
       err.message==='429'?(english?'Too many tests. Try again later.':'Слишком много тестов. Повторите позже.'):
       err.message==='422'?(english?'Check the date and cart (up to 30 items).':'Проверьте дату и корзину (до 30 позиций).'):
       (english?'No confirmation. Retry with this cart.':'Нет подтверждения. Повторите с этой корзиной.')
     if(warn.isConnected){
+      warn.dataset.postcard=err.message==='412'?'true':''
       warn.textContent=message;warn.hidden=false
       if(err.message==='409'){
         const refresh=document.createElement('button')

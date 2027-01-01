@@ -23,7 +23,7 @@ const brand=`<div class="brand"><img src="./static/flower.svg" alt=""><div>1flow
 const kinds={category:'Категории',flower:'Цветы',color:'Цвета',size:'Длина',occasion:'Поводы'};
 const statuses={active:'Активен',draft:'Черновик',archive:'В архиве'};
 const states={check:'Уточнить',today:'Сегодня',order:'Под заказ',pause:'На паузе',mixed:'По точкам'};
-const pages={receipts:'Приход товара',trash:'Корзина',deliveries:'Заказы',alerts:'Уведомления о заказах',profile:'Мой профиль',review:'Сверка фото',quality:'Качество каталога',stats:'Статистика',staff:'Сотрудники',points:'Объекты',items:'Товары',photos:'Фотографии',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
+const pages={receipts:'Приход товара',trash:'Корзина',deliveries:'Заказы',alerts:'Уведомления о заказах',profile:'Мой профиль',review:'Сверка фото',quality:'Качество каталога',stats:'Статистика',staff:'Сотрудники',points:'Объекты',items:'Товары',photos:'Фотографии',postcards:'Открытки',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
 const inTab=(p,key)=>key==='all'||(key==='visible'?p.visible:p.status===key);
 const tabs={all:'Все товары',visible:'Отображаемые товары',active:'Активные',draft:'Черновики',archive:'Архив'};
 // The overview mixes formats from the store's 27 featured items. No merchandising fields are written.
@@ -125,6 +125,7 @@ async function refresh(){
   chosen.clear();
   const linked=location.hash.match(/^#photo\/([a-f0-9]{64}\.(?:jpg|png|webp))$/);
   if(linked||location.hash==='#photos')here='photos';
+  if(location.hash==='#postcards'&&db.user.admin)here='postcards';
   if(location.hash==='#trash'&&db.user.admin)here='trash';
   if(location.hash==='#review')here='review';
   await render();
@@ -160,12 +161,12 @@ async function render(){
   ${db.owner?'<div class="nav project-nav">'+btn('projects','Проекты','layers')+'</div>':''}
   ${can('deliveries')?'<div class="nav-title">Заказы</div><div class="nav">'+nav('deliveries','box')+(db.user.admin?btn('orders','Детали и уведомления','list'):'')+'</div>':''}
   ${canReceive()?'<div class="nav-title">Склад</div><div class="nav">'+nav('receipts','package')+'</div>':''}
-  ${can('catalog')?`  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+nav('review','flower-2')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}${db.user.admin?nav('trash','trash-2'):''}</div>
+  ${can('catalog')?`  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+nav('review','flower-2')}${nav('photos','images')}${db.user.admin?nav('postcards','image'):''}${nav('groups','layers')}${nav('terms','shapes')}${db.user.admin?nav('trash','trash-2'):''}</div>
   <div class="nav-title">Подборки</div><div class="nav shortcuts">${btn('preset:sale','Акции','percent')}${btn('preset:noCat','Без категории <span class="badge">'+db.products.filter(p=>p.status==='active'&&!category(p).length).length+'</span>','folder') }${btn('preset:noFlower','Без отметок о цветах','flower-2')}${db.units?btn('preset:noRecipe','Нет норм расхода <span class="badge">'+db.products.filter(p=>!p.ingredients?.length).length+'</span>','list'):''}${btn('preset:review','Метки состава <span class="badge">'+db.products.filter(needsReview).length+'</span>','circle-alert')}</div>
 `:''}
   <div class="nav-title">Управление</div><div class="nav">${db.user.admin?btn('branding','Витрина','images')+btn('legal','Документы','file-text')+nav('stats','list')+nav('staff','circle-user-round')+nav('points','store')+nav('alerts','settings')+nav('log','history')+nav('config','settings'):btn('logout','Выйти','log-out')}</div>
   <div class="side-art"></div><div class="sidebar-foot">${db.user.admin?`<a href="${projectPath('/api/backup')}"  class="side-backup" download>${ic('database-backup')} Каталог в JSON</a>`:''}</div></aside>
-  <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt=""><bdi class="ell">${esc(db.project.name)}</bdi></div><div class="desktop flex" id="head-tools"><span>${['items','photos','groups','terms','trash'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
+  <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt=""><bdi class="ell">${esc(db.project.name)}</bdi></div><div class="desktop flex" id="head-tools"><span>${['items','photos','postcards','groups','terms','trash'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
   <div class="flex">${themeButton()}${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> ${projectId?(db.project.published?'Витрина открыта':'Витрина закрыта'):'Витрина GitHub'}</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
   ${scopeBar()}<section id="main"></section></main>`;
   if($('#shopScope'))$('#shopScope').onchange=e=>switchShop(e.target.value).catch(error);
@@ -175,11 +176,13 @@ async function render(){
     photoLibrary().catch(error)
   }else if(here==='review')history.replaceState(null,'','#review');
   else if(here==='trash')history.replaceState(null,'','#trash');
-  else if(['#photos','#review','#trash'].includes(location.hash))history.replaceState(null,'',location.pathname+location.search);
+  else if(here==='postcards')history.replaceState(null,'','#postcards');
+  else if(['#photos','#review','#trash','#postcards'].includes(location.hash))history.replaceState(null,'',location.pathname+location.search);
   if(here==='receipts'&&canReceive())await receiptBoard();
   if(here==='deliveries')await deliveryBoard();
   if(here==='alerts'&&db.user.admin)await orderSettings();
   if(here==='profile')$('#main').innerHTML=title('Мой профиль')+'<p>Доступ к разделам пока не назначен.</p>'+btn('contact','Мой Telegram');
+  if(here==='postcards'&&db.user.admin)await postcardBoard();
   if(here==='items')catalog();
   if(here==='trash'&&db.user.admin)await trashBoard();
   if(here==='quality')qualityBoard();
@@ -684,6 +687,40 @@ function edit(id=0,copy=false,focus='main'){
   gallery();setupProductForm(p);seoTools(p,modal.querySelector("form"));switchEditor(focus)
 }
 // Preserve the original for employees and Excel. Send a sized copy to the public gallery.
+function orderPostcard(card){
+  return card?`<div class="flex">${can('catalog')?`<img ${picture(card.photo)} width="72" height="56" style="object-fit:contain" alt="">`:''}Открытка · ${esc(card.name)}</div>`:''
+}
+async function postcardBoard(){
+  const main=$('#main')
+  const {postcards}=await api('manage-postcards')
+  if(!main.isConnected)return
+  main.innerHTML=title('Открытки',btn('page:postcards','Обновить','rotate-ccw')+'<button class="primary" id="new-postcard">'+ic('plus')+'Добавить открытку</button>',postcards.length)+
+    '<div class="stack"><p class="hint">Покупатели видят только дизайны в наличии. Каждый тестовый заказ с выбранным дизайном списывает одну открытку.</p>'+
+    (postcards.length?`<div class="postcard-list">${postcards.map((card,i)=>`<button class="card pad stack" data-postcard="${i}">
+      <img ${picture(card.photo)} alt=""><strong>${esc(card.name)}</strong>
+      <span>${card.quantity?card.quantity+' шт.':'Нет в наличии'} · Изменить</span></button>`).join('')}</div>`:'<p>Загрузите первый дизайн и укажите количество открыток.</p>')+'</div>'
+  $('#new-postcard').onclick=()=>editPostcard()
+  main.querySelectorAll('[data-postcard]').forEach(button=>button.onclick=()=>editPostcard(postcards[button.dataset.postcard]))
+}
+function editPostcard(card){
+  dialog(card?'Изменить открытку':'Добавить открытку',`<div class="stack">
+    ${card?orderPostcard(card):field('Изображение · JPG, PNG или WebP до 20 МБ','<input required type="file" name="image" accept="image/jpeg,image/png,image/webp">')}
+    ${field('Название дизайна',input('name',card?.name,'required maxlength="60"'))}
+    ${field('Количество, шт.',input('quantity',card?.quantity??1,'type="number" min="0" max="999999" step="1" required'))}
+    <p class="hint">Чтобы скрыть дизайн с витрины, укажите 0.</p></div>`,'Сохранить',async data=>{
+    let photo=card?.photo
+    if(!photo){
+      if(data.image.size>20*1024*1024)throw Error('Максимальный размер файла — 20 МБ.')
+      const upload=new FormData()
+      const preview=await photoPreview(data.image).catch(()=>null)
+      upload.append('photo',preview||data.image)
+      photo=(await api('upload',upload)).key
+    }
+    await api('manage-postcards',{photo,name:data.name,quantity:Number(data.quantity),revision:card?.revision??0})
+    closeModal()
+    await postcardBoard()
+  },{track:true})
+}
 async function photoPreview(file){
   if(typeof createImageBitmap!=='function')return;
   const image=await createImageBitmap(file);
@@ -1073,6 +1110,7 @@ async function deliveryBoard(change){
    ${db.user.admin&&(!o.shop||o.dispatch==='waiting'&&!pickup)?btn('assign:'+o.id,o.shop?'Сменить объект':'Назначить объект','store'):''}</div>
    <div>${esc(o.date.split('-').reverse().join('.'))} · ${esc(o.time)}</div>
    <div>${o.lines.map(x=>esc(x.name)+' × '+x.qty).join('<br>')}</div>
+   ${orderPostcard(o.postcard)}
    ${o.shop&&db.user.admin?'<div>'+btn('order-status:'+o.id,'Изменить статус','pencil')+'</div>':''}
    ${!pickup&&o.shop&&can('dispatch')?`<div class="flex wrap">
      ${o.dispatch!=='done'?btn('dispatch:'+o.id+':'+o.dispatch,o.dispatch==='waiting'?'Взять в доставку':'Отметить доставленным','','primary'):''}
@@ -1208,7 +1246,7 @@ async function showOrders(change){
  <small>${new Date(created).toLocaleString('ru-RU',{timeZone:'Europe/Minsk'})} · ${esc(shopLabel(d.shop))}</small>
  ${d.lines.map(x=>`<div>${esc(x.name)} × ${x.qty} · ${money(x.price*x.qty)}</div>`).join('')}
  <div>${esc(d.mode)} · ${money(d.fee)}<br>${esc(d.date)} · ${esc(d.time)}<br>${esc(d.payment)}</div>
- <div>${[d.photo&&'Фото',d.card&&'Открытка',d.note&&'Комментарий'].filter(Boolean).join(' · ')}</div>
+ ${orderPostcard(d.postcard)}<div>${[d.photo&&'Фото',d.card&&!d.postcard&&'Открытка',d.note&&'Комментарий'].filter(Boolean).join(' · ')}</div>
  <strong class="status-${delivery}">Уведомления · ${states[delivery]}</strong>${delivery==='failed'&&enabled?btn('order-retry:'+id,'Повторить отправку','rotate-ccw'):''}</div>`).join('')||'<p>Заказов пока нет.</p>'}</div>`,'',null,{cancel:'Закрыть'})
  modal.querySelector('[name=orderScope]').onchange=async e=>{
    try{await switchShop(e.target.value);await showOrders()}catch(err){error(err)}

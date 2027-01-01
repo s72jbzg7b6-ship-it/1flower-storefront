@@ -1185,3 +1185,19 @@ html[data-theme=dark] .preferences button[data-language]{background:#ffacc6;colo
 #bar:empty{visibility:hidden}
 @media(max-width:760px){#budget:empty{min-height:45px}}
 @media(max-width:545px){#budget:empty{min-height:49px}}
+
+.postcard-open{width:100%;border:1px solid var(--line);border-radius:14px;padding:13px 15px;gap:12px;color:var(--wine);font-size:15px;text-align:left;overflow-wrap:anywhere}
+.postcard-open .ico:last-child{margin-left:auto}
+.postcard-open img{width:60px;height:46px;object-fit:contain}
+.postcard-open small{display:block;margin-top:4px}
+dialog.postcard-picker{inset:0;margin:auto;width:min(520px,94vw);height:fit-content;max-height:85dvh;border-radius:22px;padding:18px;gap:16px}
+.postcard-picker header{position:static;display:flex;align-items:center;justify-content:space-between;padding:0;box-shadow:none;border:0}
+.postcard-picker h2{font-weight:600;line-height:1.2;font-size:21px}
+.postcard-picker header button,.postcard-reset{min-height:42px;min-width:42px;background:var(--soft,#faf5f7);color:var(--wine);border-radius:22px}
+.postcard-picker [role=status]{overflow:auto;overscroll-behavior:contain;padding:4px}
+.postcard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.postcard-grid button{flex-direction:column;border:1px solid var(--line);border-radius:14px;padding:8px 8px 12px;overflow-wrap:anywhere;font-size:14px}
+.postcard-grid button:is(:hover,[aria-pressed=true]){border-color:var(--wine);box-shadow:inset 0 0 0 1px var(--wine)}
+.postcard-grid img{width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:8px}
+.postcard-grid button:only-child{grid-column:1/-1;width:min(100%,290px);justify-self:center}
+.postcard-picker header,.postcard-reset{flex-shrink:0}

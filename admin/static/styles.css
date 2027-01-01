@@ -712,3 +712,7 @@ dialog:has(.doc-edit){width:min(820px,96vw)}
 @media(min-width:851px){.order-example{position:sticky;top:18px}}
 
 .order-icon-row label small{display:block;font-weight:400}
+
+.postcard-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(215px,100%),1fr));gap:16px}
+.postcard-list button.card{display:flex;flex-direction:column;align-items:stretch;height:auto;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.postcard-list img{width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:10px}
