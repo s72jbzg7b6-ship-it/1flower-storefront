@@ -823,3 +823,41 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
 .swatch.tone-16{background:linear-gradient(125deg,#a8742b,#ffe391,#b78127)}
 
 .facet .more-species{margin:0 0 16px;min-height:38px;color:var(--wine);font-size:15px}
+/* Card details and comparison */
+.card .card-meta,.card-width,.spec-title,.palette-dots,.dimensions dt{display:flex;align-items:center}
+.card .card-meta,.spec-title{justify-content:space-between;gap:3px 6px;flex-wrap:wrap}
+.card-width{color:var(--wine);font-weight:530;gap:4px;white-space:nowrap}
+.measure-icon{width:17px;height:16px;stroke:currentColor;fill:none;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.measure-icon.vertical{transform:rotate(90deg)}
+.card-parts{display:block;color:var(--muted);font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:5px}
+.card .open{min-width:0}
+.bouquet-specs{margin:18px 0 14px;padding-top:14px;border-top:1px solid var(--line)}
+.bouquet-specs h2,.alternatives h3{margin:0;font:580 17px/1.35 Onest,Arial,sans-serif;letter-spacing:-.02em;color:var(--ink)}
+.palette-dots{gap:4px}
+.palette-dots .swatch{width:16px;height:16px}
+.ingredients{font-size:15px;line-height:1.5;margin:6px 0 13px;overflow-wrap:anywhere}
+.dimensions{display:flex;align-items:stretch;margin:0 0 7px;background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:13px 0}
+.dimensions>div{flex:1;text-align:center;padding:0 3px}
+.dimensions>div+div{border-left:1px solid var(--line)}
+.dimensions dt{justify-content:center;gap:4px;font-size:13px;color:var(--muted)}
+.dimensions dd{font-weight:580;font-size:16px;margin:4px 0 0;font-variant-numeric:tabular-nums}
+.dimensions .size-letter{flex:.75}
+.size-letter dd{color:var(--wine);font-weight:670}
+.bouquet-specs small,.alternatives small,.measure-hint{font-size:13px;line-height:1.42;color:var(--muted)}
+.measure-hint{margin-bottom:12px}
+.alternatives small{margin-top:3px}
+.alternatives .suggestions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-block:12px 6px}
+.alternatives a:hover b,.alternatives a:focus-visible b{color:var(--wine)}
+.alternatives a:hover img{outline:2px solid var(--wine);outline-offset:-2px}
+.alternatives .suggestions b{display:block;margin-top:2px;font-size:clamp(12px,3.5vw,14px);font-weight:600;overflow-wrap:anywhere}
+@media(max-width:600px){
+ .card .card-meta,.card-parts{font-size:12px}
+}
+@media(max-width:365px),(min-width:761px) and (max-width:925px){
+ .card .card-meta{font-size:11px;gap:2px}
+ .dimensions dd{font-size:14px}
+ .dimensions dt,.bouquet-specs small{font-size:12px}
+ .dimensions .size-letter{flex:.65}
+ .alternatives .suggestions{gap:6px}
+}
+.alternatives .suggestions.pair{grid-template-columns:repeat(2,minmax(0,1fr))}

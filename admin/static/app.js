@@ -235,7 +235,7 @@ function photoReview(){
  const count=db.products.length-missing;
  $('#main').innerHTML=title('Сверка фото')+
  `<div class="review-intro"><div><b>Сверено флористами ${count-pending.length} из ${count}</b>
- <p>Откройте подборку, исправьте состав и размеры во вкладке «Состав» и отметьте проверку. Оценки видны только сотрудникам.</p></div>
+ <p>Откройте подборку, исправьте состав и размеры во вкладке «Состав» и отметьте проверку. На витрине видны ориентировочные размеры. После проверки они обновятся.</p></div>
  ${missing?btn('drafts:photoMissing:all','Без оценки · '+missing):''}</div>
  <div class="work-grid">${tile('photoUncertain','all','Сложный состав')}${tile('photoPending','active','К сверке · активные')}${tile('photoPending','archive','К сверке · архив')}${tile('photoChecked','all','Сверены флористом')}</div>
  <h2>Проверить на дубли</h2><p class="review-copy">Откройте снимок для увеличения. У похожих композиций могут различаться сорта, размер и упаковка. Перед изменением карточек согласуйте с флористом, какой артикул оставить.</p>
@@ -261,7 +261,7 @@ function draftPanel(p){
  ${field('Цветовые акценты',input('estimateTone',d.tone,'maxlength="120"'))}
  ${field('Комментарий к фото',area('estimateNote',d.note,'rows="2" maxlength="800" placeholder="Что уточнить при сборке"'))}
  <label class="flex"><input type="checkbox" name="estimateVerified" ${d.verified?'checked':''}> Сверено флористом</label>
- <small>Только для сотрудников. Оценка по фото и описанию не меняет витрину, складскую рецептуру и замеры.</small></section>
+ <small>Текст и заметки здесь видят только сотрудники. Цветы для витрины выберите ниже. Исправленные размеры появятся после отметки о проверке. Замеры диаметра и высоты имеют приоритет.</small></section>
  <div class="wide hint" id="replaced-photo" hidden>Обложка изменилась. Оценка относится к прежней фотографии.</div>`
 }
 function readDraft(p,v,form){
@@ -546,7 +546,7 @@ function edit(id=0,copy=false,focus='main'){
     ${field('Краткое описание',area('summary',p.summary,'maxlength="5000"'),true)}
     ${field('Описание товара',area('description',p.description,'maxlength="30000"'),true)}
     ${p.legacy?`<small class="wide">ID OpenCart ${p.legacy} · Изменено ${time(p.updated)}</small>`:''}`,
-    recipe:draftPanel(p)+recipePanel()+field('Описание состава и упаковки',area('recipe',d.recipe,'placeholder="Описание для флориста"'),true)+picks('color','Палитра цветов',p)+picks('occasion','Поводы',p)+picks('flower','Состав для фильтров',p)+picks('size','Длина стебля',p)+
+    recipe:draftPanel(p)+recipePanel()+field('Описание состава и упаковки',area('recipe',d.recipe,'placeholder="Описание для флориста"'),true)+picks('color','Палитра цветов',p)+picks('occasion','Поводы',p)+picks('flower','Состав для витрины и фильтров',p)+picks('size','Длина стебля',p)+
     '<h3 class="wide">Замеры для витрины</h3>'+extra('diameter','Диаметр, см')+extra('height','Высота, см')+
     field('Допустимые замены',area('replace',d.replace),true)+field('Заметка для сотрудников',area('notes',d.notes),true),
     price:`<div class="wide hint">Основная цена задаётся во вкладке «Основное». Акция действует включительно по дату окончания, по времени Минска. Пустая граница означает отсутствие ограничения.</div>
