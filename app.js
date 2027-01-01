@@ -414,7 +414,7 @@ function profile(p){
 }
 function relatedProducts(p){
  const a=p.profile
- const ranked=[]
+ const ranked=[],reserve=[]
  for(const x of goods){
    const b=x.profile
    if(x.id===p.id||x.unavailable||a.series!==b.series)continue
@@ -423,25 +423,129 @@ function relatedProducts(p){
    const parts=2*shared/(a.total+b.total||1)
    const tones=2*a.colors.filter(k=>x.palette.has(k)).length/(a.colors.length+b.colors.length||1)
    const ratio=Math.max(x.price/p.price,p.price/x.price)
-   // A sparse premium collection may have only two reasonable alternatives.
-   if(ratio>1.8)continue
    const sameForm=a.format&&a.format===b.format
+   if(ratio>1.8&&(!(a.series||sameForm)||x.price>p.price*2||x.price<p.price/3||!(parts||tones)))continue
    const gap=p.widthInfo&&x.widthInfo?Math.abs(p.widthInfo.mid-x.widthInfo.mid):Infinity
    const mono=p.facets.has(801)&&x.facets.has(801)
    const price=26/ratio**3-52*Math.max(0,ratio-1.3)
    const score=40*parts+27*tones+(tones?8:0)+price+(sameForm?8:0)+(mono?4:0)+4/(1+gap/10)
-   ranked.push({x,score,ratio})
+   const pool=ratio<=1.8?ranked:reserve
+   pool.push({x,score,ratio})
  }
- return ranked.sort((a,b)=>b.score-a.score||a.ratio-b.ratio||a.x.id-b.x.id).slice(0,3).map(row=>row.x)
+const best=(a,b)=>b.score-a.score||a.ratio-b.ratio||a.x.id-b.x.id
+ const picks=ranked.sort(best).slice(0,12)
+ // Only widen the price range when there is too little to browse. Keep the
+ // normal matches first and never borrow a different type of arrangement.
+ if(picks.length<4)picks.push(...reserve.sort(best).slice(0,6-picks.length))
+ return picks.map(row=>row.x)
 }
 function alternatives(p){
  const similar=relatedProducts(p)
  if(!similar.length)return ''
- return `<section class="alternatives" aria-labelledby="alternatives-heading"><div class="alternatives-label"><h3 id="alternatives-heading">${tr('Похожие','Similar')}<span>${tr(' варианты',' arrangements')}</span></h3>
- <small>${tr('По составу, оттенкам и цене','Based on flowers, colours and price')}</small></div>
- <div class="suggestions${similar.length===2?' pair':''}">${similar.map(x=>`<a href="${hrefForProduct(x.id)}" data-go="product-${x.id}" title="${esc(x.title)}" aria-label="${esc(x.title)} №${esc(x.number)}, ${money(x.price)}">
- <img src="${cover(x)}" decoding="async" width="160" height="160" alt="">
+ const arrow=(direction,label)=>`<button type="button" data-related="${direction}" aria-label="${label}" aria-controls="related-list">${icon(direction<0?'chevron-left':'chevron-right')}</button>`
+ return `<section class="alternatives" aria-labelledby="alternatives-heading" aria-roledescription="${tr('Карусель','Carousel')}">
+ <div class="alternatives-label">
+   <h3 id="alternatives-heading">${tr('Похожие','Similar')}<span>${tr(' варианты',' arrangements')}</span></h3>
+   <output aria-live="polite" aria-atomic="true"></output>
+   <div class="related-controls">${arrow(-1,tr('Предыдущие товары','Previous items'))}${arrow(1,tr('Следующие товары','Next items'))}</div>
+ </div>
+ <div class="suggestions" id="related-list" data-for="${p.id}">${similar.map((x,i)=>`<a href="${hrefForProduct(x.id)}" data-go="product-${x.id}" title="${esc(x.title)}" aria-label="${esc(x.title)} №${esc(x.number)}, ${money(x.price)}">
+ <img src="${cover(x)}" loading="${i<3?'eager':'lazy'}" decoding="async" width="160" height="160" alt="">
  <div><span>№${esc(x.number)}${x.widthInfo?' · '+x.widthInfo.size:''}</span><span class="similar-name">${esc(x.title)}</span><b>${money(x.price)}</b></div></a>`).join('')}</div></section>`
+}
+// Preserve the first visible match through quantity edits and a trip into a
+// recommendation. Only the strip scrolls, independently of the product gallery.
+const relatedPositions=new Map()
+let relatedObserver
+function bindRelated(){
+ relatedObserver?.disconnect()
+ const track=get('related-list')
+ if(!track)return
+ const box=track.closest('.alternatives'),items=[...track.children],id=track.dataset.for
+ const [backward,forward]=box.querySelectorAll('[data-related]'),count=box.querySelector('output')
+ let step=0,visible=0,last=0,position=-1,pending=null
+ const clamp=n=>Math.max(0,Math.min(last,n))
+ function sync(){
+   if(pending!==null&&Math.abs(track.scrollLeft-pending*step)<1)pending=null
+   const i=clamp(Math.round(track.scrollLeft/step))
+   if(i===position)return
+   position=i
+   relatedPositions.set(id,i)
+   count.textContent=`${i+1}–${i+visible} ${tr('из','of')} ${items.length}`
+   backward.disabled=i===0
+   forward.disabled=i===last
+ }
+ function layout(){
+   const gap=parseFloat(getComputedStyle(track).columnGap)||0
+   const width=items[0].getBoundingClientRect().width+gap
+   if(!width||!track.clientWidth)return
+   const slots=Math.min(items.length,Math.max(1,Math.round((track.clientWidth+gap)/width)))
+   if(step===width&&visible===slots)return
+   pending=null
+   step=width
+   visible=slots
+   last=items.length-visible
+   box.querySelector('.related-controls').hidden=count.hidden=!last
+   position=-1
+   track.scrollLeft=clamp(relatedPositions.get(id)||0)*step
+   sync()
+ }
+ function move(delta){
+   pending=clamp((pending??position)+delta)
+   track.scrollTo({left:pending*step,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+ }
+ backward.onclick=()=>move(-1)
+ forward.onclick=()=>move(1)
+ track.addEventListener('scroll',sync,{passive:true})
+ for(const event of ['pointerdown','wheel'])track.addEventListener(event,()=>{pending=null},{passive:true})
+ // Touch and trackpad use native scroll snapping. A mouse can also drag
+ // photos without starting a browser link drag or selecting a product.
+ let drag=null,dragged=false
+ track.addEventListener('dragstart',e=>e.preventDefault())
+ track.addEventListener('pointerdown',e=>{
+   dragged=false
+   if(e.pointerType==='mouse'&&e.button===0)drag={x:e.clientX,left:track.scrollLeft}
+ })
+ track.addEventListener('pointermove',e=>{
+   if(!drag||!(e.buttons&1))return
+   const distance=drag.x-e.clientX
+   if(!dragged){
+     if(Math.abs(distance)<6)return
+     track.setPointerCapture(e.pointerId)
+     track.classList.add('dragging')
+     dragged=true
+   }
+   track.scrollLeft=drag.left+distance
+ })
+ function release(){
+   drag=null
+   if(track.classList.contains('dragging')){
+     const to=clamp(Math.round(track.scrollLeft/step))
+     track.classList.remove('dragging')
+     track.scrollLeft=to*step
+   }
+ }
+ track.addEventListener('pointerup',release)
+ track.addEventListener('lostpointercapture',release)
+ track.addEventListener('pointercancel',release)
+ track.addEventListener('click',e=>{
+   if(dragged&&e.detail){e.preventDefault();e.stopPropagation()}
+ },true)
+ box.addEventListener('keydown',e=>{
+   if(!['ArrowLeft','ArrowRight'].includes(e.key))return
+   e.stopPropagation()
+   e.preventDefault()
+   const delta=e.key==='ArrowRight'?1:-1
+   const index=items.indexOf(e.target)
+   if(index<0)return move(delta)
+   const target=items[index+delta]
+   if(!target)return
+   target.focus({preventScroll:true})
+   if(index+delta<position||index+delta>=position+visible)move(delta)
+ })
+ layout()
+ relatedObserver=new ResizeObserver(layout)
+ relatedObserver.observe(track)
 }
 function productInfo(p){
  const box=p.tags.some(t=>[120,96,95].includes(t))
@@ -762,7 +866,7 @@ function bindSwipes(){
   }
   panel.addEventListener('touchstart',e=>{
     reset()
-    if(e.touches.length!==1)return
+    if(e.touches.length!==1||e.target.closest('.alternatives'))return
     const finger=e.touches[0],photo=e.target.closest('[data-gallery]')
     const dismiss=(current.startsWith('product-')||['cart','favorites'].includes(current))&&matchMedia('(max-width:760px)').matches&&
       (photo||e.target.closest('.p-head')||(panel.querySelector('.p-scroll')?.scrollTop||0)<=1)
@@ -1031,6 +1135,7 @@ function draw(keep=false){
   panel.className='panel '+current.split('-')[0]+'-panel'
   panel.innerHTML=renderPanel()
   if(!panel.open)panel.showModal()
+  bindRelated()
   if(current==='search'){searchResults();get('find').focus({preventScroll:true})}
   else if(['filter','finder'].includes(current)){syncFilters();findFlower()}
   if($('.p-scroll'))$('.p-scroll').scrollTop=scroll
@@ -1054,7 +1159,7 @@ function readURL(){
   if(key==='finder'){draft=blank();draft.delivered=filters.delivered;finderCat=0}
   if(key==='search'&&!current)searchTerm=query
   if(!key){
-    if(panel.open){panel.close();panel.replaceChildren()}
+    if(panel.open){relatedObserver?.disconnect();panel.close();panel.replaceChildren()}
     if(focusOrigin?.isConnected)focusOrigin.focus({preventScroll:true})
     focusOrigin=null
     if(current)order={}
