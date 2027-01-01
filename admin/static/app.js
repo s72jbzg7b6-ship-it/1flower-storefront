@@ -17,7 +17,7 @@ const brand=`<div class="brand"><img src="./static/flower.svg" alt=""><div>1flow
 const kinds={category:'Категории',flower:'Цветы',color:'Цвета',size:'Длина',occasion:'Поводы'};
 const statuses={active:'Активен',draft:'Черновик',archive:'В архиве'};
 const states={check:'Уточнить',today:'Сегодня',order:'Под заказ',pause:'На паузе',mixed:'По точкам'};
-const pages={trash:'Корзина',deliveries:'Заказы',alerts:'Уведомления о заказах',profile:'Мой профиль',review:'Сверка фото',quality:'Качество каталога',stats:'Статистика',staff:'Сотрудники',points:'Объекты',items:'Товары',photos:'Фотографии',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
+const pages={receipts:'Приход товара',trash:'Корзина',deliveries:'Заказы',alerts:'Уведомления о заказах',profile:'Мой профиль',review:'Сверка фото',quality:'Качество каталога',stats:'Статистика',staff:'Сотрудники',points:'Объекты',items:'Товары',photos:'Фотографии',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
 const inTab=(p,key)=>key==='all'||(key==='visible'?p.visible:p.status===key);
 const tabs={all:'Все товары',visible:'Отображаемые товары',active:'Активные',draft:'Черновики',archive:'Архив'};
 // The overview mixes formats from the store's 27 featured items. No merchandising fields are written.
@@ -125,7 +125,7 @@ let selectedShop='';
 const shopQuery=()=>db.user.admin&&selectedShop?'?shop='+encodeURIComponent(selectedShop):'';
 const shopLabel=key=>key?db.shops[key]||'Объект удалён':'Без объекта';
 function scopeBar(){
-  if(!['items','quality','deliveries','review','photos'].includes(here))return '';
+  if(!['items','quality','receipts','deliveries','review','photos'].includes(here))return '';
   const content=db.user.admin?
     `<label class="flex" style="min-width:0">Объект <select id="shopScope" style="width:min(310px,60vw);min-width:0">${opts({'':'Все объекты',...db.shops},selectedShop)}</select></label>`:
     selectedShop?esc(shopLabel(selectedShop)):'Объект не назначен. Заказы и наличие недоступны. Обратитесь к администратору.';
@@ -140,7 +140,7 @@ function switchShop(key){
 }
 async function render(){
   document.body.classList.remove('navopen');
-  if(!db.user.admin){
+  if(!db.user.admin&&!(here==='receipts'&&canReceive())){
     if(!can('catalog'))here=can('deliveries')?'deliveries':'profile';
     else if(!['items','quality','review','photos','groups','terms'].includes(here)&&!(here==='deliveries'&&can('deliveries')))here='items'
   }
@@ -149,6 +149,7 @@ async function render(){
   app.innerHTML=`<div class="shade" data-act="nav"></div><aside>${projectId?`<div class="project-name">${esc(db.project.name)}</div>`:brand}
   ${db.owner?'<div class="nav project-nav">'+btn('projects','Проекты','layers')+'</div>':''}
   ${can('deliveries')?'<div class="nav-title">Заказы</div><div class="nav">'+nav('deliveries','box')+(db.user.admin?btn('orders','Детали и уведомления','list'):'')+'</div>':''}
+  ${canReceive()?'<div class="nav-title">Склад</div><div class="nav">'+nav('receipts','package')+'</div>':''}
   ${can('catalog')?`  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+nav('review','flower-2')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}${db.user.admin?nav('trash','trash-2'):''}</div>
   <div class="nav-title">Подборки</div><div class="nav shortcuts">${btn('preset:sale','Акции','percent')}${btn('preset:noCat','Без категории <span class="badge">'+db.products.filter(p=>p.status==='active'&&!category(p).length).length+'</span>','folder') }${btn('preset:noFlower','Без отметок о цветах','flower-2')}${db.units?btn('preset:noRecipe','Нет норм расхода <span class="badge">'+db.products.filter(p=>!p.ingredients?.length).length+'</span>','list'):''}${btn('preset:review','Метки состава <span class="badge">'+db.products.filter(needsReview).length+'</span>','circle-alert')}</div>
 `:''}
@@ -165,6 +166,7 @@ async function render(){
   }else if(here==='review')history.replaceState(null,'','#review');
   else if(here==='trash')history.replaceState(null,'','#trash');
   else if(['#photos','#review','#trash'].includes(location.hash))history.replaceState(null,'',location.pathname+location.search);
+  if(here==='receipts'&&canReceive())await receiptBoard();
   if(here==='deliveries')await deliveryBoard();
   if(here==='alerts'&&db.user.admin)await orderSettings();
   if(here==='profile')$('#main').innerHTML=title('Мой профиль')+'<p>Доступ к разделам пока не назначен.</p>'+btn('contact','Мой Telegram');
@@ -962,7 +964,7 @@ function pointBoard(){
       <div class="point-order"><h3>${esc(p.address)}</h3>
         ${move(p,-1,i===0)}${move(p,1,i===db.points.length-1)}</div>
       <div>${esc(p.name)}${p.metro?' · м. '+esc(p.metro):''}<small style="display:block">${esc(p.phone)} · ${esc(p.hours)}</small>${p.note?'<small>'+esc(p.note)+'</small>':''}</div>
-      <div class="flex" style="flex-wrap:wrap">${btn('point:'+p.key,'Изменить','pencil')}
+      <div class="flex" style="flex-wrap:wrap">${btn('point:'+p.key,'Изменить','pencil')}${projectId?'':btn('shopchat:'+p.key,'Telegram магазина','settings')}
       ${p.map?`<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(p.map)}">Яндекс Карты</a>`:''}
       ${btn('remove-point:'+p.key,'Удалить','trash-2','flat')}</div>
     </section>`).join('')||'<p>Пока нет объектов. Доступна только доставка.</p>')+'</div>'
@@ -1215,6 +1217,7 @@ function productHistory(id){
 }
 async function act(button){
   const [a,k,arg]=button.dataset.act.split(':'),id=Number(k),p=byId?.get(id);
+  if(a==='shopchat'&&db.user.admin&&!projectId)return editShopChat(k);
   if(a==='projects'&&db.owner){
     document.body.classList.remove('navopen');
     if(dirty&&!confirm('Открыть проекты без сохранения изменений?'))return;
