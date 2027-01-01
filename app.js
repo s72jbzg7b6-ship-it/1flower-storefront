@@ -338,8 +338,7 @@ function selectionURL(){
  if(filters.delivered)s.set('courier','1')
  return url.href
 }
-function restoreSelection(){
- const s=new URL(location.href).searchParams
+function restoreSelection(s=new URL(location.href).searchParams){
  for(const k of ['min','max']){
    const raw=s.get(k)
    if(raw&&/^\d{1,6}(\.\d{1,2})?$/.test(raw))filters[k]=raw
@@ -837,6 +836,96 @@ function photoList(p){
 }
 const cover=p=>p.gallery?.length||p.photos?.length?photoList(p)[0]:'thumbs/'+p.id+'.webp'
 const photoIndex=new Map()
+// Preserve the selection in this tab, not in the public product URL. Search
+// terms stay out of shared links. Use the same ordering as the grid, before
+// pagination, so item 21 is reachable without opening another grid page.
+let catalogAnchor=0,preloadTimer
+function panelState(key,depth,origin){
+ const state={depth,selection:{category,params:new URL(selectionURL()).search,query,limit}}
+ if(key.startsWith('product-')){
+   const p=byId.get(+key.slice(8))
+   if(current==='search'){
+     state.sequence=selected(blank(),searchTerm.trim(),0).map(x=>x.id)
+     state.source='search'
+   }else if(current==='favorites'){
+     state.sequence=[...favorites]
+     state.source='favorites'
+   }else if(!selected().includes(p)){
+     // Explicitly opening an out-of-filter recommendation must not silently
+     // reset the catalog, or introduce other products into its result list.
+     if(origin?.closest('.alternatives')){
+       state.sequence=relatedProducts(byId.get(+current.slice(8))).map(x=>x.id)
+       state.source='similar'
+     }else if(origin?.closest('#seen')){
+       state.sequence=seen.map(x=>x.id)
+       state.source='seen'
+     }else if(current==='cart'){
+       state.sequence=Object.keys(cart).map(Number)
+       state.source='cart'
+     }
+   }
+ }
+ return state
+}
+function productSequence(){
+ const ids=history.state?.sequence
+ return Array.isArray(ids)?ids.map(id=>byId.get(id)).filter(p=>p&&!p.unavailable):selected()
+}
+function productPager(p){
+ const list=productSequence(),index=list.indexOf(p)
+ if(index<0||list.length<2)return ''
+ const source={search:tr('Поиск','Search'),favorites:tr('Избранное','Favourites'),similar:tr('Похожие','Similar'),seen:tr('Просмотренные','Recent'),cart:tr('Корзина','Cart')}[history.state?.source]||tr('Товар','Item')
+ const button=(dir,label,disabled)=>`<button type="button" class="turn-product" data-turn="${dir}" aria-keyshortcuts="${dir<0?'ArrowLeft':'ArrowRight'}" title="${label}" aria-label="${label}" ${disabled?'disabled':''}>${icon(dir<0?'chevron-left':'chevron-right')}</button>`
+ return `<div class="product-pager" role="group" aria-label="${tr('Листать товары','Browse products')}">
+   ${button(-1,tr('Предыдущий товар','Previous product'),index===0)}
+   <span class="product-position" role="status"><span>${source} </span>${index+1} ${tr('из','of')} ${list.length}</span>
+   ${button(1,tr('Следующий товар','Next product'),index===list.length-1)}
+ </div>`
+}
+function turnProduct(delta,focus=false){
+ if(!current.startsWith('product-'))return
+ const list=productSequence(),index=list.indexOf(byId.get(+current.slice(8)))
+ const target=list[index+delta]
+ if(index<0||!target)return
+ // Once browsing starts, fetch just the next photo in that direction after
+ // rapid input settles. Leave metered or slow connections alone.
+ clearTimeout(preloadTimer)
+ const next=list[index+2*delta],network=navigator.connection
+ if(next&&!network?.saveData&&!/2g/.test(network?.effectiveType||'')){
+   preloadTimer=setTimeout(()=>{
+     if(current!=='product-'+target.id)return
+     const image=new Image()
+     image.fetchPriority='low'
+     image.src=photoList(next)[photoIndex.get(next.id)||0]
+   },280)
+ }
+ // Paging replaces a single modal entry. Back returns to the list (or the
+ // previous panel), irrespective of how many products have been viewed.
+ history.replaceState({...history.state,browsed:true},'',hrefForProduct(target.id))
+ readURL()
+ const direction=delta>0?'turn-next':'turn-previous'
+ panel.querySelector('.product-main')?.classList.add(direction)
+ const button=panel.querySelector(`[data-turn="${delta}"]:enabled`)
+ if(focus&&button)button.focus({preventScroll:true})
+ else panel.querySelector('#dialogTitle')?.focus({preventScroll:true})
+}
+function returnToProduct(id){
+ const list=selected()
+ const index=list.findIndex(p=>p.id===id)
+ if(index<0)return
+ if(index>=limit){
+   limit=Math.ceil((index+1)/20)*20
+   render(false)
+ }
+ requestAnimationFrame(()=>{
+   if(current)return
+   const card=get('products').children[index]?.querySelector('.open')
+   if(!card)return
+   card.focus({preventScroll:true})
+   const r=card.getBoundingClientRect()
+   if(r.top<90||r.bottom>innerHeight-80)card.scrollIntoView({block:'center',behavior:'instant'})
+ })
+}
 function galleryView(p,zoom=false){
   const photos=photoList(p),index=Math.min(photoIndex.get(p.id)||0,photos.length-1)
   const image=`<img class="slide-image" src="${photos[index]}" draggable="false" alt="${esc(p.alt||p.title+' №'+p.number)}">`
@@ -846,7 +935,7 @@ function galleryView(p,zoom=false){
     <button class="round" data-slide="1" aria-label="Следующее фото">${icon('chevron-right')}</button></div>`:''
   return `<div class="${zoom?'zoom-gallery':'full-photo'}" data-gallery="${p.id}">
     ${zoom?image:`<button class="enlarge" data-go="zoom-${p.id}" aria-label="Увеличить фотографию">${image}<span class="round">${icon('zoom-in')}</span></button>`}
-    ${controls}</div>`
+    ${controls}${zoom?'':productPager(p)}</div>`
 }
 function slide(delta){
   const box=panel.querySelector('[data-gallery]')
@@ -856,7 +945,47 @@ function slide(delta){
   const index=((photoIndex.get(id)||0)+delta+photos.length)%photos.length
   photoIndex.set(id,index)
   box.querySelector('.slide-image').src=photos[index]
-  box.querySelector('output').textContent=(index+1)+' / '+photos.length
+  box.querySelector('.slide-controls output').textContent=(index+1)+' / '+photos.length
+}
+// Desktop dragging is limited to the photo so that shoppers can still select
+// description text. Leave clicks and vertical scrolling to the normal controls.
+function bindProductTurns(){
+ let drag,travel=0,lastWheel=0,turned=false
+ panel.addEventListener('pointerdown',e=>{
+   drag=null
+   const image=e.target.closest('.product .enlarge')
+   if(image&&e.pointerType==='mouse'&&e.button===0){
+     drag={x:e.clientX,y:e.clientY,id:e.pointerId,key:current}
+     image.setPointerCapture(e.pointerId)
+   }
+ })
+ panel.addEventListener('pointerup',e=>{
+   if(!drag||drag.id!==e.pointerId||drag.key!==current)return
+   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+   drag=null
+   if(Math.abs(dx)>50&&Math.abs(dx)>1.3*Math.abs(dy)){
+     e.preventDefault()
+     // A drag against a boundary should not accidentally open the photo.
+     const stop=e=>{e.preventDefault();e.stopPropagation()}
+     panel.addEventListener('click',stop,{once:true,capture:true})
+     setTimeout(()=>panel.removeEventListener('click',stop,true),0)
+     turnProduct(dx<0?1:-1)
+   }
+ })
+ panel.addEventListener('pointercancel',()=>{drag=null})
+ // Ignore the inertial tail of a single horizontal trackpad gesture.
+ panel.addEventListener('wheel',e=>{
+   if(e.ctrlKey||!e.target.closest('.product .p-scroll')||Math.abs(e.deltaX)<=Math.abs(e.deltaY)*1.5)return
+   e.preventDefault()
+   if(e.timeStamp-lastWheel>200||travel*e.deltaX<0){travel=0;turned=false}
+   lastWheel=e.timeStamp
+   if(turned)return
+   travel+=e.deltaX*(e.deltaMode===1?16:e.deltaMode===2?innerWidth:1)
+   if(Math.abs(travel)>=50){
+     turned=true
+     turnProduct(travel>0?1:-1)
+   }
+ },{passive:false})
 }
 function bindSwipes(){
   let touch
@@ -866,11 +995,12 @@ function bindSwipes(){
   }
   panel.addEventListener('touchstart',e=>{
     reset()
-    if(e.touches.length!==1||e.target.closest('.alternatives'))return
+    if(e.touches.length!==1||e.target.closest('.alternatives,[data-turn],[data-slide]'))return
     const finger=e.touches[0],photo=e.target.closest('[data-gallery]')
+    const browse=current.startsWith('product-')&&e.target.closest('.product .p-scroll')
     const dismiss=(current.startsWith('product-')||['cart','favorites'].includes(current))&&matchMedia('(max-width:760px)').matches&&
       (photo||e.target.closest('.p-head')||(panel.querySelector('.p-scroll')?.scrollTop||0)<=1)
-    if(dismiss||photo)touch={x:finger.clientX,y:finger.clientY,photo,dismiss,key:current}
+    if(dismiss||photo||browse)touch={x:finger.clientX,y:finger.clientY,photo,browse,dismiss,key:current}
   },{passive:true})
   panel.addEventListener('touchmove',e=>{
     if(!touch)return
@@ -879,7 +1009,7 @@ function bindSwipes(){
     if(!touch.axis){
       if(Math.max(Math.abs(dx),Math.abs(dy))<6)return
       if(touch.dismiss&&dy>Math.abs(dx)*1.15)touch.axis='down'
-      else if(touch.photo&&Math.abs(dx)>Math.abs(dy)*1.15)touch.axis='slide'
+      else if((touch.browse||touch.photo)&&Math.abs(dx)>Math.abs(dy)*1.25)touch.axis=touch.browse?'product':'slide'
       else return reset()
     }
     e.preventDefault()
@@ -890,14 +1020,25 @@ function bindSwipes(){
     if(e.cancelable)e.preventDefault()
     const dx=e.changedTouches[0].clientX-touch.x,dy=e.changedTouches[0].clientY-touch.y
     const dismiss=touch.axis==='down'&&dy>Math.min(90,innerHeight*.12)
-    if(touch.axis==='slide'&&Math.abs(dx)>40)slide(dx>0?-1:1)
+    const action=touch.axis
     reset()
     if(dismiss)back()
+    else if(Math.abs(dx)>44&&Math.abs(dx)>Math.abs(dy)*1.15){
+      if(action==='product')turnProduct(dx>0?-1:1)
+      if(action==='slide')slide(dx>0?-1:1)
+    }
   },{passive:false})
   panel.addEventListener('touchcancel',reset)
   panel.addEventListener('close',reset)
   panel.addEventListener('keydown',e=>{
-    if(e.key==='ArrowLeft'||e.key==='ArrowRight')slide(e.key==='ArrowRight'?1:-1)
+    if(e.altKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight'].includes(e.key))return
+    const delta=e.key==='ArrowRight'?1:-1
+    if(current.startsWith('zoom-')||e.target.closest('[data-slide]')){
+      e.preventDefault();slide(delta)
+    }else if(current.startsWith('product-')&&!e.target.closest('.alternatives')){
+      e.preventDefault()
+      if(!e.repeat)turnProduct(delta,true)
+    }
   })
 }
 function product(p){
@@ -911,7 +1052,7 @@ function product(p){
         <div class="product-text">
           <div class="product-line"><button class="to-family" data-family="${p.tags.find(k=>slugs[k])||0}">${icon('chevron-left')}${esc(translate(categories.find(([k])=>k&&p.tags.includes(k))?.[1]||'Все цветы'))}</button>
           <small title="${esc(p.name)}">№${esc(p.number)}${p.sku&&p.sku!==p.number?' · '+tr('Артикул','SKU')+' '+esc(p.sku):''}</small></div>
-          <h1 id="dialogTitle">${esc(p.title)}</h1>
+          <h1 id="dialogTitle" tabindex="-1">${esc(p.title)}</h1>
           <div class="product-price"><div><strong class="bigprice">${money(p.price)}</strong>${p.regular?` <s>${money(p.regular)}</s>`:''}</div>
             ${linkRow('delivery','truck',shipping(p.price))}
           </div>
@@ -1152,8 +1293,8 @@ function readURL(){
   if(key==='checkout'&&!qty())key='cart'
   // A shared product URL needs a catalog entry underneath it for Back and checkout.
   if(key&&!history.state?.depth){
-    history.replaceState(null,'',hrefForCategory(category))
-    history.pushState({depth:1},'',panelURL(key))
+    history.replaceState(null,'',selectionURL())
+    history.pushState(panelState(key,1),'',panelURL(key))
   }
   if(key==='filter'){draft=structuredClone(filters);finderCat=category}
   if(key==='finder'){draft=blank();draft.delivered=filters.delivered;finderCat=0}
@@ -1166,6 +1307,8 @@ function readURL(){
     current=''
     pageState()
     if(afterBack){const fn=afterBack;afterBack=null;requestAnimationFrame(fn)}
+    else if(catalogAnchor)returnToProduct(catalogAnchor)
+    catalogAnchor=0
     if(location.hash==='#catalog')goCatalog()
     if(location.hash==='#instagram'&&get('branches').childElementCount){
       get('instagram').scrollIntoView({block:'start'})
@@ -1175,14 +1318,18 @@ function readURL(){
   }
   if(!current)focusOrigin=document.activeElement
   current=key
-  if(isProduct&&current.startsWith('product-')){visit();remember(byId.get(+current.slice(8)))}
+  if(isProduct&&current.startsWith('product-')){
+    const p=byId.get(+current.slice(8))
+    if(history.state?.browsed&&!history.state.sequence)catalogAnchor=p.id
+    visit();remember(p)
+  }
   pageState()
   get('toast').classList.remove('visible')
   draw()
 }
-function openPanel(key){
+function openPanel(key,origin){
   if(key===current)return
-  history.pushState({depth:(history.state?.depth||0)+1},'',panelURL(key))
+  history.pushState(panelState(key,(history.state?.depth||0)+1,origin),'',panelURL(key))
   readURL()
 }
 function closeAll(cb){
@@ -1241,7 +1388,7 @@ function dispatch(go,el){
     case 'copy':
       if(!navigator.clipboard){prompt('Ссылка на товар',location.href);break}
       navigator.clipboard.writeText(location.href).then(()=>{el.innerHTML=icon('check');el.setAttribute('aria-label','Ссылка скопирована');setTimeout(()=>el.innerHTML=icon('share-2'),1800)}).catch(()=>prompt('Ссылка на товар',location.href));break
-    default:openPanel(go)
+    default:openPanel(go,el)
   }
 }
 function click(e){
@@ -1249,7 +1396,8 @@ function click(e){
   if(!el||el.disabled||(el.type==='submit'&&el.form)||e.ctrlKey||e.metaKey||e.shiftKey)return
   e.preventDefault()
   const d=el.dataset
-  if(d.slide)slide(Number(d.slide))
+  if(d.turn)turnProduct(Number(d.turn),e.detail===0)
+  else if(d.slide)slide(Number(d.slide))
   else if(d.widget==='instagram')setInstagram(!instagramActive)
   else if(d.go)dispatch(d.go,el)
   else if('family'in d){resetList();category=+d.family;applyList()}
@@ -1419,16 +1567,23 @@ function start(data,names,view){
   }else if(cartNotice){warn.textContent=cartNotice;warn.hidden=false}
   const route=location.pathname.match(/\/catalog\/([a-z-]+)\/$/)
   if(route)category=+Object.keys(slugs).find(k=>slugs[k]===route[1])||0
-  restoreSelection()
+  const saved=history.state?.selection
+  if(saved&&history.state.depth){
+    category=saved.category||0
+    query=String(saved.query||'')
+    restoreSelection(new URLSearchParams(saved.params))
+  }else restoreSelection()
   navigation()
   bindSwipes()
+  bindProductTurns()
   $('footer .legal-line').insertAdjacentHTML('beforeend','<button class="privacy-link" id="privacy-settings">Настройки статистики</button>')
   $('footer .legal-line').insertAdjacentHTML('beforebegin',`<section class="analytics-choice" id="analytics-choice" aria-label="Статистика" hidden>
     <p>Разрешить подсчёт просмотров, кликов и действий с корзиной? Сервер за рубежом может получить ваш IP. Витрина работает и без статистики. <a href="./privacy.html#stats" target="_blank" rel="noopener">Подробнее</a></p>
     <div><button data-stats="no">Отказаться</button><button data-stats="yes">Разрешить</button></div></section>`)
   $('footer .legal-line').insertAdjacentHTML('beforebegin','<section class="shop-info">'+sellerInfo+'<div><a class="privacy-link" href="./offer.html#payment">Способы оплаты и возврат</a>'+payLogos+'</div></section>')
   if(location.hash||/\/products\/\d+\/$/.test(location.pathname))readURL()
-  render();social();analytics()
+  if(saved?.limit>20)limit=saved.limit
+  render(false);social();analytics()
   document.addEventListener('click',click)
   document.addEventListener('input',edit)
   document.addEventListener('change',e=>{if(e.target.name==='date'&&e.target.value)draw(true)})
