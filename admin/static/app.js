@@ -13,7 +13,7 @@ const area=(name,value='',attr='')=>`<textarea name="${name}" ${attr}>${esc(valu
 const time=ts=>new Date(ts).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Minsk'});
 const fmt=n=>Number(n).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
 const norm=s=>String(s??'').toLowerCase().replaceAll('ё','е').trim();
-const brand=`<div class="brand"><img src="./static/flower.svg" alt=""><div>1flower<span>.by</span></div></div>`;
+const brand=`<div class="brand"><img src="./static/flower.svg" alt=""><div>1flower.by</div></div>`;
 const kinds={category:'Категории',flower:'Цветы',color:'Цвета',size:'Длина',occasion:'Поводы'};
 const statuses={active:'Активен',draft:'Черновик',archive:'В архиве'};
 const states={check:'Уточнить',today:'Сегодня',order:'Под заказ',pause:'На паузе',mixed:'По точкам'};
@@ -242,6 +242,34 @@ const photoChecks={
  },'main'],
  photoMissing:['Нет оценки для обложки',p=>!p.photoDraft,'recipe']
 };
+function mergePair(first,second){
+ const pair=[first,second];
+ const option=p=>`<label class="merge-option"><input required type="radio" name="keep" value="${p.id}">
+   <img ${picture(p.photos[0])} alt=""><span><b>${esc(p.name)}</b><small>Арт. ${esc(p.code)} · ${statuses[p.status]}</small>${priceTag(p)}</span></label>`;
+ dialog('Какую позицию оставить?',`<div class="stack">
+   ${pair.map(option).join('')}
+   <label class="flex" hidden id="copy-option"><input type="checkbox" name="copyPhotos"><span></span></label>
+   <div role="status" class="hint" id="merge-result">Выберите карточку. Её цена, состав, статус и обложка сохранятся. Вторая позиция попадёт в корзину.</div>
+ </div>`,'Объединить',async v=>{
+   const main=pair.find(p=>p.id===Number(v.keep)),other=pair.find(p=>p!==main);
+   const ref=({id,version})=>({id,version});
+   const result=await api('merge-products',{keep:ref(main),duplicate:ref(other),copyPhotos:!!v.copyPhotos});
+   closeModal();await refresh();
+   notify('Оставлен арт. '+main.code+' · в корзине арт. '+other.code,false,result.operation)
+ });
+ const submit=modal.querySelector('[type=submit]'),copy=$('#copy-option'),check=copy.querySelector('input');
+ submit.disabled=true;
+ for(const radio of modal.querySelectorAll('[name=keep]'))radio.onchange=()=>{
+   const main=pair.find(p=>p.id===Number(radio.value)),other=pair.find(p=>p!==main);
+   const extra=other.photos.filter(key=>!main.photos.includes(key)).length;
+   const full=main.photos.length+extra>10;
+   check.checked=false;check.disabled=full||!extra;copy.hidden=!extra;
+   copy.querySelector('span').textContent=full?'Фото не поместятся в галерею (максимум 10).':'Добавить в галерею фото второй позиции ('+extra+')';
+   $('#merge-result').textContent='Останется арт. '+main.code+' · '+statuses[main.status]+'. Арт. '+other.code+' переместится в корзину во всех магазинах.'+
+     (other.visible&&!main.visible?' Обе позиции исчезнут с витрины.':'')+' Отменить объединение можно в истории.';
+   submit.disabled=false
+ }
+}
 function photoReview(){
  const pending=db.products.filter(photoChecks.photoPending[1]);
  const tile=(key,scope,label)=>btn('drafts:'+key+':'+scope,
@@ -261,7 +289,8 @@ function photoReview(){
    ${btn('recipe:'+p.id,p.photoDraft?.verified?'Сверено':'Состав',p.photoDraft?.verified?'check':'flower-2','tiny')}</div>`;
  const block=r=>`<article class="card pair-card"><h3>${titles[r.kind]}</h3>
    <div class="pair-grid">${r.ids.map(id=>card(byId.get(id))).join('')}</div>
-   <p>${esc(r.reason)}</p></article>`;
+   <p>${esc(r.reason)}</p>
+   ${db.user.admin?btn('merge:'+r.ids.join(':'),'Объединить','','merge-pair'):''}</article>`;
  const missing=db.products.filter(photoChecks.photoMissing[1]).length;
  const archived=pairs.filter(r=>r.kind==='archived');
  const primary=pairs.filter(r=>!['similar','number','archived'].includes(r.kind)),numbers=pairs.filter(r=>r.kind==='number'),other=pairs.filter(r=>r.kind==='similar');
@@ -1248,6 +1277,7 @@ async function act(button){
   if(a==='remove-ingredient'){
     button.closest('.ingredient').remove();dirty=true;recipeTotal();modal.querySelector('form').dispatchEvent(new Event('recipechange'));return
   }
+  if(a==='merge'&&db.user.admin)return mergePair(p,byId.get(Number(arg)));
   if(a==='recipe')return edit(id,false,'recipe');
   if(a==='new')return edit();
   if(a==='open'||a==='copy')return edit(id,a==='copy',a==='open'&&checks[filters.issue]?checks[filters.issue][2]:'main');
