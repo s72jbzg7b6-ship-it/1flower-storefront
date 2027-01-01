@@ -75,7 +75,8 @@ def make(path,seo,ld,links='',key=None):
     media=' media="(min-width:761px)"' if first else ''
     first.append(f'  <link rel="preload" as="image"{media} href="thumbs/{pid}.webp" fetchpriority="high">')
    if len(first)==2:break
-  html=re.sub(r'  <link rel="preload" as="image" imagesrcset=.*?>', '\n'.join(first), html)
+  html=re.sub(r'  <link rel="preload" as="image" imagesrcset=.*?>\n', '', html)
+  html=html.replace('  <link rel="preload" as="style"', '\n'.join(first)+'\n  <link rel="preload" as="style"')
   html=html.replace('<h2 id="heading">Каталог цветов</h2>',f'<h1 id="heading">{heading}</h1>').replace('<p class="category-text" id="category-text" hidden></p>',f'<p class="category-text" id="category-text">{escape(seo["text"])}</p>')
  target=site/path/'index.html'
  target.parent.mkdir(parents=True,exist_ok=True)
