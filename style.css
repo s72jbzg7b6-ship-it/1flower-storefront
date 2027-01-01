@@ -654,7 +654,7 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
 .image{background:var(--soft)}
 .image .flag{position:absolute;left:10px;bottom:10px;background:var(--paper);font-size:12px;color:var(--wine);font-weight:580;padding:6px 10px;border-radius:7px}
 .image .flag[data-stock]{left:0;bottom:17px;border-radius:0 18px 18px 0;padding:7px 10px;font-weight:600;line-height:1.2;box-shadow:0 2px 8px #281a2520}
-.image .flag[data-stock=today]{background:#205546;color:#fff}
+.image .flag[data-stock=today]{background:#2e7964;color:#fff}
 .image .flag[data-stock=check]{background:#c5ed83;color:#203d1c}
 .image .flag.discount{top:10px;bottom:auto}
 .image img.no-photo,.no-photo{object-fit:contain;padding:22%}
