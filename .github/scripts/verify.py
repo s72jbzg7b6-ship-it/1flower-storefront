@@ -34,7 +34,7 @@ for file in allhtml:
  if file.parent.parent==site/'products':
   pid=int(file.parent.name)
   assert pid in products and base+'products/'+str(pid)+'/' not in sitemap
-  assert src==(site/'index.html').read_text().replace('<base href="./">','<base href="../../">').replace('class="banner" src=', 'class="banner" data-src=').replace(' srcset="assets/hero-', ' data-srcset="assets/hero-')
+  assert src==(site/'index.html').read_text().replace('<base href="./">','<base href="../../">').replace('as="image" imagesrcset=', 'as="image" media="(min-width:761px)" imagesrcset=').replace('class="banner" src=', 'class="banner" data-src=').replace(' srcset="assets/hero-', ' data-srcset="assets/hero-')
   assert all(metadata[str(pid)][k] for k in ['alt','seoTitle','seoDescription'])
   reached.add(pid)
   continue

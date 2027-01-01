@@ -2,11 +2,12 @@
 const english=(()=>{try{return localStorage.getItem('1flower.lang')==='en'}catch{return false}})()
 // Start both independent requests while the browser parses the storefront.
 const shopAPI=location.hostname==='127.0.0.1'?location.origin:'https://oneflower-catalog-studio.daringlily3.chatgpt.site'
-async function readShowcase(url,controller=new AbortController(),cache='no-store'){
+async function readShowcase(url,controller=new AbortController(),cache='no-store',onHeaders){
  const timer=setTimeout(()=>controller.abort(),6000)
  try{
    const r=await fetch(url,{credentials:'omit',cache,referrerPolicy:'no-referrer',signal:controller.signal})
    if(!r.ok)throw Error('Showcase HTTP '+r.status)
+   onHeaders?.()
    const view=await r.json()
    if(!Array.isArray(view.removed)||!view.changes||!view.albums)throw Error('Invalid showcase')
    return view
@@ -14,11 +15,15 @@ async function readShowcase(url,controller=new AbortController(),cache='no-store
 }
 async function loadShowcase(){
  // Give fast live responses priority. A slow API must not hold up browsing.
- const live=readShowcase(shopAPI+'/api/showcase').catch(error=>{
+ let receiving=false
+ const live=readShowcase(shopAPI+'/api/showcase',undefined,undefined,()=>{receiving=true}).catch(error=>{
    console.warn('Live catalog unavailable',error)
    return null
  })
- const first=await Promise.race([live,new Promise(resolve=>setTimeout(resolve,1600))])
+ // A stalled connection needs a fallback sooner than an active download.
+ const wait=ms=>Promise.race([live,new Promise(resolve=>setTimeout(resolve,ms))])
+ let first=await wait(700)
+ if(first===undefined&&receiving)first=await wait(900)
  if(first)return {view:first}
  const spare=new AbortController()
  const snapshot=readShowcase('./assets/showcase.json?v=49',spare,'default').catch(()=>null)
@@ -41,6 +46,19 @@ async function storefrontData(){
    return removed.has(p.id)||(info?.title&&Array.isArray(info.extra)&&typeof info.about==='string')
  })
  return [usable?rows:await full(),names,source]
+}
+// Warm the static photo in parallel with live visibility and price checks.
+// Keep the shared product shell free of per-item content.
+if(document.currentScript?.hasAttribute('data-catalog')){
+ const id=location.pathname.match(/\/products\/(\d+)\/$/)?.[1]
+ if(id&&!location.hash&&!navigator.connection?.saveData){
+   const hint=document.createElement('link')
+   hint.rel='preload'
+   hint.as='image'
+   hint.fetchPriority='high'
+   hint.href='photos/'+id+'.webp'
+   document.head.append(hint)
+ }
 }
 const initialStore=document.currentScript?.hasAttribute('data-catalog')?storefrontData():null
 initialStore?.catch(()=>{}) // app.js renders a retry action on failure

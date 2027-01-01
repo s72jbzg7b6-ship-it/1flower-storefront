@@ -415,7 +415,7 @@ function navigation(){
   const actions=nav('favorites','heart','Избранное')+nav('cart','shopping-bag','Корзина')
   get('actions').innerHTML=actions
   get('bar').innerHTML=nav('home','house','Главная')+nav('catalog','layout-grid','Каталог')+actions
-  get('categories').innerHTML=categories.map(([id,n,p])=>`<a class="chip" href="${hrefForCategory(id)}" data-cat="${id}">${p?`<img width="100" height="100" src="assets/nav-${p}.webp" alt="">`:icon('layout-grid')}${n}</a>`).join('')
+  get('categories').innerHTML=categories.map(([id,n,p])=>`<a class="chip" href="${hrefForCategory(id)}" data-cat="${id}">${p?`<img width="100" height="100" fetchpriority="low" src="assets/nav-${p}.webp" alt="">`:icon('layout-grid')}${n}</a>`).join('')
 }
 const tr=(ru,en)=>english?en:ru
 const withCourier=price=>Math.round((price+courierFee(price))*100)/100
@@ -778,7 +778,7 @@ function card(p,i){
   const amount=quote(p)
   return `<article class="card" role="listitem">
     <a class="open" href="${hrefForProduct(p.id)}" data-go="product-${p.id}">
-      <div class="image"><img width="560" height="560" ${first||current==='favorites'?'src':'data-src'}="${cover(p)}" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${first?'eager':'lazy'}" fetchpriority="${i===0?'high':'auto'}" decoding="async">
+      <div class="image"><img width="560" height="560" ${first||current==='favorites'?'src':'data-src'}="${cover(p)}" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${!first&&current==='favorites'?'lazy':'eager'}" fetchpriority="${first?'high':'low'}" decoding="async">
         <span class="flag" data-stock="${badge.state}">${stockIcons[badge.state]}${badge.label}</span>
         ${p.regular?`<span class="flag discount">−${Math.round(100*(1-p.price/p.regular))}%</span>`:''}
       </div>
@@ -1297,7 +1297,7 @@ const payMethods={
   halva:'Картой «Халва»',
   transfer:'Безналичный расчёт'
 }
-const payLogos='<img class="pay-logos" src="assets/payments.png" width="1050" height="63" alt="WEBPAY, Mastercard, Mastercard SecureCode, Visa, Verified by Visa, БЕЛКАРТ, БЕЛКАРТ ИнтернетПароль">'
+const payLogos='<img class="pay-logos" loading="lazy" fetchpriority="low" src="assets/payments.png" width="1050" height="63" alt="WEBPAY, Mastercard, Mastercard SecureCode, Visa, Verified by Visa, БЕЛКАРТ, БЕЛКАРТ ИнтернетПароль">'
 const storePhone=()=>shopDesign?.phone??'+375 29 165-00-55'
 const offerLink='<a class="privacy-link" href="./offer.html" target="_blank" rel="noopener">Проект публичной оферты</a>'
 let sellerInfo=`<div class="seller"><strong>ООО «Цикас» · УНП 190237218</strong>
@@ -1947,6 +1947,9 @@ function start(data,names,view){
   }else get('bar').classList.add('scrolled')
   if(location.hash==='#catalog'||location.hash==='#instagram')readURL()
 }
+// On wide screens the banner is visible behind the product dialog.
+if(matchMedia("(min-width:761px)").matches)restoreBanner()
+
 initialStore.then(([data,names,{view,live}])=>{
   backupCatalog=!!live
   // The initial render mutates product records. Keep originals for the live update.

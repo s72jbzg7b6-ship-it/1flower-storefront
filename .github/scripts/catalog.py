@@ -64,6 +64,17 @@ def make(path,seo,ld,links='',key=None):
  if path:
   html=html.replace('<base href="./">','<base href="../../">').replace('class="hero"','class="hero" hidden').replace('h1 id="hero-heading"','div id="hero-heading"').replace('</em></h1>','</em></div>').replace('fetchpriority="high"', 'loading="lazy"')
  if key:
+  # Only warm the first row. Live data still controls which items can appear.
+  snapshot=json.loads((site/'assets/showcase.json').read_text())
+  first=[]
+  for p in goods:
+   pid=str(p['id'])
+   tags=snapshot['changes'].get(pid,{}).get('tags') or p['tags']
+   if p['id'] in snapshot['removed'] or key not in tags:continue
+   if not snapshot['albums'].get(pid) and (site/f'thumbs/{pid}.webp').exists():
+    first.append(f'  <link rel="preload" as="image" href="thumbs/{pid}.webp" fetchpriority="high">')
+   if len(first)==2:break
+  html=re.sub(r'  <link rel="preload" as="image" imagesrcset=.*?>', '\n'.join(first), html)
   html=html.replace('<h2 id="heading">Каталог цветов</h2>',f'<h1 id="heading">{heading}</h1>').replace('<p class="category-text" id="category-text" hidden></p>',f'<p class="category-text" id="category-text">{escape(seo["text"])}</p>')
  target=site/path/'index.html'
  target.parent.mkdir(parents=True,exist_ok=True)
@@ -76,7 +87,7 @@ for k,c in meta.items():
  make(cat(k),c,[crumbs([(cat(k),c['heading'])])],'Для проверки наличия включите JavaScript.',key=k)
 # A static product preview would bypass the live visibility check on a direct link.
 shell=(site/'index.html').read_text().replace('<base href="./">','<base href="../../">')
-shell=shell.replace('class="banner" src=', 'class="banner" data-src=').replace(' srcset="assets/hero-', ' data-srcset="assets/hero-')
+shell=shell.replace('as="image" imagesrcset=', 'as="image" media="(min-width:761px)" imagesrcset=').replace('class="banner" src=', 'class="banner" data-src=').replace(' srcset="assets/hero-', ' data-srcset="assets/hero-')
 for p in goods:
  target=site/page(p)/'index.html'
  target.parent.mkdir(parents=True,exist_ok=True)
