@@ -17,7 +17,7 @@ const brand=`<div class="brand"><img src="./static/flower.svg" alt=""><div>1flow
 const kinds={category:'Категории',flower:'Цветы',color:'Цвета',size:'Длина',occasion:'Поводы'};
 const statuses={active:'Активен',draft:'Черновик',archive:'В архиве'};
 const states={check:'Уточнить',today:'Сегодня',order:'Под заказ',pause:'На паузе',mixed:'По точкам'};
-const pages={deliveries:'Доставки',alerts:'Уведомления о заказах',profile:'Мой профиль',review:'Сверка фото',quality:'Качество каталога',stats:'Статистика',staff:'Сотрудники',items:'Товары',photos:'Фотографии',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
+const pages={deliveries:'Доставки',alerts:'Уведомления о заказах',profile:'Мой профиль',review:'Сверка фото',quality:'Качество каталога',stats:'Статистика',staff:'Сотрудники',points:'Объекты',items:'Товары',photos:'Фотографии',groups:'Категории',terms:'Характеристики',log:'История изменений',config:'Настройки'};
 const inTab=(p,key)=>key==='all'||(key==='visible'?p.visible:p.status===key);
 const tabs={all:'Все товары',visible:'Отображаемые товары',active:'Активные',draft:'Черновики',archive:'Архив'};
 // The overview mixes formats from the store's 27 featured items. No merchandising fields are written.
@@ -129,7 +129,7 @@ async function render(){
   ${can('catalog')?`  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+nav('review','flower-2')+(db.user.admin?btn('orders','Заказы','box'):'')}${nav('photos','images')}${nav('groups','layers')}${nav('terms','shapes')}</div>
   <div class="nav-title">Подборки</div><div class="nav shortcuts">${btn('preset:sale','Акции','percent')}${btn('preset:noCat','Без категории <span class="badge">'+db.products.filter(p=>p.status==='active'&&!category(p).length).length+'</span>','folder') }${btn('preset:noFlower','Без отметок о цветах','flower-2')}${db.units?btn('preset:noRecipe','Нет норм расхода <span class="badge">'+db.products.filter(p=>!p.ingredients?.length).length+'</span>','list'):''}${btn('preset:review','Метки состава <span class="badge">'+db.products.filter(needsReview).length+'</span>','circle-alert')}</div>
 `:''}
-  <div class="nav-title">Управление</div><div class="nav">${db.user.admin?nav('stats','list')+nav('staff','circle-user-round')+nav('alerts','settings')+nav('log','history')+nav('config','settings'):btn('logout','Выйти','log-out')}</div>
+  <div class="nav-title">Управление</div><div class="nav">${db.user.admin?nav('stats','list')+nav('staff','circle-user-round')+nav('points','store')+nav('alerts','settings')+nav('log','history')+nav('config','settings'):btn('logout','Выйти','log-out')}</div>
   <div class="side-art"></div><div class="sidebar-foot">${db.user.admin?`<a href="/api/backup" class="side-backup" download>${ic('database-backup')} Каталог в JSON</a>`:''}</div></aside>
   <main><header><div class="flex crumb">${icon('nav','Открыть меню','menu','mobile flat')}<div class="only-mobile mobile-brand flex"><img src="./static/flower.svg" alt="">1flower.by</div><div class="desktop flex" id="head-tools"><span>${['items','photos','groups','terms'].includes(here)?'Каталог':'Управление'}</span>${ic('chevron-right',true)}<b>${pages[here]}</b></div></div>
   <div class="flex">${remotePanel?icon('refresh','Обновить общий каталог','rotate-ccw'):''}<div class="flex local"><i class="dot"></i> Витрина GitHub</div><button class="flat user" data-act="profile"><span class="avatar">${db.user.admin?'А':esc(db.user.name.slice(0,1))}</span><span class="desktop">${esc(db.user.name)}</span>${ic('chevron-down',true)}</button></div></header>
@@ -149,6 +149,7 @@ async function render(){
   if(here==='groups'||here==='terms')directory();
   if(here==='log')await historyList();
   if(here==='stats'&&db.user.admin)await statistics();
+  if(here==='points'&&db.user.admin)pointBoard();
   if(here==='staff')await employees();
   if(here==='config'&&db.user.admin)config()
 }
@@ -193,7 +194,7 @@ function resetSelection(){chosen.clear();page=1;showList()}
 function stock(p,shop=''){
   if(shop)return p.availability[shop]||'check';
   const values=Object.keys(db.shops).map(k=>p.availability[k]||'check');
-  return new Set(values).size>1?'mixed':values[0]
+  return new Set(values).size>1?'mixed':values[0]||'check'
 }
 function category(p){
   let group=p.terms.map(k=>terms.get(k)).filter(t=>t.kind==='category');
@@ -792,7 +793,7 @@ async function employees(){
     <div class="settings">${editableRoles().map(id=>`<section class="card pad stack"><h3>${roleLabel(id)}</h3>
       ${Object.entries(permissions).map(([key,t])=>`<label class="flex"><input type="checkbox" data-role="${id}" value="${key}" ${team.roles[id].includes(key)?'checked':''}>${t}</label>`).join('')}</section>`).join('')}</div>
     <div>${btn('save-roles','Сохранить права','shield-check','primary')}</div>
-    <div class="card pad">${team.accounts.map(account=>`<div class="between entry"><div><b>${esc(account.name)}</b><small>${esc(account.login)} · ${roleLabel(account.role)} · ${account.enabled?'Доступ открыт':'Доступ отключён'}</small>${account.telegramId?`<small>Telegram · ${esc(account.telegramId)} ${btn('copy-contact:'+account.telegramId,'Копировать','','tiny')}</small>`:''}</div>${icon('employee:'+account.id,'Изменить доступ','pencil')}</div>`).join('')||'<p class="muted">Сотрудников пока нет. Настройте права ролей перед добавлением.</p>'}</div></div>`;
+    <div class="card pad">${team.accounts.map(account=>`<div class="between entry"><div><b>${esc(account.name)}</b><small>${esc(account.login)} · ${roleLabel(account.role)} · ${account.enabled?'Доступ открыт':'Доступ отключён'}</small><small>${esc(team.shops[account.shop]||'Без привязки')}</small>${account.telegramId?`<small>Telegram · ${esc(account.telegramId)} ${btn('copy-contact:'+account.telegramId,'Копировать','','tiny')}</small>`:''}</div>${icon('employee:'+account.id,'Изменить доступ','pencil')}</div>`).join('')||'<p class="muted">Сотрудников пока нет. Настройте права ролей перед добавлением.</p>'}</div></div>`;
   $$('[data-role]').forEach(el=>el.onchange=()=>{
     dirty=true;
     const boxes=$$('[data-role="'+el.dataset.role+'"]');
@@ -803,10 +804,39 @@ async function employees(){
     }
   })
 }
+function pointBoard(){
+  $('#main').innerHTML=title('Объекты',btn('point:new','Добавить объект','plus','primary'),db.points.length)+
+    '<div class="stack"><p class="hint">Адреса, контакты и часы работы видны покупателям. По этим же точкам ведётся наличие товаров и оформляется самовывоз.</p>'+
+    (db.points.map(p=>`<section class="card pad stack" style="overflow-wrap:anywhere">
+      <h3>${esc(p.address)}</h3>
+      <div>${esc(p.name)}${p.metro?' · м. '+esc(p.metro):''}<small>${esc(p.phone)} · ${esc(p.hours)}</small>${p.note?'<small>'+esc(p.note)+'</small>':''}</div>
+      <div class="flex" style="flex-wrap:wrap">${btn('point:'+p.key,'Изменить','pencil')}
+      ${p.map?`<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(p.map)}">Яндекс Карты</a>`:''}
+      ${btn('remove-point:'+p.key,'Удалить','trash-2','flat')}</div>
+    </section>`).join('')||'<p>Пока нет объектов. Доступна только доставка.</p>')+'</div>'
+}
+async function savePoint(data){
+  await api('points',{...data,version:db.pointVersion});
+  if(data.remove&&filters.shop===data.key)filters.shop='';
+  closeModal();await refresh();notify(data.remove?'Объект удалён':'Объект сохранён')
+}
+function pointDialog(key,remove){
+  const p=db.points.find(x=>x.key===key);
+  if(remove)return dialog('Удалить объект?',`<p><b>${esc(p.address)}</b></p><p>Точка исчезнет с витрины и из самовывоза. Данные о наличии по этому адресу будут удалены. Оформленные заказы сохранят прежний адрес.</p>`,'Удалить',()=>savePoint({key,remove:true}));
+  const row=(name,label,max,attrs='')=>field(label,input(name,p?.[name]??'',`maxlength="${max}" ${attrs}`));
+  const body=row('name','Название',90,'required')+row('address','Адрес для самовывоза',160,'required')+
+    row('metro','Метро · необязательно',80)+row('phone','Телефон',32,'type="tel" required')+
+    row('hours','Часы работы',120,'required placeholder="Ежедневно с 9:00 до 21:00"')+
+    row('note','Как найти вход · необязательно',240)+row('map','Карточка в Яндекс Картах · необязательно',1024,'placeholder="Ссылка на карту или ID организации"')+
+    '<small>Для отзывов и рейтинга укажите числовой ID или полную ссылку с /org/. Для отметки на карте подойдёт и ссылка на координаты.</small>';
+  dialog(p?'Изменить объект':'Добавить объект','<div class="stack">'+body+'</div>','Сохранить',v=>savePoint({...v,key:p?.key||''}),{track:true})
+}
 function editEmployee(id){
   const a=team.accounts.find(x=>x.id===id);
   const body=field('Имя',input('name',a?.name,'required maxlength="90"'))+
     field('Логин',input('login',a?.login,'required minlength="3" maxlength="64" autocomplete="off" autocapitalize="off"'))+
+    field('Объект',select('shop',{'':'Без привязки',...team.shops},a?.shop||''))+
+    '<small>Привязка к объекту не меняет права роли.</small>'+
     contactField(a?.telegramId)+
     field('Роль',select('role',a?.role==='seller'?{...roleNames,seller:roleLabel('seller')}:roleNames,a?.role??'florist'))+
     field(a?'Новый пароль · оставьте пустым, чтобы сохранить текущий':'Пароль · от 12 символов',input('password','','type="password" minlength="12" maxlength="160" autocomplete="new-password" '+(a?'':'required')))+
@@ -935,7 +965,7 @@ function config(){
   <a class="btn" href="/api/backup" download>${ic('database-backup')} Скачать каталог в JSON</a>
   ${btn('export-all','Выгрузить все товары в CSV','download')}</div>
   <div class="card pad stack"><h3 class="flex">${ic('store')} Магазины</h3>${Object.values(db.shops).map(t=>`<div class="flex"><i class="dot"></i>${esc(t)}</div>`).join('')}
-  <p>Наличие задаётся вручную в карточке товара или сразу для группы товаров.</p><h3>Тестовые заказы</h3>${btn('orders','Заказы и уведомления')}<h3>Telegram</h3><p>Получатели уведомлений о добавлении и изменении товаров.</p>${btn('telegram','Настроить уведомления','settings')}<h3>Доступ к панели</h3>
+  ${btn('page:points','Управление объектами','store')}<p>Наличие задаётся вручную в карточке товара или сразу для группы товаров.</p><h3>Тестовые заказы</h3>${btn('orders','Заказы и уведомления')}<h3>Telegram</h3><p>Получатели уведомлений о добавлении и изменении товаров.</p>${btn('telegram','Настроить уведомления','settings')}<h3>Доступ к панели</h3>
   <p>${remotePanel?'Сеанс действует один час или до перезагрузки вкладки. Для обновления используйте меню профиля.':'Вход по логину и паролю действует один час в этом браузере.'} На общем устройстве завершайте сеанс после работы.</p><button type="button" data-act="logout">Выйти</button></div></div>`
 }
 function excelTask(products,file){
@@ -1053,6 +1083,7 @@ async function act(button){
     if(!confirm('Продолжить без сохранения прав?'))return;
     dirty=false
   }
+  if(['point','remove-point'].includes(a)&&db.user.admin)return pointDialog(k,a==='remove-point');
   if(a==='employee'&&db.user.admin)return editEmployee(k);
   if(a==='original')return showOriginal(k);
   if(a==='copy-link')return copyPhoto(k,button);

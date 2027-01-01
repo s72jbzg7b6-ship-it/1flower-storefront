@@ -13,7 +13,13 @@ import xml.etree.ElementTree as ET
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets"
 INDEX = ASSETS / "ratings.json"
-SHOPS = {"1111387328": "Чкалова", "176924697549": "Дзержинского", "121428741301": "Петра Мстиславца"}
+def current_shops():
+    url = "https://oneflower-catalog-studio.daringlily3.chatgpt.site/api/showcase"
+    with urlopen(url, timeout=16) as response:
+        points = json.load(response)["points"]
+    return {p["org"]: p["org"] for p in points if re.fullmatch(r"[0-9]{1,20}", p["org"])}
+
+
 NS = "{http://www.w3.org/2000/svg}"
 TAGS = {NS + tag for tag in "svg path rect defs linearGradient stop text g".split()}
 ATTRS = set("width height viewBox rx ry x y d fill fill-rule clip-rule id x1 y1 x2 y2 gradientUnits stop-color offset font-family font-size font-weight".split())
@@ -75,7 +81,8 @@ def download(org):
 def refresh():
     data = json.loads(INDEX.read_text()) if INDEX.exists() else {}
     failed = []
-    for org, store in SHOPS.items():
+    shops = current_shops()
+    for org, store in shops.items():
         dest = ASSETS / f"rating-{org}.svg"
         for attempt in range(3):
             try:
@@ -94,7 +101,7 @@ def refresh():
             break
         else:
             failed.append(store)
-    if all(org in data for org in SHOPS):
+    if data:
         for org, record in data.items():
             raw = (ASSETS / f"rating-{org}.svg").read_bytes()
             if sha256(raw).hexdigest()[:16] != record["version"]:

@@ -171,7 +171,7 @@ function pageState(){
   tagHeading(get('hero-heading'),p||category?'div':'h1')
   tagHeading(get('heading'),category&&!p?'h1':'h2')
   const title=p?(p.seoTitle||p.title+' №'+p.number+' в Минске | 1flower.by'):c?.title||seoData.title
-  const description=p?(p.seoDescription||p.title+' №'+p.number+' за '+money(p.price).replace(/\s/g,' ') +'. Фото, доставка по Минску или самовывоз из трёх магазинов 1flower.by.'):c?.description||seoData.description
+  const description=p?(p.seoDescription||p.title+' №'+p.number+' за '+money(p.price).replace(/\s/g,' ') +'. Фото, доставка по Минску или самовывоз из магазинов 1flower.by.'):c?.description||seoData.description.replace('из трёх салонов','из салонов')
   document.title=english?(p?p.title+' · 1flower.by':'Flowers in Minsk · 1flower.by'):title
   $('link[rel=canonical]').href=target
   $('meta[name=description]').content=description
@@ -189,14 +189,34 @@ function updateCatalogTitle(){
 }
 const labels=new Map([...categories,...flowers,...events])
 const sorts=['Рекомендуем','Сначала дешевле','Сначала дороже','Сначала новые']
-const shops=[
-  ['ул. Чкалова, 9, корп. 2','Институт культуры','+375 29 165-41-50','tsvety','1111387328','Цветы'],
-  ['пр-т Дзержинского, 127','Малиновка','+375 29 165-00-55','alisiya_tsvety','176924697549','Алисия Цветы'],
-  ['ул. Петра Мстиславца, 18','Восток','+375 29 365-00-55','alisiya_tsvety','121428741301','Алисия Цветы']
-]
-const maps=shop=>`https://yandex.by/maps/org/${shop[3]}/${shop[4]}/`
+let shops=[]
 function mapLink(shop){
-  return `<a class="map-link" href="${maps(shop)}" target="_blank" rel="noopener noreferrer" aria-label="Яндекс Карты — ${shop[0]}">Яндекс Карты ${icon('external-link')}</a>`
+  if(!shop?.map)return ''
+  return `<a class="map-link" href="${esc(shop.map)}" target="_blank" rel="noopener noreferrer" aria-label="Яндекс Карты — ${esc(shop.address)}">Яндекс Карты ${icon('external-link')}</a>`
+}
+function pickupInfo(shop){
+  return `<small>${esc(shop.hours)}${shop.note?' · '+esc(shop.note):''}</small> ${mapLink(shop)}`
+}
+function setPoints(points){
+  shops=points
+  const hours=shops.length&&shops.every(p=>p.hours===shops[0].hours)?shops[0].hours:''
+  const note=$('.contact-note')
+  if(note)note.textContent=shops.length?tr('Адреса и часы работы','Addresses and opening hours'):''
+  if($('.hours'))$('.hours').textContent=hours||tr('Часы работы в разделе магазинов','See store hours')
+  for(const p of document.querySelectorAll('details p'))if(p.textContent.includes('Салоны работают с 9:00 до 21:00.'))
+    p.textContent=p.textContent.replace('Салоны работают с 9:00 до 21:00.','Часы работы указаны у каждого магазина.')
+  const hero=$('.copy p')
+  if(hero)hero.lastChild.textContent=shops.length?tr('Самовывоз из салонов.','Pickup in store.'):''
+  const schema=$('script[type="application/ld+json"]')
+  const data=JSON.parse(schema.textContent)
+  if(data['@graph']?.some(n=>n['@type']==='Florist')){
+    data['@graph']=data['@graph'].filter(n=>n['@type']!=='Florist').concat(shops.map(p=>({
+      '@type':'Florist',name:p.name,telephone:p.phone,hasMap:p.map||undefined,
+      address:{'@type':'PostalAddress',addressCountry:'BY',addressLocality:'Минск',streetAddress:p.address}
+    })))
+    schema.textContent=JSON.stringify(data)
+  }
+  loadRatings()
 }
 let instagramActive=false
 const ratings={}
@@ -209,19 +229,22 @@ function ratingAlt(id,address){
   return 'Открыть отзывы — '+address+' · '+ratingCaption(id)
 }
 function badge(id,address){
+  if(!id)return ''
+  if(!ratings[id]&&!['1111387328','176924697549','121428741301'].includes(id))
+    return `<a class="map-link" href="https://yandex.ru/maps/org/${id}/reviews/" target="_blank" rel="noopener noreferrer">${tr('Отзывы','Reviews')}</a>`
   const caption=ratingCaption(id)
   const version=ratings[id]?.version
   return `<a class="shop-rating" data-shop="${id}" href="https://yandex.ru/maps/org/${id}/reviews?utm_source=badge&amp;utm_medium=rating&amp;utm_campaign=v1" target="_blank" rel="noopener noreferrer" title="${caption}">
-    <img width="150" height="50" src="assets/rating-${id}.svg${version?'?v='+version:''}" alt="${ratingAlt(id,address)}">
+    <img width="150" height="50" src="assets/rating-${id}.svg${version?'?v='+version:''}" alt="${esc(ratingAlt(id,address))}">
   </a>`
 }
 function checkedLabel(){
-  const dates=shops.map(shop=>ratings[shop[4]]?.date)
+  const dates=shops.map(shop=>ratings[shop.org]?.date)
   return dates[0]&&dates.every(d=>d===dates[0])?'Рейтинги Яндекса проверены '+dates[0]:''
 }
 // Metadata is optional. The badges still display if the index cannot be loaded.
-fetch('assets/ratings.json',{cache:'no-cache'}).then(r=>r.json()).then(data=>{
-  for(const [address,,,,id] of shops){
+function loadRatings(){return fetch('assets/ratings.json',{cache:'no-cache'}).then(r=>r.json()).then(data=>{
+  for(const {address,org:id} of shops){
     const row=data[id]
     if(!row||!/^([1-4],\d|5,0)$/.test(row.rating)||!/^[a-f0-9]{16}$/.test(row.version)||!Number.isFinite(Date.parse(row.checked)))continue
     ratings[id]={rating:row.rating,date:dateOfCheck.format(new Date(row.checked)),version:row.version}
@@ -232,16 +255,19 @@ fetch('assets/ratings.json',{cache:'no-cache'}).then(r=>r.json()).then(data=>{
       if(!img.src.endsWith('?v='+row.version))img.src='assets/rating-'+id+'.svg?v='+row.version
     }
   }
+  get('branches').innerHTML=branchCards()
   for(const line of document.querySelectorAll('.ratings-checked'))line.textContent=checkedLabel()
-}).catch(()=>{})
+}).catch(()=>{})}
 function branchCards(){
+  if(!shops.length)return '<p>'+tr('Самовывоз временно недоступен.','Pickup is temporarily unavailable.')+'</p>'
   const cards=shops.map(shop=>{
-    const [address,metro,tel,,id,name]=shop
+    const {address,metro,phone:tel,org:id,name,hours,note,map}=shop
     return `<article class="branch">
       <div class="branch-address">
-        <h3><a href="${maps(shop)}" target="_blank" rel="noopener noreferrer">${address}</a></h3>
-        <small>${name} · м. ${metro}</small>
-        <a class="phone-link" href="tel:${tel.replace(/[ -]/g,'')}">${icon('phone')}${tel}</a>
+        <h3>${map?`<a href="${esc(map)}" target="_blank" rel="noopener noreferrer">${esc(address)}</a>`:esc(address)}</h3>
+        <small>${esc(name)}${metro?' · м. '+esc(metro):''}</small>
+        <small>${esc(hours)}</small>${note?'<small>'+esc(note)+'</small>':''}
+        <a class="phone-link" href="tel:${tel.replace(/[^+0-9]/g,'')}">${icon('phone')}${esc(tel)}</a>
       </div>
       <div class="branch-links">
         ${badge(id,address)}
@@ -561,7 +587,7 @@ function productInfo(p){
  const availability={today:tr('Сегодня','Today'),order:tr('Под заказ','By order'),check:tr('Уточнить','Check first'),pause:tr('Недоступно','Unavailable')}
  return `<div class="product-charges"><span>${tr('С доставкой по Минску','With Minsk delivery')}</span><b>${money(withCourier(p.price))}</b></div>
  ${p.minutes?`<p class="facts">${tr('Сборка','Preparation')} ${esc(p.minutes)} ${tr('мин','min')}</p>`:''}
- ${p.stock?`<details class="care"><summary>${tr('Наличие в салонах','Store availability')}</summary>${shops.map(([s],i)=>`<div class="product-charges"><span>${esc(translate(s))}</span><b>${availability[p.stock[i]]}</b></div>`).join('')}</details>`:''}
+ ${p.stock?`<details class="care"><summary>${tr('Наличие в салонах','Store availability')}</summary>${shops.map(({address:s},i)=>`<div class="product-charges"><span>${esc(translate(s))}</span><b>${availability[p.stock[i]]}</b></div>`).join('')}</details>`:''}
  <details class="care"><summary>${tr('Как ухаживать за цветами','Flower care')}</summary><p>${care}</p></details>
 `
 }
@@ -773,7 +799,8 @@ async function loadShowcase(){
  if(!Array.isArray(view.removed)||!view.changes||!view.albums)throw Error()
  return view
 }
-function applyShowcase({changes,albums}){
+function applyShowcase({changes,albums,points}){
+ setPoints(points||[])
  let bagChanged=false
  for(const [key,fields] of Object.entries(changes)){
    const id=Number(key)
@@ -1062,7 +1089,7 @@ function product(p){
           ${specifications(p)}
           ${p.about?`<p>${esc(p.about)}</p>`:''}
           <div class="details">
-            ${linkRow('shops','store','Самовывоз из трёх магазинов')}
+            ${linkRow('shops','store','Самовывоз')}
             ${linkRow('service','mail','Открытка и фото букета в подарок')}
           </div>
           <p>Флорист уточнит наличие цветов и согласует с вами возможные замены. Оттенки могут немного отличаться от фото.</p>
@@ -1186,15 +1213,15 @@ const sellerInfo=`<div class="seller"><strong>ООО «Цикас» · УНП 19
   <a href="mailto:1flowerby@gmail.com">1flowerby@gmail.com</a>${offerLink}</div>`
 function about(key){
   if(key==='menu')return head('1flower.by')+`<div class="p-scroll pad">${linkRow('catalog','layout-grid','Каталог цветов')+linkRow('delivery','truck','Доставка и оплата')+linkRow('shops','store','Магазины в Минске')+linkRow('service','gift','Открытка и фото')}<p>Ежедневно с 9:00 до 21:00</p><a class="phone-link" href="tel:+375291650055">${icon('phone')}+375 29 165-00-55</a><p class="hint">Тестовые заказы без оплаты и доставки.</p><a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">Политика обработки персональных данных</a>${sellerInfo}</div>`
-  if(key==='shops')return head('Магазины в Минске')+`<div class="p-scroll pad"><div class="notice row">${icon('clock')} Ежедневно с 9:00 до 21:00</div>
+  if(key==='shops')return head('Магазины в Минске')+`<div class="p-scroll pad">
     ${branchCards()}${sellerInfo}</div>`
   if(key==='delivery')return head('Доставка и оплата')+`<div class="p-scroll pad info">
     <h3>Курьером по Минску</h3><small>Предварительный расчёт. Точную стоимость подтвердит флорист.</small><p>От 150 BYN доставим бесплатно. Для заказов на меньшую сумму доставка стоит 15 BYN.</p>
     <p>Если адрес неизвестен, до оплаты уточните у флориста возможность и стоимость доставки по телефону получателя.</p>
-    <p>${tr('Оставить заявку можно круглосуточно. Салоны работают с 9:00 до 21:00. Назовите флористу номер букета, адрес и желаемое время. Подтвердите наличие и стоимость до оплаты.','Requests are accepted 24 hours a day. Stores open from 9 am to 9 pm. Give the florist the bouquet number, address and preferred time. Confirm availability and cost before paying.')}</p>
+    <p>${tr('Оставить заявку можно круглосуточно. Назовите флористу номер букета, адрес и желаемое время. Подтвердите наличие и стоимость до оплаты.','Requests are accepted 24 hours a day. Give the florist the bouquet number, address and preferred time. Confirm availability and cost before paying.')}</p>
     <h3>${tr('Вручение в праздники','Holiday delivery')}</h3>
     <p>${tr('14 февраля, 7 и 8 марта, 30 и 31 декабря доставляем в течение дня до 22:00 по Минску. Укажите телефон получателя. Обязательно позвоним перед вручением, сохраним имя отправителя и подарок в тайне. Точное время не назначается.','On 14 February, 7–8 March and 30–31 December we deliver by 10 pm Minsk time without an exact time slot. Provide the recipient’s phone number. We call first and keep the gift and sender a surprise.')}</p>
-    <h3>Самовывоз</h3><p>Бесплатно из любого из трёх магазинов. Выберите удобный адрес при оформлении.</p>
+    <h3>Самовывоз</h3><p>${shops.length?tr('Бесплатно. Выберите удобный адрес при оформлении.','Free. Choose a store at checkout.'):tr('Временно недоступен.','Temporarily unavailable.')}</p>
     ${linkRow('shops','map-pin','Адреса и телефоны')}
     <h3>Способы оплаты</h3><div class="notice">Тестовый заказ нельзя оплатить. Не переводите по нему деньги.</div>
     <p>При получении можно проверить выбор наличных или терминала. В форме также доступны «Халва» и безналичный расчёт.</p>
@@ -1223,15 +1250,15 @@ function checkout(){
   const select=(k,label,options)=>`<label>${label}<select name="${k}">${options.map(v=>`<option value="${esc(v)}" ${order[k]===v?'selected':''}>${v}</option>`).join('')}</select></label>`
   const cost=deliveryCost()
   const blocked=i=>entries().some(([p])=>p.stock?.[i]==='pause')
-  const shopOptions=shops.map(([s],i)=>`<option value="${esc(s)}" ${blocked(i)?'disabled':''} ${!blocked(i)&&s===order.shop?'selected':''}>${esc(translate(s))}${blocked(i)?tr(' · нет в наличии',' · unavailable'):''}</option>`).join('')
-  const defaultShop=shops.find((s,i)=>s[0]===order.shop&&!blocked(i))||shops.find((_,i)=>!blocked(i))
+  const shopOptions=shops.map(({address:s},i)=>`<option value="${esc(s)}" ${blocked(i)?'disabled':''} ${!blocked(i)&&s===order.shop?'selected':''}>${esc(translate(s))}${blocked(i)?tr(' · нет в наличии',' · unavailable'):''}</option>`).join('')
+  const defaultShop=shops.find((s,i)=>s.address===order.shop&&!blocked(i))||shops.find((_,i)=>!blocked(i))
   const noPickup=pick&&!defaultShop
   return head('Оформление')+`<form id="form" class="p-scroll pad" autocomplete="off" method="dialog">
     <div class="notice"><b>${tr('Тест без оплаты и доставки.','Test only. No charges or delivery.')}</b> Введите вымышленные данные. Сервер получит состав и параметры заказа, администратор — уведомление в Telegram. Контакты и адрес останутся в браузере. <a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">О персональных данных</a><button type="button" class="morelink" data-go="sample">Заполнить пример</button></div>
     <h3>Как получить цветы</h3>
-    <div class="switch row recipient-mode" role="group" aria-label="Как получить цветы"><button type="button" data-method="courier" aria-pressed="${!pick&&!other}">Мне</button><button type="button" data-method="surprise" aria-pressed="${other}">Другому человеку</button><button type="button" data-method="pickup" aria-pressed="${pick}">Самовывоз</button></div>
+    <div class="switch row recipient-mode" role="group" aria-label="Как получить цветы"><button type="button" data-method="courier" aria-pressed="${!pick&&!other}">Мне</button><button type="button" data-method="surprise" aria-pressed="${other}">Другому человеку</button><button type="button" data-method="pickup" ${shops.length?"":"disabled"} aria-pressed="${pick}">Самовывоз</button></div>
     ${other?'<small>Для теста придумайте имя и телефон получателя.</small>':''}
-    ${pick?`<label>Магазин в Минске<select name="shop" required>${shopOptions}</select></label><div id="pickup-map">${defaultShop?mapLink(defaultShop):tr('Нет общего пункта выдачи. Выберите курьера.','No shared pickup location. Choose delivery.')}</div>`:(other?check('ask','Уточнить адрес у получателя'):'')+(other&&order.ask?'':field('address','Адрес в Минске','Улица, дом, квартира'))}
+    ${pick?`<label>Магазин в Минске<select name="shop" required>${shopOptions}</select></label><div id="pickup-map">${defaultShop?pickupInfo(defaultShop):tr('Нет общего пункта выдачи. Выберите курьера.','No shared pickup location. Choose delivery.')}</div>`:(other?check('ask','Уточнить адрес у получателя'):'')+(other&&order.ask?'':field('address','Адрес в Минске','Улица, дом, квартира'))}
     ${other&&order.ask?`<p class="hint">${tr('До оплаты позвоните флористу. Согласуйте, что сказать получателю, и уточните стоимость после подтверждения адреса.','Call before payment to discuss what to tell the recipient and confirm the fee after checking the address.')} <a class="phone-link" href="tel:+375291650055">+375 29 165-00-55</a></p>`:''}
     <div class="when">
       <label>Дата<input type="date" name="date" required min="${iso(first)}" value="${esc(order.date)}"></label>
@@ -1482,7 +1509,7 @@ function edit(e){
       get('privacy-error').hidden=true
       el.removeAttribute('aria-invalid')
     }
-    if(k==='shop')get('pickup-map').innerHTML=mapLink(shops[el.selectedIndex])
+    if(k==='shop')get('pickup-map').innerHTML=pickupInfo(shops[el.selectedIndex])
     el.setCustomValidity('')
     if(k==='ask')draw(true)
   }
@@ -1501,7 +1528,7 @@ async function finish(e){
   const form=e.target,fields=form.elements
   const method=order.method||'courier'
   const snapshot={test:true,consent:true,method,lines:entries().map(([p,q])=>[p.id,q]),total:Math.round((total()+deliveryCost())*100),
-    shop:fields.shop?.selectedIndex,date:fields.date.value,time:fields.time.value==='By arrangement'||fields.time.value==='By agreement'?'По согласованию':fields.time.value,payment:fields.payment.value,
+    shop:shops[fields.shop?.selectedIndex]?.key,shopAddress:shops[fields.shop?.selectedIndex]?.address,date:fields.date.value,time:fields.time.value==='By arrangement'||fields.time.value==='By agreement'?'По согласованию':fields.time.value,payment:fields.payment.value,
     ask:!!fields.ask?.checked,photo:method!=='pickup'||!!fields.photo?.checked,card:!!fields.card.value.trim(),note:!!fields.message.value.trim()}
   const signature=JSON.stringify(snapshot)
   if(signature!==attempt?.signature)attempt={key:crypto.randomUUID(),signature}
