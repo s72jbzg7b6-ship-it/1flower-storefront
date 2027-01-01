@@ -845,13 +845,18 @@ async function statistics(days=7){
  const metrics={visit:'Посещения',category:'Просмотры категорий',product:'Просмотры товаров',instagram:'Переходы в Instagram',phone:'Нажатия «Позвонить»',add:'Добавлено, шт.',remove:'Удалено, шт.'};
  const categories={0:'Все цветы',88:'Букеты',120:'В коробке',96:'В корзине',95:'В сумочке',89:'Свадебные',132:'VIP',125:'Зимние'};
  const products=new Map(db.products.map(p=>[p.legacy,p.name]));
+ const visits=new Map(rows.filter(r=>r.event==='visit').map(r=>[r.item,r.total]));
+ const devices='<section class="card pad"><small>Посещения по типу устройства</small>'+
+   [[1,'Телефон'],[2,'Планшет'],[3,'Компьютер'],[0,'Не определено']]
+    .filter(([id])=>id||visits.has(id))
+    .map(([id,label])=>`<div class="between"><span>${label}</span><b>${visits.get(id)||0}</b></div>`).join('')+'</section>';
  const table=event=>{
    const list=rows.filter(r=>r.event===event);
    return `<section class="card pad stack"><h3>${metrics[event]}</h3>${list.map(r=>`<div class="between"><span>${esc((event==='category'?categories[r.item]:products.get(r.item))||'Товар №'+r.item)}</span><b>${r.total}</b></div>`).join('')||'<small>Пока нет данных</small>'}</section>`
  };
  $('#main').innerHTML=title('Статистика','<select id="days" aria-label="Период">'+opts({1:'Сегодня',7:'7 дней',30:'30 дней',90:'90 дней'},days)+'</select>')+
   '<div class="stack"><div class="hint">По Минску, включая сегодня. Учитываются действия после согласия. Новое посещение начинается в новой вкладке или после 30 минут бездействия. Нажатия не подтверждают звонок или покупку.</div>'+
-  '<div class="directory">'+Object.entries(metrics).map(([k,label])=>`<div class="card pad stack"><small>${label}</small><h2>${rows.filter(r=>r.event===k).reduce((sum,r)=>sum+r.total,0)}</h2></div>`).join('')+'</div>'+
+  '<div class="directory">'+Object.entries(metrics).map(([k,label])=>`<div class="card pad stack"><small>${label}</small><h2>${rows.filter(r=>r.event===k).reduce((sum,r)=>sum+r.total,0)}</h2></div>`).join('')+devices+'</div>'+
   '<div class="settings">'+['category','product','add','remove'].map(table).join('')+'</div></div>';
  $('#days').onchange=e=>statistics(+e.target.value).catch(error)
 }
