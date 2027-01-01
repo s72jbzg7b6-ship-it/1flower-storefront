@@ -592,7 +592,9 @@ function edit(id=0,copy=false,focus='main'){
       if(p.id&&!can('stock'))item.availability=p.availability
     }
     await commit({item})
-  },{drawer:true,top,track:!ro,cancel:ro?'Закрыть':'Отмена',left:p.id&&db.user.admin?btn('product-log:'+p.id,'История','history','flat'):''});
+  },{drawer:true,top,track:!ro,cancel:ro?'Закрыть':'Отмена',left:p.id&&db.user.admin?
+    '<div class="product-actions">'+btn('product-log:'+p.id,'История','history','flat')+
+    btn('delete-product:'+p.id,'Удалить товар','trash-2','flat delete-product')+'</div>':''});
   if(db.units){p.ingredients?.forEach(addIngredient);recipeTotal()}
   if(ro)$$('.modalbody input,.modalbody textarea,.modalbody select,.modalbody button').forEach(el=>el.disabled=true);
   gallery();setupProductForm(p);seoTools(p,modal.querySelector("form"));switchEditor(focus)
@@ -642,7 +644,7 @@ function gallery(){
   }
 }
 function compare(before,after){
-  if(!before||!after)return esc(!before?'Создание товара':'Снятие созданной карточки');
+  if(!before||!after)return esc(!before?'Создание товара':'Удаление товара');
   let lines=[];
   function diff(k,t,show=v=>v||'—'){
     if(JSON.stringify(before[k])!==JSON.stringify(after[k]))lines.push(t+': '+show(before[k])+' → '+show(after[k]))
@@ -1071,6 +1073,19 @@ async function act(button){
   if(a==='photo')return showOriginal(p.photos[0],p);
   if(a==='from-photo'){closeModal();return edit(id)}
   if(a==='more')return popup(button,btn('open:'+id,db.user.edit?'Редактировать':'Посмотреть','pencil')+btn('recipe:'+id,'Состав','flower-2')+(db.user.admin?btn('copy:'+id,'Дублировать','copy')+btn('set-status:'+id,p.status==='archive'?'Восстановить':'В архив',p.status==='archive'?'rotate-ccw':'archive')+btn('product-log:'+id,'История товара','history'):''));
+  if(a==='delete-product'&&db.user.admin&&p&&editor?.id===id){
+    const warning=dirty?'Несохранённые изменения пропадут. ':'';
+    if(!confirm('Удалить «'+p.name+'» (артикул '+p.code+')?\n\n'+warning+
+      'Карточка исчезнет из каталога и с витрины. Восстановить её можно в разделе «История изменений».'))return;
+    busy=true;button.disabled=true;
+    try{
+      const result=await api('delete-product',{id,version:editor.version});
+      closeModal();
+      await refresh();
+      notify('Товар удалён',false,result.operation)
+    }finally{busy=false;button.disabled=false}
+    return
+  }
   if(a==='set-status'){
     const status=p.status==='archive'?'active':'archive';
     return dialog(status==='active'?'Восстановить товар?':'Перенести в архив?',`<p>${esc(p.name)} · ${esc(p.code)}</p><p class="muted">Фотографии и история сохранятся.</p>`,'Подтвердить',()=>commit({items:[{id,version:p.version}],action:{kind:'status',value:status}}))

@@ -497,3 +497,20 @@ main.auth{width:100%;margin:0;min-height:100vh;min-height:100dvh;padding:18px}
  .modalhead h2{font-size:17px}
  dialog .tabbar button{height:40px;min-height:40px}
 }
+
+.product-actions{display:flex;align-items:center;gap:8px}
+.product-actions .delete-product{color:#ae2144}
+.product-actions .delete-product:hover{background:#ffedf1;color:#871331}
+@media(max-width:600px){
+ .modalfoot .grow:has(.product-actions){flex-basis:100%}
+ .modalfoot:has(.product-actions){padding-block:6px;gap:4px 8px}
+ .product-actions{justify-content:space-between}
+ .modalfoot .product-actions button{min-height:42px}
+ .modalfoot:has(.product-actions)>button{flex:1}
+}
+@media(max-height:450px) and (min-width:500px){
+ .modalfoot .grow:has(.product-actions){flex-basis:auto}
+ .modalfoot:has(.product-actions)>button{flex:none}
+ .product-actions{justify-content:flex-start;gap:2px}
+ .modalfoot .product-actions button{padding-inline:6px}
+}
