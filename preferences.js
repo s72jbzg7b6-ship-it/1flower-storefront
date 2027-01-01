@@ -66,6 +66,7 @@ WEBPAY, Mastercard, Mastercard SecureCode, Visa, Verified by Visa, БЕЛКАР�
 ул. Петра Мстиславца, 18|18 Petra Mstislavtsa Street
 Цветы · м. Институт культуры|Tsvety · Institut Kultury station
 Алисия Цветы · м. Малиновка|Alisia Flowers · Malinovka station
+Алисия Цветы МАЯК · м. Восток|Alisia Flowers MAYAK · Vostok station
 Алисия Цветы · м. Восток|Alisia Flowers · Vostok station
 Яндекс Карты|Yandex Maps
 Рейтинг в Яндексе|Yandex rating

@@ -82,6 +82,8 @@ async function loadEur(url){
 }
 const forms=(v,one,two,many)=>v+' '+(v%100>10&&v%100<15?many:v%10===1?one:v%10>1&&v%10<5?two:many)
 const items=n=>english?n+' item'+(n===1?'':'s'):forms(n,'товар','товара','товаров')
+// Accept both the original seasonal SKU and its Latin display form in searches.
+const latinSku=sku=>String(sku??'').replace(/[гзно]/g,c=>({г:'g',з:'z',н:'n',о:'o'})[c])
 const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]+/g,' ').trim()
 const initialCanonical=document.querySelector('link[rel=canonical]').href
 let metadataRequest
@@ -312,6 +314,10 @@ function badge(id,address){
   if(!ratings[id]&&!['1111387328','176924697549','121428741301'].includes(id))
     return `<a class="map-link" href="https://yandex.ru/maps/org/${id}/reviews/" target="_blank" rel="noopener noreferrer">${tr('Отзывы','Reviews')}</a>`
   const caption=ratingCaption(id)
+  if(english){
+    const score=ratings[id]?.rating.replace(',','.')
+    return `<a class="map-link" data-review="${id}" href="https://yandex.ru/maps/org/${id}/reviews/" target="_blank" rel="noopener noreferrer" aria-label="Read Yandex reviews for ${esc(translate(address))}">${score?'★ '+score+' / 5 · ':''}Yandex reviews</a>`
+  }
   const version=ratings[id]?.version
   return `<a class="shop-rating" data-shop="${id}" href="https://yandex.ru/maps/org/${id}/reviews?utm_source=badge&amp;utm_medium=rating&amp;utm_campaign=v1" target="_blank" rel="noopener noreferrer" title="${caption}">
     <img width="150" height="50" src="assets/rating-${id}.svg${version?'?v='+version:''}" alt="${esc(ratingAlt(id,address))}">
@@ -327,6 +333,7 @@ function loadRatings(){return fetch('assets/ratings.json',{cache:'no-cache'}).th
     const row=data[id]
     if(!row||!/^([1-4],\d|5,0)$/.test(row.rating)||!/^[a-f0-9]{16}$/.test(row.version)||!Number.isFinite(Date.parse(row.checked)))continue
     ratings[id]={rating:row.rating,date:dateOfCheck.format(new Date(row.checked)),version:row.version}
+    for(const a of document.querySelectorAll(`[data-review="${id}"]`))a.textContent='★ '+row.rating.replace(',','.')+' / 5 · Yandex reviews'
     for(const a of document.querySelectorAll(`.shop-rating[data-shop="${id}"]`)){
       a.title=ratingCaption(id)
       const img=a.querySelector('img')
@@ -704,7 +711,7 @@ function textIndex(p,names){
  p.profile=profile(p)
  if(p.facets.has(59))p.facets.add(74)
  const tokens=facetRows.filter(([id])=>p.facets.has(id)).flatMap(([,ru,,en])=>[ru,en])
- p.search=norm([p.title,p.name,p.about,p.sku,...(names||[]),...p.tags.flatMap(t=>[labels.get(t),translate(labels.get(t))]),...p.extra,composition(p),...tokens].join(' '))
+ p.search=norm([p.title,p.name,p.about,p.sku,latinSku(p.sku),...(names||[]),...p.tags.flatMap(t=>[labels.get(t),translate(labels.get(t))]),...p.extra,composition(p),...tokens].join(' '))
 }
 const flowerWords=new Map([['роз',74],['rose',74],['roses',74],['пион',70],['peony',70],['peonies',70],['пионовидные',59],['пионовидная',59],['кустовые',401],['кустовая',401],['роза',74],['подсолнухи',402],['подсолнух',402],['орхиде',65],['гортензи',62],['эустом',71],['гербер',67],['тюльпан',63],['хризантем',66],['ромашк',61],['ранункулюс',403],['гвоздик',72],['ирис',69]])
 function match(p,words){
@@ -1180,7 +1187,7 @@ function product(p){
         ${galleryView(p)}
         <div class="product-text">
           <div class="product-line"><button class="to-family" data-family="${p.tags.find(k=>slugs[k])||0}">${icon('chevron-left')}${esc(translate(categories.find(([k])=>k&&p.tags.includes(k))?.[1]||'Все цветы'))}</button>
-          <small title="${esc(p.name)}">№${esc(p.number)}${p.sku&&p.sku!==p.number?' · '+tr('Артикул','SKU')+' '+esc(p.sku):''}</small></div>
+          <small title="${esc(p.name)}">№${esc(p.number)}${p.sku&&p.sku!==p.number?' · '+tr('Артикул','SKU')+' '+esc(english?latinSku(p.sku):p.sku):''}</small></div>
           <h1 id="dialogTitle" tabindex="-1">${esc(p.title)}</h1>
           <div class="product-price"><div><strong class="bigprice">${productMoney(p.price)}</strong>${p.regular?` <s>${money(p.regular)}</s>`:''}</div>
             ${linkRow('delivery','truck',shipping(p.price))}
