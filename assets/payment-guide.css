@@ -1,0 +1,22 @@
+.erip,.erip figure{scroll-margin-top:calc(var(--head) + 22px)}
+.erip{margin:32px 0;font-size:16px;line-height:1.55}
+.erip h3{font:600 clamp(23px,3vw,29px)/1.24 Playfair,serif;color:var(--dark)}
+.policy .erip-warning{margin:16px 0 24px;padding:14px 18px;border-radius:14px;background:var(--pink);color:var(--dark)}
+.erip-layout{display:grid;grid-template-columns:1fr minmax(295px,42%);align-items:start;gap:28px}
+.erip ol{margin:0;padding:0;list-style:none;counter-reset:step}
+.erip li{position:relative;padding-left:44px;counter-increment:step}
+.erip li+li{margin-top:19px}
+.erip li::before{content:counter(step);position:absolute;left:0;top:-2px;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--pink);color:var(--wine);font-weight:650}
+.erip li strong{display:block;color:var(--dark);margin-bottom:3px;font-size:17px}
+.erip figure{margin:0;padding:23px 20px;background:var(--paper,#fff);border:1px solid var(--line);border-radius:var(--round);box-shadow:0 10px 30px #52142d0c;font-size:14px}
+.erip figcaption{font-size:21px;text-align:center;letter-spacing:-.03em;font-weight:600}
+.erip figure small{display:block;text-align:center;font-size:13px;letter-spacing:0;margin-top:5px}
+.erip dl{margin:18px 0 12px;border-top:1px dashed var(--line);padding-top:16px}
+.erip dl div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.erip dd{margin:0;font-weight:560;font-variant-numeric:tabular-nums}
+.erip dl div:last-child{border-top:1px dashed var(--line);padding-top:16px;font-size:18px;color:var(--wine);font-weight:600}
+.erip .erip-help{margin-top:24px;padding-top:18px;border-top:1px solid var(--line)}
+@media(max-width:740px){
+ .erip-layout{grid-template-columns:1fr;gap:22px}
+ .erip figure{width:min(100%,390px);justify-self:center;padding:20px 14px}
+}

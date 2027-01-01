@@ -15,7 +15,8 @@
   <link rel="stylesheet" href="./style.css?v=lang39">
   <link rel="stylesheet" href="./assets/update.css">
   <script defer src="./assets/update.js?v=2"></script>
-  <script defer src="./legal.js?v=documents37" data-document="offer"></script>
+  <link rel="stylesheet" href="./assets/payment-guide.css?v=1">
+  <script defer src="./legal.js?v=payment1" data-document="offer"></script>
 </head>
 <body class="policy">
   <header><div class="wrap row">
@@ -25,6 +26,60 @@
   <main>
     <article data-original lang="ru"><div data-page><h1>Проект публичной оферты</h1><p>Загрузка…</p></div></article>
     <article data-original lang="en"><div data-page><h1>Draft terms of sale</h1><p>Loading…</p></div></article>
+    <template id="guide-ru">
+      <section class="erip" id="erip" aria-labelledby="guide-title">
+        <h3 id="guide-title">Как оплатить через ЕРИП</h3>
+        <p class="erip-warning">Сейчас магазин работает в тестовом режиме. Не оплачивайте заказы с номерами, которые начинаются с T.</p>
+        <div class="erip-layout">
+          <ol>
+            <li><strong>Найдите магазин</strong>После подтверждения заказа откройте в приложении банка «Платежи» → «ЕРИП» и найдите услугу по коду <b>4665391</b>. Проверьте, что на экране указан 1flower.by.</li>
+            <li><strong>Введите номер заказа</strong>Возьмите номер из подтверждения магазина. Если банк просит указать сумму, введите итог с учётом доставки.</li>
+            <li><strong>Сверьте данные</strong>Проверьте получателя платежа, номер заказа и сумму в BYN. Если всё совпадает, подтвердите платёж в приложении банка.</li>
+            <li><strong>Сохраните чек</strong>Откройте платёж в истории операций. Сохраните чек или запишите номер операции, дату и сумму.</li>
+          </ol>
+          <figure id="receipt">
+            <figcaption>Образец чека<small>Пример · платёж не проводился</small></figcaption>
+            <dl>
+              <div><dt>Магазин</dt><dd>1flower.by</dd></div>
+              <div><dt>Код услуги</dt><dd>4665391</dd></div>
+              <div><dt>Заказ</dt><dd>000123</dd></div>
+              <div><dt>Дата и время</dt><dd>01.01.2027 · 12:30</dd></div>
+              <div><dt>№ операции</dt><dd>•••• 1234</dd></div>
+              <div><dt>Сумма</dt><dd>165,00 BYN</dd></div>
+            </dl>
+            <small>Поля и их названия зависят от банка.</small>
+          </figure>
+        </div>
+        <p class="erip-help"><strong>Деньги списались, а подтверждения нет?</strong> Не платите повторно. Проверьте статус операции в банке и сообщите магазину номер заказа, дату и сумму платежа.</p>
+      </section>
+    </template>
+    <template id="guide-en">
+      <section class="erip" id="erip-en" aria-labelledby="guide-title-en">
+        <h3 id="guide-title-en">How to pay via ERIP</h3>
+        <p class="erip-warning">The store is in test mode. Do not pay for orders with numbers starting with T.</p>
+        <div class="erip-layout">
+          <ol>
+            <li><strong>Find the store</strong>Once the store confirms your order, open Payments → ERIP in your banking app. Search for service code <b>4665391</b> and check that 1flower.by appears.</li>
+            <li><strong>Enter the order number</strong>Use the number from the store’s confirmation. If prompted, enter the total including delivery.</li>
+            <li><strong>Check the details</strong>Verify the payee, order number and total in BYN. Confirm the payment in your banking app only if all three match.</li>
+            <li><strong>Save the receipt</strong>Open the payment in your transaction history. Save the receipt or note the transaction number, date and amount.</li>
+          </ol>
+          <figure id="receipt-en">
+            <figcaption>Sample receipt<small>Example · no payment made</small></figcaption>
+            <dl>
+              <div><dt>Store</dt><dd>1flower.by</dd></div>
+              <div><dt>Service code</dt><dd>4665391</dd></div>
+              <div><dt>Order</dt><dd>000123</dd></div>
+              <div><dt>Date and time</dt><dd>01.01.2027 · 12:30</dd></div>
+              <div><dt>Transaction</dt><dd>•••• 1234</dd></div>
+              <div><dt>Total</dt><dd>165.00 BYN</dd></div>
+            </dl>
+            <small>Receipt fields vary by bank.</small>
+          </figure>
+        </div>
+        <p class="erip-help"><strong>Charged but no confirmation?</strong> Do not pay again. Check the transaction status with your bank and give the store your order number, payment date and amount.</p>
+      </section>
+    </template>
   </main>
 </body>
 </html>

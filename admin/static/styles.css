@@ -656,3 +656,5 @@ dialog:has(.doc-edit){width:min(820px,96vw)}
 .doc-review .org-details{padding:0 16px 10px;background:var(--pale);display:flow-root;border-radius:12px}
 .doc-review .org-details p{margin:5px 0;font-size:14px}
 @media(max-width:600px){dialog:has(.doc-edit) .modalfoot .grow{flex-basis:100%}dialog:has(.doc-edit) .modalfoot .grow button{width:100%}.doc-tools button{font-size:13px;padding:8px}}
+
+@media (prefers-reduced-motion:reduce){button,a.btn,aside,.tile,.tile .tile-cover .thumb{transition:none}}

@@ -302,44 +302,34 @@ function setPoints(points){
 let instagramActive=false
 const ratings={}
 const dateOfCheck=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Minsk'})
-function ratingCaption(id){
-  const entry=ratings[id]
-  return entry?'Оценка в Яндексе '+entry.rating+' из 5 · '+entry.date:'Рейтинг в Яндексе'
-}
-function ratingAlt(id,address){
-  return 'Открыть отзывы — '+address+' · '+ratingCaption(id)
-}
 function badge(id,address){
   if(!id)return ''
-  if(!ratings[id]&&!['1111387328','176924697549','121428741301'].includes(id))
-    return `<a class="map-link" href="https://yandex.ru/maps/org/${id}/reviews/" target="_blank" rel="noopener noreferrer">${tr('Отзывы','Reviews')}</a>`
-  const caption=ratingCaption(id)
-  if(english){
-    const score=ratings[id]?.rating.replace(',','.')
-    return `<a class="map-link" data-review="${id}" href="https://yandex.ru/maps/org/${id}/reviews/" target="_blank" rel="noopener noreferrer" aria-label="Read Yandex reviews for ${esc(translate(address))}">${score?'★ '+score+' / 5 · ':''}Yandex reviews</a>`
-  }
-  const version=ratings[id]?.version
-  return `<a class="shop-rating" data-shop="${id}" href="https://yandex.ru/maps/org/${id}/reviews?utm_source=badge&amp;utm_medium=rating&amp;utm_campaign=v1" target="_blank" rel="noopener noreferrer" title="${caption}">
-    <img width="150" height="50" src="assets/rating-${id}.svg${version?'?v='+version:''}" alt="${esc(ratingAlt(id,address))}">
+  const entry=ratings[id]
+  const href='https://yandex.ru/maps/org/'+id+'/reviews/'
+  if(!entry)return `<a class="map-link" data-review="${id}" href="${href}" target="_blank" rel="noopener noreferrer">${tr('Отзывы','Reviews')}</a>`
+  const stars=Array.from({length:5},(_,i)=>`<path transform="translate(${i*16})" d="M8 1 10.1 5.5 15 6.1 11.4 9.6 12.3 14.5 8 12.1 3.7 14.5 4.6 9.6 1 6.1 5.9 5.5Z"/>`).join('')
+  const score=entry.rating.replace(',','.')
+  const caption=tr('Оценка в Яндексе '+entry.rating+' из 5','Yandex rating '+score+' out of 5')+' · '+entry.date
+  const label=tr('Открыть отзывы — '+address,'Read reviews for '+translate(address))+' · '+caption
+  return `<a class="shop-rating" href="${href}?utm_source=badge&amp;utm_medium=rating&amp;utm_campaign=v1" target="_blank" rel="noopener noreferrer" title="${caption}" aria-label="${esc(label)}">
+    <strong>${tr(entry.rating,score)}</strong>
+    <svg class="rating-stars" aria-hidden="true" width="80" height="16" viewBox="0 0 80 16">
+      <g opacity=".25">${stars}</g>
+      <svg width="${Math.round(Number(score)*20)}%" height="16" overflow="hidden">${stars}</svg>
+    </svg>
+    <span class="rating-source">${tr('Рейтинг в Яндексе','Yandex rating')}</span>
   </a>`
 }
 function checkedLabel(){
   const dates=shops.map(shop=>ratings[shop.org]?.date)
   return dates[0]&&dates.every(d=>d===dates[0])?'Рейтинги Яндекса проверены '+dates[0]:''
 }
-// Metadata is optional. The badges still display if the index cannot be loaded.
 function loadRatings(){return fetch('assets/ratings.json',{cache:'no-cache'}).then(r=>r.json()).then(data=>{
   for(const {address,org:id} of shops){
     const row=data[id]
     if(!row||!/^([1-4],\d|5,0)$/.test(row.rating)||!/^[a-f0-9]{16}$/.test(row.version)||!Number.isFinite(Date.parse(row.checked)))continue
-    ratings[id]={rating:row.rating,date:dateOfCheck.format(new Date(row.checked)),version:row.version}
-    for(const a of document.querySelectorAll(`[data-review="${id}"]`))a.textContent='★ '+row.rating.replace(',','.')+' / 5 · Yandex reviews'
-    for(const a of document.querySelectorAll(`.shop-rating[data-shop="${id}"]`)){
-      a.title=ratingCaption(id)
-      const img=a.querySelector('img')
-      img.alt=ratingAlt(id,address)
-      if(!img.src.endsWith('?v='+row.version))img.src='assets/rating-'+id+'.svg?v='+row.version
-    }
+    ratings[id]={rating:row.rating,date:dateOfCheck.format(new Date(row.checked))}
+    for(const link of document.querySelectorAll(`[data-review="${id}"]`))link.outerHTML=badge(id,address)
   }
   get('branches').innerHTML=branchCards()
   for(const line of document.querySelectorAll('.ratings-checked'))line.textContent=checkedLabel()
@@ -472,7 +462,14 @@ function revealChoice(row){
 }
 function priceStrip(){
  const selected=([l,h])=>+filters.min===l&&+filters.max===h
- get('budget').innerHTML=`<div class="budget-list"><span>BYN</span>${ranges.map(r=>`<button data-budget="${r}" aria-pressed="${selected(r)}">${rangeLabel(r).replace(' – ','–')}</button>`).join('')}</div>
+ const budget=get('budget')
+ // Keep focus, horizontal scroll and the switch transition across catalog updates.
+ if(budget.querySelector('.delivery-toggle')){
+   budget.querySelectorAll('[data-budget]').forEach((el,i)=>el.setAttribute('aria-pressed',String(selected(ranges[i]))))
+   budget.querySelector('.delivery-toggle').setAttribute('aria-checked',String(filters.delivered))
+   return
+ }
+ budget.innerHTML=`<div class="budget-list"><span>BYN</span>${ranges.map(r=>`<button data-budget="${r}" aria-pressed="${selected(r)}">${rangeLabel(r).replace(' – ','–')}</button>`).join('')}</div>
  <button class="delivery-toggle" data-go="quote" role="switch" aria-checked="${filters.delivered}"><i></i>${tr('С доставкой','Include delivery')}</button>`
 }
 function featureRow(list){
@@ -675,7 +672,7 @@ function productInfo(p){
  <details class="care"><summary>${tr('Наличие и замены','Availability and substitutions')}</summary>
    ${p.stock?shops.map(({address:s},i)=>`<div class="product-charges"><span>${esc(translate(s))}</span><b>${availability[p.stock[i]]||availability.check}</b></div>`).join(''):''}
    <p>Флорист уточнит наличие цветов и согласует с вами возможные замены. Оттенки могут немного отличаться от фото.</p>
-   ${shopContact(storePhone(),tr('Уточнить наличие у флориста','Check with our florist'))}
+   ${shopContact(storePhone(),tr('Уточнить наличие у администратора','Check with our florist'))}
  </details>
  <details class="care"><summary>${tr('Самовывоз и подарки','Pickup and gifts')}</summary>
    <div class="details">
@@ -973,178 +970,122 @@ function photoList(p){
 }
 const cover=p=>p.gallery?.length||p.photos?.length?photoList(p)[0]:'thumbs/'+p.id+'.webp'
 const photoIndex=new Map()
-// Preserve the selection in this tab, not in the public product URL. Search
-// terms stay out of shared links. Use the same ordering as the grid, before
-// pagination, so item 21 is reachable without opening another grid page.
-let catalogAnchor=0,preloadTimer
-function panelState(key,depth,origin){
- const state={depth,selection:{category,params:new URL(selectionURL()).search,query,limit}}
- if(key.startsWith('product-')){
-   const p=byId.get(+key.slice(8))
-   if(current==='search'){
-     state.sequence=selected(blank(),searchTerm.trim(),0).map(x=>x.id)
-     state.source='search'
-   }else if(current==='favorites'){
-     state.sequence=[...favorites]
-     state.source='favorites'
-   }else if(!selected().includes(p)){
-     // Explicitly opening an out-of-filter recommendation must not silently
-     // reset the catalog, or introduce other products into its result list.
-     if(origin?.closest('.alternatives')){
-       state.sequence=relatedProducts(byId.get(+current.slice(8))).map(x=>x.id)
-       state.source='similar'
-     }else if(origin?.closest('#seen')){
-       state.sequence=seen.map(x=>x.id)
-       state.source='seen'
-     }else if(current==='cart'){
-       state.sequence=Object.keys(cart).map(Number)
-       state.source='cart'
-     }
-   }
- }
- return state
-}
-function productSequence(){
- const ids=history.state?.sequence
- return Array.isArray(ids)?ids.map(id=>byId.get(id)).filter(p=>p&&!p.unavailable):selected()
-}
-function productPager(p){
- const list=productSequence(),index=list.indexOf(p)
- if(index<0||list.length<2)return ''
- const source={search:tr('Поиск','Search'),favorites:tr('Избранное','Favourites'),similar:tr('Похожие','Similar'),seen:tr('Просмотренные','Recent'),cart:tr('Корзина','Cart')}[history.state?.source]||tr('Товар','Item')
- const button=(dir,label,disabled)=>`<button type="button" class="turn-product" data-turn="${dir}" aria-keyshortcuts="${dir<0?'ArrowLeft':'ArrowRight'}" title="${label}" aria-label="${label}" ${disabled?'disabled':''}>${icon(dir<0?'chevron-left':'chevron-right')}</button>`
- return `<div class="product-pager" role="group" aria-label="${tr('Листать товары','Browse products')}">
-   ${button(-1,tr('Предыдущий товар','Previous product'),index===0)}
-   <span class="product-position" role="status"><span>${source} </span>${index+1} ${tr('из','of')} ${list.length}</span>
-   ${button(1,tr('Следующий товар','Next product'),index===list.length-1)}
- </div>`
-}
-function turnProduct(delta,focus=false){
- if(!current.startsWith('product-'))return
- const list=productSequence(),index=list.indexOf(byId.get(+current.slice(8)))
- const target=list[index+delta]
- if(index<0||!target)return
- // Once browsing starts, fetch just the next photo in that direction after
- // rapid input settles. Leave metered or slow connections alone.
- clearTimeout(preloadTimer)
- const next=list[index+2*delta],network=navigator.connection
- if(next&&!network?.saveData&&!/2g/.test(network?.effectiveType||'')){
-   preloadTimer=setTimeout(()=>{
-     if(current!=='product-'+target.id)return
-     const image=new Image()
-     image.fetchPriority='low'
-     image.src=photoList(next)[photoIndex.get(next.id)||0]
-   },280)
- }
- // Paging replaces a single modal entry. Back returns to the list (or the
- // previous panel), irrespective of how many products have been viewed.
- history.replaceState({...history.state,browsed:true},'',hrefForProduct(target.id))
- readURL()
- const direction=delta>0?'turn-next':'turn-previous'
- panel.querySelector('.product-main')?.classList.add(direction)
- const button=panel.querySelector(`[data-turn="${delta}"]:enabled`)
- if(focus&&button)button.focus({preventScroll:true})
- else panel.querySelector('#dialogTitle')?.focus({preventScroll:true})
-}
-function returnToProduct(id){
- const list=selected()
- const index=list.findIndex(p=>p.id===id)
- if(index<0)return
- if(index>=limit){
-   limit=Math.ceil((index+1)/20)*20
-   render(false)
- }
- requestAnimationFrame(()=>{
-   if(current)return
-   const card=get('products').children[index]?.querySelector('.open')
-   if(!card)return
-   card.focus({preventScroll:true})
-   const r=card.getBoundingClientRect()
-   if(r.top<90||r.bottom>innerHeight-80)card.scrollIntoView({block:'center',behavior:'instant'})
- })
+// Keep the catalog selection in this tab without exposing search terms in shared links.
+function panelState(depth){
+  return {depth,selection:{category,params:new URL(selectionURL()).search,query,limit}}
 }
 function galleryView(p,zoom=false){
   const photos=photoList(p),index=Math.min(photoIndex.get(p.id)||0,photos.length-1)
-  const image=`<img class="slide-image" src="${photos[index]}" draggable="false" alt="${esc(p.alt||p.title+' №'+p.number)}">`
+  const image=src=>`<img class="slide-image" src="${src}" draggable="false" alt="${esc(p.alt||p.title+' №'+p.number)}">`
+  const enlarge=(src,i)=>`<button class="enlarge" data-photo="${i}" aria-current="${i===index}" data-go="zoom-${p.id}" aria-label="Увеличить фотографию">
+    ${image(src)}<span class="round">${icon('zoom-in')}</span></button>`
+  const content=zoom?image(photos[index]):photos.length>1
+    ?`<div class="photo-strip">${photos.map(enlarge).join('')}</div>`:enlarge(photos[0],0)
   const controls=photos.length>1?`<div class="slide-controls">
     <button class="round" data-slide="-1" aria-label="Предыдущее фото">${icon('chevron-left')}</button>
     <output aria-live="polite">${index+1} / ${photos.length}</output>
     <button class="round" data-slide="1" aria-label="Следующее фото">${icon('chevron-right')}</button></div>`:''
   return `<div class="${zoom?'zoom-gallery':'full-photo'}" data-gallery="${p.id}">
-    ${zoom?image:`<button class="enlarge" data-go="zoom-${p.id}" aria-label="Увеличить фотографию">${image}<span class="round">${icon('zoom-in')}</span></button>`}
-    ${controls}${zoom?'':productPager(p)}</div>`
+    ${content}${controls}</div>`
+}
+function markPhoto(strip,index){
+  for(const item of strip.children)item.setAttribute('aria-current',String(item===strip.children[index]))
+}
+function showPhoto(box,index){
+  const id=Number(box.dataset.gallery),photos=photoList(byId.get(id))
+  photoIndex.set(id,index)
+  for(const view of panel.querySelectorAll('[data-gallery]')){
+    const strip=view.querySelector('.photo-strip')
+    if(strip){
+      markPhoto(strip,index)
+      strip.scrollLeft=strip.children[index].offsetLeft
+    }else view.querySelector('.slide-image').src=photos[index]
+    view.querySelector('output').textContent=(index+1)+' / '+photos.length
+  }
 }
 function slide(delta){
   const box=panel.querySelector('[data-gallery]')
   if(!box)return
-  const id=Number(box.dataset.gallery),photos=photoList(byId.get(id))
-  if(photos.length<2)return
-  const index=((photoIndex.get(id)||0)+delta+photos.length)%photos.length
-  photoIndex.set(id,index)
-  for(const view of panel.querySelectorAll('[data-gallery]')){
-    view.querySelector('.slide-image').src=photos[index]
-    view.querySelector('.slide-controls output').textContent=(index+1)+' / '+photos.length
+  const id=Number(box.dataset.gallery),count=photoList(byId.get(id)).length
+  if(count>1)showPhoto(box,((photoIndex.get(id)||0)+delta+count)%count)
+}
+function bindPhotoStrip(box){
+  const strip=box.querySelector('.photo-strip')
+  if(!strip)return
+  const id=Number(box.dataset.gallery),items=strip.children
+  strip.scrollLeft=items[photoIndex.get(id)||0].offsetLeft
+  strip.addEventListener('scroll',()=>{
+    const index=Math.max(0,Math.min(items.length-1,Math.round(strip.scrollLeft/items[1].offsetLeft)))
+    if(index===photoIndex.get(id))return
+    photoIndex.set(id,index)
+    markPhoto(strip,index)
+    box.querySelector('output').textContent=(index+1)+' / '+items.length
+  },{passive:true})
+}
+const mobileSheet=()=>!current.startsWith('zoom-')&&matchMedia('(max-width:760px)').matches
+const motionAllowed=()=>matchMedia('(prefers-reduced-motion:no-preference)').matches
+let sheetMotion
+function stopSheet(){
+  sheetMotion?.cancel()
+  sheetMotion=null
+  panel.style.transform=''
+  panel.removeAttribute('data-leaving')
+  panel.inert=false
+}
+function moveSheet(from,to,duration,easing,finish,fade=false){
+  const opacity=fade?Number(getComputedStyle(panel).opacity):1
+  stopSheet()
+  if(!motionAllowed()||from===to){finish?.();return}
+  if(finish){
+    panel.inert=true
+    panel.setAttribute('data-leaving','')
+  }
+  const frames=[from,to].map(y=>({transform:'translateY('+y+'px)'}))
+  if(fade){
+    frames[0].opacity=finish?opacity:0
+    frames[1].opacity=finish?0:1
+  }
+  sheetMotion=panel.animate(frames,
+    {duration,easing,fill:'forwards'})
+  sheetMotion.onfinish=({target})=>{
+    if(target!==sheetMotion)return
+    stopSheet()
+    finish?.()
   }
 }
-// Desktop dragging is limited to the photo so that shoppers can still select
-// description text. Leave clicks and vertical scrolling to the normal controls.
-function bindProductTurns(){
- let drag,travel=0,lastWheel=0,turned=false
- panel.addEventListener('pointerdown',e=>{
-   drag=null
-   const image=e.target.closest('.product .enlarge')
-   if(image&&e.pointerType==='mouse'&&e.button===0){
-     drag={x:e.clientX,y:e.clientY,id:e.pointerId,key:current}
-     image.setPointerCapture(e.pointerId)
-   }
- })
- panel.addEventListener('pointerup',e=>{
-   if(!drag||drag.id!==e.pointerId||drag.key!==current)return
-   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
-   drag=null
-   if(Math.abs(dx)>50&&Math.abs(dx)>1.3*Math.abs(dy)){
-     e.preventDefault()
-     // A drag against a boundary should not accidentally open the photo.
-     const stop=e=>{e.preventDefault();e.stopPropagation()}
-     panel.addEventListener('click',stop,{once:true,capture:true})
-     setTimeout(()=>panel.removeEventListener('click',stop,true),0)
-     turnProduct(dx<0?1:-1)
-   }
- })
- panel.addEventListener('pointercancel',()=>{drag=null})
- // Ignore the inertial tail of a single horizontal trackpad gesture.
- panel.addEventListener('wheel',e=>{
-   if(e.ctrlKey||!e.target.closest('.product .p-scroll')||Math.abs(e.deltaX)<=Math.abs(e.deltaY)*1.5)return
-   e.preventDefault()
-   if(e.timeStamp-lastWheel>200||travel*e.deltaX<0){travel=0;turned=false}
-   lastWheel=e.timeStamp
-   if(turned)return
-   travel+=e.deltaX*(e.deltaMode===1?16:e.deltaMode===2?innerWidth:1)
-   if(Math.abs(travel)>=50){
-     turned=true
-     turnProduct(travel>0?1:-1)
-   }
- },{passive:false})
+function sheetOffset(){
+  const transform=getComputedStyle(panel).transform
+  return transform==='none'?0:new DOMMatrixReadOnly(transform).m42
 }
 function bindSwipes(){
   let touch
-  const reset=()=>{
+  const reset=(leaving=false)=>{
     if(touch?.zoom){
       touch.zoom.classList.remove('dragging')
       touch.zoom.style.translate=''
     }
+    if(panel.style.transform&&!leaving){
+      if(mobileSheet())moveSheet(sheetOffset(),0,220,'cubic-bezier(.2,.8,.25,1)')
+      else panel.style.transform=''
+    }
     touch=null
-    panel.style.transform=''
   }
   panel.addEventListener('touchstart',e=>{
     reset()
-    if(e.touches.length!==1||e.target.closest('.alternatives,[data-turn],[data-slide]'))return
+    if(panel.inert||e.touches.length!==1||e.target.closest('.alternatives,[data-slide]'))return
     const finger=e.touches[0],photo=e.target.closest('[data-gallery]')
-    const browse=current.startsWith('product-')&&e.target.closest('.product .p-scroll')
     const zoom=photo?.closest('.zoom')?.querySelector('.slide-image')
-    const dismiss=!!zoom||(current.startsWith('product-')||['cart','favorites'].includes(current))&&matchMedia('(max-width:760px)').matches&&
-      (photo||e.target.closest('.p-head')||(panel.querySelector('.p-scroll')?.scrollTop||0)<=1)
-    if(dismiss||photo||browse)touch={x:finger.clientX,y:finger.clientY,photo,browse,dismiss,zoom,key:current}
+    if(!zoom){
+      if(!mobileSheet()||e.target.closest('input,textarea,select,[contenteditable]'))return
+      // Only take over a downward pull if every enclosing scroller is at the top.
+      if(!e.target.closest('.p-head')){
+        for(let el=e.target;el;el=el.parentElement){
+          if(el.scrollTop>1)return
+          if(el===panel)break
+        }
+      }
+    }
+    touch={x:finger.clientX,y:finger.clientY,zoom,key:current}
   },{passive:true})
   panel.addEventListener('touchmove',e=>{
     if(!touch)return
@@ -1152,8 +1093,12 @@ function bindSwipes(){
     const dx=e.touches[0].clientX-touch.x,dy=e.touches[0].clientY-touch.y
     if(!touch.axis){
       if(Math.max(Math.abs(dx),Math.abs(dy))<6)return
-      if(touch.dismiss&&dy>Math.abs(dx)*1.15)touch.axis='down'
-      else if((touch.browse||touch.photo)&&Math.abs(dx)>Math.abs(dy)*1.25)touch.axis=touch.browse?'product':'slide'
+      if(dy>Math.abs(dx)*1.15){
+        touch.axis='down'
+        touch.offset=sheetMotion?sheetOffset():0
+        if(sheetMotion)stopSheet()
+      }
+      else if(touch.zoom&&Math.abs(dx)>Math.abs(dy)*1.25)touch.axis='slide'
       else return reset()
     }
     e.preventDefault()
@@ -1161,7 +1106,7 @@ function bindSwipes(){
       if(touch.zoom){
         touch.zoom.classList.add('dragging')
         touch.zoom.style.translate='0 '+Math.max(0,dy)*.55+'px'
-      }else panel.style.transform='translateY('+Math.max(0,dy)+'px)'
+      }else panel.style.transform='translateY('+Math.max(0,dy+touch.offset)+'px)'
     }
   },{passive:false})
   panel.addEventListener('touchend',e=>{
@@ -1170,23 +1115,20 @@ function bindSwipes(){
     const dx=e.changedTouches[0].clientX-touch.x,dy=e.changedTouches[0].clientY-touch.y
     const dismiss=touch.axis==='down'&&dy>Math.min(90,innerHeight*.12)
     const action=touch.axis
-    reset()
+    reset(dismiss&&mobileSheet())
     if(dismiss)back()
     else if(Math.abs(dx)>44&&Math.abs(dx)>Math.abs(dy)*1.15){
-      if(action==='product')turnProduct(dx>0?-1:1)
       if(action==='slide')slide(dx>0?-1:1)
     }
   },{passive:false})
-  panel.addEventListener('touchcancel',reset)
-  panel.addEventListener('close',reset)
+  panel.addEventListener('touchcancel',()=>reset())
+  panel.addEventListener('close',()=>reset())
   panel.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight'].includes(e.key))return
     const delta=e.key==='ArrowRight'?1:-1
-    if(current.startsWith('zoom-')||e.target.closest('[data-slide]')){
-      e.preventDefault();slide(delta)
-    }else if(current.startsWith('product-')&&!e.target.closest('.alternatives')){
+    if((current.startsWith('zoom-')||current.startsWith('product-'))&&!e.target.closest('.alternatives')&&panel.querySelector('[data-slide]')){
       e.preventDefault()
-      if(!e.repeat)turnProduct(delta,true)
+      slide(delta)
     }
   })
 }
@@ -1195,7 +1137,7 @@ function product(p){
   const n=cart[p.id]||0
   return `<div class="product">
     <div class="product-main">
-      <div class="over row">${round('back','arrow-left','Назад')}<div class="row">${fav(p)+round('close','x','Закрыть')}</div></div>
+      <div class="over row"><div class="row">${fav(p)+round('close','x','Закрыть')}</div></div>
       <div class="p-scroll">
         ${galleryView(p)}
         <div class="product-text">
@@ -1441,7 +1383,6 @@ function photoTransition(){
   const opening=current==='zoom-'+gallery.dataset.gallery
   if(!opening&&(!zoom||current!=='product-'+gallery.dataset.gallery))return false
   if(opening&&!zoom){
-    for(const animation of panel.getAnimations())if(animation.animationName==='open')animation.finish()
     panel.insertAdjacentHTML('afterbegin',renderPanel())
     zoom=panel.firstElementChild
     zoom.querySelector('h2').remove()
@@ -1449,11 +1390,15 @@ function photoTransition(){
     product.inert=true
     zoom.querySelector('button').focus({preventScroll:true})
   }
+  const active=gallery.querySelectorAll('.enlarge')[photoIndex.get(+gallery.dataset.gallery)||0]
   const finish=()=>{
+    for(const animation of zoom.getAnimations({subtree:true})){
+      if(animation.id==='photo-zoom')animation.cancel()
+    }
     if(opening||!zoom.isConnected)return
     zoom.remove()
     product.inert=false
-    gallery.querySelector('.enlarge').focus({preventScroll:true})
+    active.focus({preventScroll:true})
   }
   const running=zoom.getAnimations({subtree:true}).filter(animation=>animation.id==='photo-zoom')
   if(running.length){
@@ -1461,7 +1406,7 @@ function photoTransition(){
     running.find(animation=>animation.effect.target===zoom).onfinish=finish
     return true
   }
-  const source=gallery.querySelector('img'),image=zoom.querySelector('img')
+  const source=active.querySelector('img'),image=zoom.querySelector('img')
   if(!source.naturalWidth||matchMedia('(prefers-reduced-motion: reduce)').matches){
     finish()
     return true
@@ -1475,11 +1420,18 @@ function photoTransition(){
   // Scale uniformly and uncover the cropped edges as the photo reaches the centre.
   const x=Math.max(0,(screen.width-box.width/scale)/2)
   const y=Math.max(0,(screen.height-box.height/scale)/2)
-  const options={id:'photo-zoom',duration:440,easing:'cubic-bezier(.42,0,.2,1)',direction:opening?'normal':'reverse'}
+  // Keep the centre and scale on the same easing curve, including on reversal.
+  const corners=getComputedStyle(source),bounds=panel.getBoundingClientRect()
+  const radii=['TopLeft','TopRight','BottomRight','BottomLeft'].map(side=>{
+    const edge=side.endsWith('Left')?'left':'right'
+    const atTop=side.startsWith('Top')&&Math.abs(box.top-bounds.top)<1&&Math.abs(box[edge]-bounds[edge])<1
+    const radius='border'+side+'Radius'
+    return Math.max(parseFloat(corners[radius]),atTop?parseFloat(getComputedStyle(panel)[radius]):0)/scale+'px'
+  }).join(' ')
+  const options={id:'photo-zoom',duration:400,easing:'cubic-bezier(.4,0,.2,1)',direction:opening?'normal':'reverse',fill:'both'}
   const background=zoom.animate([{backgroundColor:'transparent'},{backgroundColor:getComputedStyle(zoom).backgroundColor}],options)
   image.animate([
-    {transform:`translate(${dx}px,${dy}px) scale(${scale})`,clipPath:`inset(${y}px ${x}px round 20px)`},
-    {offset:.56,transform:`translate(${dx*.1}px,${dy*.1}px) scale(${scale*.7+.3})`,clipPath:`inset(${y*.72}px ${x*.72}px round 14px)`},
+    {transform:`translate(${dx}px,${dy}px) scale(${scale})`,clipPath:`inset(${y}px ${x}px round ${radii})`},
     {transform:'translate(0,0) scale(1)',clipPath:'inset(0px 0px round 0px)'}
   ],options)
   for(const control of zoom.querySelectorAll(':scope > button,.slide-controls'))
@@ -1494,11 +1446,16 @@ function draw(keep=false){
   panel.className='panel '+current.split('-')[0]+'-panel'
   panel.innerHTML=renderPanel()
   if(!keep)panel.scrollTop=0
-  if(!panel.open)panel.showModal()
+  if(!panel.open){
+    panel.showModal()
+    if(current.startsWith('product-')&&mobileSheet())moveSheet(panel.offsetHeight,0,340,'cubic-bezier(.22,.75,.22,1)')
+    else moveSheet(12,0,200,'ease-out',null,true)
+  }
   panel.querySelectorAll('.product-text details').forEach((el,i)=>{if(expanded[i])el.open=true})
   bindRelated()
   const photo=panel.querySelector('.full-photo')
   if(photo){
+    bindPhotoStrip(photo)
     const scroller=photo.closest('.p-scroll'),bar=panel.querySelector('.over')
     const shade=()=>bar.classList.toggle('solid',scroller.scrollTop>photo.offsetHeight-bar.offsetHeight)
     scroller.addEventListener('scroll',shade,{passive:true})
@@ -1521,8 +1478,23 @@ function readURL(){
   // A shared product URL needs a catalog entry underneath it for Back and checkout.
   if(key&&!history.state?.depth){
     history.replaceState(null,'',selectionURL())
-    history.pushState(panelState(key,1),'',panelURL(key))
+    history.pushState(panelState(1),'',panelURL(key))
   }
+  // Keep the dialog mounted until its last frame, including on browser Back.
+  if(panel.open&&mobileSheet()&&(panel.style.transform||(!key&&current.startsWith('product-')))){
+    const from=sheetOffset()
+    moveSheet(from,Math.max(from,panel.offsetHeight+8),280,'cubic-bezier(.32,0,.65,1)',()=>applyPanel(key))
+    return
+  }
+  if(panel.open&&!key){
+    const from=sheetOffset()
+    moveSheet(from,from+12,160,'ease-in',()=>applyPanel(key),true)
+    return
+  }
+  stopSheet()
+  applyPanel(key)
+}
+function applyPanel(key){
   if(key==='filter'){draft=structuredClone(filters);finderCat=category}
   if(key==='finder'){draft=blank();draft.delivered=filters.delivered;finderCat=0}
   if(key==='search'&&!current)searchTerm=query
@@ -1534,8 +1506,6 @@ function readURL(){
     current=''
     pageState()
     if(afterBack){const fn=afterBack;afterBack=null;requestAnimationFrame(fn)}
-    else if(catalogAnchor)returnToProduct(catalogAnchor)
-    catalogAnchor=0
     if(location.hash==='#catalog')goCatalog()
     if(location.hash==='#instagram'&&get('branches').childElementCount){
       get('instagram')?.scrollIntoView({block:'start'})
@@ -1545,18 +1515,24 @@ function readURL(){
   }
   if(!current)focusOrigin=document.activeElement
   current=key
-  if(isProduct&&current.startsWith('product-')){
+  if(current.startsWith('product-')){
     const p=byId.get(+current.slice(8))
-    if(history.state?.browsed&&!history.state.sequence)catalogAnchor=p.id
     visit();remember(p)
   }
   pageState()
   get('toast').classList.remove('visible')
   if(!photoTransition())draw()
 }
-function openPanel(key,origin){
+function openPanel(key){
   if(key===current)return
-  history.pushState(panelState(key,(history.state?.depth||0)+1,origin),'',panelURL(key))
+  // A transformed dialog would contain the fixed viewer until the sheet settles.
+  if(key.startsWith('zoom-')&&sheetMotion&&!panel.inert){
+    sheetMotion.addEventListener('finish',()=>{
+      if(current==='product-'+key.slice(5)&&!sheetMotion)openPanel(key)
+    },{once:true})
+    return
+  }
+  history.pushState(panelState((history.state?.depth||0)+1),'',panelURL(key))
   readURL()
 }
 function closeAll(cb){
@@ -1612,7 +1588,7 @@ function dispatch(go,el){
       else prompt(tr('Ссылка на подборку','Selection link'),url)
       break
     }
-    default:openPanel(go,el)
+    default:openPanel(go)
   }
 }
 function click(e){
@@ -1620,8 +1596,14 @@ function click(e){
   if(!el||el.disabled||(el.type==='submit'&&el.form)||e.ctrlKey||e.metaKey||e.shiftKey)return
   e.preventDefault()
   const d=el.dataset
-  if(d.turn)turnProduct(Number(d.turn),e.detail===0)
-  else if(d.slide)slide(Number(d.slide))
+  if(el.closest('.photo-strip')){
+    const box=el.closest('[data-gallery]')
+    if(+d.photo!==(photoIndex.get(+box.dataset.gallery)||0)){
+      showPhoto(box,+d.photo)
+      return
+    }
+  }
+  if(d.slide)slide(Number(d.slide))
   else if(d.widget==='instagram')setInstagram(!instagramActive)
   else if(d.go)dispatch(d.go,el)
   else if('family'in d){resetList();category=+d.family;applyList()}
@@ -1829,7 +1811,6 @@ function start(data,names,view){
   }else restoreSelection()
   navigation()
   bindSwipes()
-  bindProductTurns()
   $('footer .legal-line').insertAdjacentHTML('beforeend','<button class="privacy-link" id="privacy-settings">Настройки статистики</button>')
   $('footer .legal-line').insertAdjacentHTML('beforebegin',`<section class="analytics-choice" id="analytics-choice" aria-label="Статистика" hidden>
     <p>Разрешить подсчёт просмотров, кликов и действий с корзиной? Сервер за рубежом может получить ваш IP. Витрина работает и без статистики. <a href="./privacy.html#stats" target="_blank" rel="noopener">Подробнее</a></p>
