@@ -34,7 +34,7 @@ for file in allhtml:
  if file.parent.parent==site/'products':
   pid=int(file.parent.name)
   assert pid in products and base+'products/'+str(pid)+'/' not in sitemap
-  assert src==(site/'index.html').read_text().replace('<base href="./">','<base href="../../">')
+  assert src==(site/'index.html').read_text().replace('<base href="./">','<base href="../../">').replace('class="banner" src=', 'class="banner" data-src=').replace(' srcset="assets/hero-', ' data-srcset="assets/hero-')
   assert all(metadata[str(pid)][k] for k in ['alt','seoTitle','seoDescription'])
   reached.add(pid)
   continue
@@ -80,3 +80,7 @@ for folder in ['photos','thumbs']:
 assert not any('products/'+k+'/' in links for k in redirects)
 assert len({metadata[k]['seoDescription'].casefold() for k in metadata})==len(products)
 print('OK',len(sitemap),'catalog pages,',len(reached),'product shells,',len(links),'site paths')
+
+assert json.loads((site/'assets/catalog-core.json').read_text())==[{k:v for k,v in p.items() if k not in ('title','about','extra')} for p in products.values()]
+for script in BeautifulSoup((site/'admin/index.html').read_text(),'html.parser').select('script[src]'):
+ assert (site/'admin'/urlparse(script['src']).path).is_file()

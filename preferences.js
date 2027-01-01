@@ -1,5 +1,50 @@
 'use strict'
 const english=(()=>{try{return localStorage.getItem('1flower.lang')==='en'}catch{return false}})()
+// Start both independent requests while the browser parses the storefront.
+const shopAPI=location.hostname==='127.0.0.1'?location.origin:'https://oneflower-catalog-studio.daringlily3.chatgpt.site'
+async function readShowcase(url,controller=new AbortController(),cache='no-store'){
+ const timer=setTimeout(()=>controller.abort(),6000)
+ try{
+   const r=await fetch(url,{credentials:'omit',cache,referrerPolicy:'no-referrer',signal:controller.signal})
+   if(!r.ok)throw Error('Showcase HTTP '+r.status)
+   const view=await r.json()
+   if(!Array.isArray(view.removed)||!view.changes||!view.albums)throw Error('Invalid showcase')
+   return view
+ }finally{clearTimeout(timer)}
+}
+async function loadShowcase(){
+ // Give fast live responses priority. A slow API must not hold up browsing.
+ const live=readShowcase(shopAPI+'/api/showcase').catch(error=>{
+   console.warn('Live catalog unavailable',error)
+   return null
+ })
+ const first=await Promise.race([live,new Promise(resolve=>setTimeout(resolve,1600))])
+ if(first)return {view:first}
+ const spare=new AbortController()
+ const snapshot=readShowcase('./assets/showcase.json?v=49',spare,'default').catch(()=>null)
+ // If one source fails, keep waiting for the other.
+ const primary=live.then(view=>view?{view}:snapshot.then(view=>({view,live})))
+ const fallback=snapshot.then(view=>view?{view,live}:primary)
+ const result=await Promise.race([primary,fallback])
+ if(!result.live)spare.abort()
+ if(!result.view)throw Error('Catalog unavailable')
+ return result
+}
+
+async function storefrontData(){
+ const full=()=>fetch('./catalog.json?v=18').then(r=>{if(!r.ok)throw Error('Catalog HTTP '+r.status);return r.json()})
+ const core=fetch('./assets/catalog-core.json?v=49').then(r=>r.ok?r.json():null).catch(()=>null)
+ const [rows,names,source]=await Promise.all([core,english?fetch('./assets/catalog-en.json?v=16').then(r=>r.json()).catch(()=>({})):{},loadShowcase()])
+ const removed=new Set(source.view.removed)
+ const usable=Array.isArray(rows)&&rows.length&&rows.every(p=>{
+   const info=source.view.changes[p.id]
+   return removed.has(p.id)||(info?.title&&Array.isArray(info.extra)&&typeof info.about==='string')
+ })
+ return [usable?rows:await full(),names,source]
+}
+const initialStore=document.currentScript?.hasAttribute('data-catalog')?storefrontData():null
+initialStore?.catch(()=>{}) // app.js renders a retry action on failure
+
 const messages=new Map(`Не удалось загрузить каталог.|Unable to load the catalog.
 Повторить загрузку|Retry
 Управление|Administration

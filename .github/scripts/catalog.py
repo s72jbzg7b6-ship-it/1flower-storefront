@@ -8,12 +8,16 @@ goods=json.loads((site/'catalog.json').read_text())
 collection={88:('bukety','Букеты',1741),120:('v-korobke','Цветы в коробке',1745),96:('v-korzine','Цветы в корзине',1705),95:('v-sumochke','Цветы в сумочке',1666),89:('svadebnye','Свадебные букеты',1780),132:('vip','VIP-букеты',1634),125:('zimnie','Зимние композиции',1790)}
 def js(s):
  return json.dumps(s,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c')
+# The live view supplies display copy and facets. Keep prices, ranking, original
+# category tags and any local albums in the same order as the full fallback.
+core=[{k:v for k,v in p.items() if k not in ('title','about','extra')} for p in goods]
+(site/'assets/catalog-core.json').write_text(js(core))
 def page(p):return 'products/'+str(p['id'])+'/'
 def cat(k):return 'catalog/'+collection[k][0]+'/'
 def link(path,label):return f'<a href="{path}">{escape(label)}</a>'
 def setting(path,title,description,heading,image):
  return dict(title=title,description=description,heading=heading,image=image,text='')
-home=setting('./','Доставка цветов в Минске — букеты и композиции | 1flower.by','Букеты, цветы в коробках, сумочках и корзинах с доставкой по Минску. Выберите цветы по бюджету, посмотрите фото и сравните цены с самовывозом из трёх салонов.','Цветы с доставкой в Минске','assets/hero-1200.webp')
+home=setting('./','Доставка цветов в Минске — букеты и композиции | 1flower.by','Букеты, цветы в коробках, сумочках и корзинах с доставкой по Минску. Выберите цветы по бюджету, посмотрите фото и сравните цены с самовывозом из салонов.','Цветы с доставкой в Минске','assets/hero-1200.webp')
 copy={
 88:'Выберите букет по любимым цветам или бюджету. Розы и эустомы можно найти через фильтры. Для вручения на работе или в ресторане заранее уточните, будет ли на месте ваза.',
 120:'Цветы в коробке удобно вручать в офисе или на празднике. Перед выбором уточните у флориста размеры композиции и как поливать её дома.',
@@ -72,6 +76,7 @@ for k,c in meta.items():
  make(cat(k),c,[crumbs([(cat(k),c['heading'])])],'Для проверки наличия включите JavaScript.',key=k)
 # A static product preview would bypass the live visibility check on a direct link.
 shell=(site/'index.html').read_text().replace('<base href="./">','<base href="../../">')
+shell=shell.replace('class="banner" src=', 'class="banner" data-src=').replace(' srcset="assets/hero-', ' data-srcset="assets/hero-')
 for p in goods:
  target=site/page(p)/'index.html'
  target.parent.mkdir(parents=True,exist_ok=True)

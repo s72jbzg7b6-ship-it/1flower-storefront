@@ -28,7 +28,8 @@ function renderIdentity(b,asset){
  }
  const banner=$('.hero .banner')
  if(banner&&(b.banner||b.mobileBanner)){
-   const original=banner.src, mobile=matchMedia('(max-width:760px)')
+   const original=banner.src||new URL(banner.dataset.src,baseURL).href, mobile=matchMedia('(max-width:760px)')
+   delete banner.dataset.src;delete banner.dataset.srcset
    banner.removeAttribute('srcset')
    function choose(){const key=mobile.matches&&b.mobileBanner||b.banner;banner.src=key?asset(key):original;banner.classList.toggle('custom-banner',!!key)}
    choose();mobile.addEventListener('change',choose)
@@ -767,7 +768,7 @@ function stockBadge(p){
 }
 function card(p,i){
   const badge=stockBadge(p)
-  const first=i<(innerWidth>760?4:2)
+  const first=!deferBackdrop()&&i<(innerWidth>760?4:2)
   const amount=quote(p)
   return `<article class="card" role="listitem">
     <a class="open" href="${hrefForProduct(p.id)}" data-go="product-${p.id}">
@@ -787,10 +788,15 @@ function empty(ico,title,note,cta,go){
 const lazyObserver=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
   for(const entry of entries)if(entry.isIntersecting){
     const img=entry.target
-    img.src=img.dataset.src;lazyObserver.unobserve(img)
+    if(!img.hasAttribute('src'))img.src=img.dataset.src
+    lazyObserver.unobserve(img)
   }
 },{rootMargin:'380px 0px'})
+function deferBackdrop(){
+ return current.startsWith('product-')&&matchMedia('(max-width:760px)').matches
+}
 function lazyGrid(){
+ if(deferBackdrop()){lazyObserver?.disconnect();return}
   if(!lazyObserver){
     for(const img of document.querySelectorAll('#products img[data-src]'))img.src=img.dataset.src
     return
@@ -830,7 +836,7 @@ function toast(text,link=false){
   t.classList.add('visible')
   toastTimer=setTimeout(()=>t.classList.remove('visible'),2700)
 }
-const shopAPI=location.hostname==='127.0.0.1'?location.origin:'https://oneflower-catalog-studio.daringlily3.chatgpt.site'
+
 if(english)loadEur(shopAPI+'/api/eur')
 const analyticsKey='1flower.stats.v1'
 let optedIn=false,startedMetrics=false
@@ -892,33 +898,6 @@ function analytics(){
 }
 let backupCatalog=false
 const backupNotice=()=>tr('Цены и наличие могли измениться. Для оформления заказа обновите каталог.','Prices and availability may have changed. Refresh the catalog to check out.')
-async function readShowcase(url){
- const controller=new AbortController()
- const timer=setTimeout(()=>controller.abort(),6000)
- try{
-   const r=await fetch(url,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal})
-   if(!r.ok)throw Error('Showcase HTTP '+r.status)
-   const view=await r.json()
-   if(!Array.isArray(view.removed)||!view.changes||!view.albums)throw Error('Invalid showcase')
-   return view
- }finally{clearTimeout(timer)}
-}
-async function loadShowcase(){
- // Give fast live responses priority. A slow API must not hold up browsing.
- const live=readShowcase(shopAPI+'/api/showcase').catch(error=>{
-   console.warn('Live catalog unavailable',error)
-   return null
- })
- const first=await Promise.race([live,new Promise(resolve=>setTimeout(resolve,750))])
- if(first)return {view:first}
- const snapshot=readShowcase('./assets/showcase.json').catch(()=>null)
- // If one source fails, keep waiting for the other.
- const primary=live.then(view=>view?{view}:snapshot.then(view=>({view,live})))
- const fallback=snapshot.then(view=>view?{view,live}:primary)
- const result=await Promise.race([primary,fallback])
- if(!result.view)throw Error('Catalog unavailable')
- return result
-}
 function applyShowcase({changes,albums,points}){
  setPoints(points||[])
  let bagChanged=false
@@ -985,7 +964,10 @@ function photoList(p){
   const files=Array.isArray(p.photos)?p.photos.filter(v=>typeof v==='string'&&/^photos\/[\w.-]+\.(?:webp|jpg|png)$/i.test(v)).slice(0,10):[]
   return files.length?files:['photos/'+p.id+'.webp']
 }
-const cover=p=>p.gallery?.length||p.photos?.length?photoList(p)[0]:'thumbs/'+p.id+'.webp'
+function cover(p){
+ const first=photoList(p)[0]
+ return first==='photos/'+p.id+'.webp'?'thumbs/'+p.id+'.webp':first
+}
 const photoIndex=new Map()
 // Keep the catalog selection in this tab without exposing search terms in shared links.
 function panelState(depth){
@@ -993,7 +975,7 @@ function panelState(depth){
 }
 function galleryView(p,zoom=false){
   const photos=photoList(p),index=Math.min(photoIndex.get(p.id)||0,photos.length-1)
-  const image=src=>`<img class="slide-image" src="${src}" draggable="false" alt="${esc(p.alt||p.title+' №'+p.number)}">`
+  const image=src=>`<img class="slide-image" ${src===photos[index]?'fetchpriority="high"':'loading="lazy" fetchpriority="low"'} src="${src}" draggable="false" alt="${esc(p.alt||p.title+' №'+p.number)}">`
   const enlarge=(src,i)=>`<button class="enlarge" data-photo="${i}" aria-current="${i===index}" data-go="zoom-${p.id}" aria-label="Увеличить фотографию">
     ${image(src)}<span class="round">${icon('zoom-in')}</span></button>`
   const content=zoom?image(photos[index]):photos.length>1
@@ -1511,16 +1493,25 @@ function readURL(){
   stopSheet()
   applyPanel(key)
 }
+function restoreBanner(){
+ const banner=$('.hero .banner')
+ if(!banner?.dataset.src)return
+ banner.srcset=banner.dataset.srcset
+ banner.src=banner.dataset.src
+ delete banner.dataset.src;delete banner.dataset.srcset
+}
 function applyPanel(key){
   if(key==='filter'){draft=structuredClone(filters);finderCat=category}
   if(key==='finder'){draft=blank();draft.delivered=filters.delivered;finderCat=0}
   if(key==='search'&&!current)searchTerm=query
   if(!key){
+    restoreBanner()
     if(panel.open){relatedObserver?.disconnect();panel.close();panel.replaceChildren()}
     if(focusOrigin?.isConnected)focusOrigin.focus({preventScroll:true})
     focusOrigin=null
     if(current)order={}
     current=''
+    if($('#products img[data-src]'))lazyGrid()
     pageState()
     if(afterBack){const fn=afterBack;afterBack=null;requestAnimationFrame(fn)}
     if(location.hash==='#catalog')goCatalog()
@@ -1748,7 +1739,7 @@ function installCatalog(data,names,view){
     p.baseTags=p.tags; p.number=p.name.split('№').pop()
     const namesEn=names[p.id]
     p.namesEn=namesEn
-    textIndex(p,namesEn)
+    if(!view.changes[p.id])textIndex(p,namesEn)
     if(english&&!namesEn){
       p.name=p.title=p.alt='Flowers №'+p.number
       p.about=''
@@ -1876,6 +1867,11 @@ function start(data,names,view){
     <div><button data-stats="no">Отказаться</button><button data-stats="yes">Разрешить</button></div></section>`)
   $('footer .legal-line').insertAdjacentHTML('beforebegin','<section class="shop-info">'+sellerInfo+'<div><a class="privacy-link" href="./offer.html#payment">Способы оплаты и возврат</a>'+payLogos+'</div></section>')
   if(location.hash||/\/products\/\d+\/$/.test(location.pathname))readURL()
+  if(!deferBackdrop())restoreBanner()
+  else{
+    const wide=matchMedia('(min-width:761px)')
+    wide.addEventListener('change',()=>{restoreBanner();lazyGrid()},{once:true})
+  }
   if(saved?.limit>20)limit=saved.limit
   render(false);social();analytics()
   renderIdentity(shopDesign,key=>shopAPI+'/api/design/'+key)
@@ -1912,7 +1908,7 @@ function start(data,names,view){
   }else get('bar').classList.add('scrolled')
   if(location.hash==='#catalog'||location.hash==='#instagram')readURL()
 }
-Promise.all([fetch('./catalog.json?v=18').then(r=>r.json()),english?fetch('./assets/catalog-en.json?v=16').then(r=>r.json()).catch(()=>({})):{},loadShowcase()]).then(([data,names,{view,live}])=>{
+initialStore.then(([data,names,{view,live}])=>{
   backupCatalog=!!live
   // The initial render mutates product records. Keep originals for the live update.
   start(live?JSON.parse(JSON.stringify(data)):data,names,view)

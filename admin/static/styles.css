@@ -656,5 +656,14 @@ dialog:has(.doc-edit){width:min(820px,96vw)}
 .doc-review .org-details{padding:0 16px 10px;background:var(--pale);display:flow-root;border-radius:12px}
 .doc-review .org-details p{margin:5px 0;font-size:14px}
 @media(max-width:600px){dialog:has(.doc-edit) .modalfoot .grow{flex-basis:100%}dialog:has(.doc-edit) .modalfoot .grow button{width:100%}.doc-tools button{font-size:13px;padding:8px}}
+#orderSettings .settings>*{min-width:0}
+#orderSettings summary{cursor:pointer;font-weight:600;padding:10px 0}
+.order-icon-row{display:grid;grid-template-columns:1fr 64px 1.3fr;gap:8px;align-items:center;margin-top:8px;font-size:14px}
+.order-icon-row input{min-width:0;width:100%;padding:8px;font-size:14px}
+.order-icon-row input:first-of-type{text-align:center;font-size:20px}
+.order-icon-row input:first-of-type::placeholder{opacity:1}
+.order-example{background:var(--bg);padding:16px;border-radius:14px}
+#orderExample{white-space:pre-line;overflow-wrap:anywhere;line-height:1.7}
+@media(min-width:851px){.order-example{position:sticky;top:18px}}
 
-@media (prefers-reduced-motion:reduce){button,a.btn,aside,.tile,.tile .tile-cover .thumb{transition:none}}
+.order-icon-row label small{display:block;font-weight:400}

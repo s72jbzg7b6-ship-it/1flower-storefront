@@ -105,7 +105,11 @@ function signin(){
  }
 }
 async function refresh(){
-  const snapshot=await api('state');
+  const snapshot=await api('state?compact=1');
+  for(const p of snapshot.products){
+    if(p.descriptionFromMeta){p.description=p.details.meta;delete p.descriptionFromMeta}
+    if(p.draftFromCover){p.photoDraft.photo=p.photos[0];delete p.draftFromCover}
+  }
   if(snapshot.project?.id!==projectId)throw Error('Обновите панель для работы с проектами.');
   db=snapshot;
   selectedShop=db.user.admin?(db.shops[selectedShop]?selectedShop:''):db.user.shop||'';
@@ -1085,25 +1089,89 @@ function assignOrder(id){
    })
 }
 async function orderSettings(){
- const s=await api('order-settings');
+ const s=await api('order-settings?bots=quick');
  if(!db?.user.admin||here!=='alerts')return;
+ const bots={...s.bots};
+ if(!bots[s.bot])bots[s.bot]='Бот не подключён';
  const channel=(key,label,name,ready,help,setup)=>`<section class="card pad stack">
  <div class="between"><h2>${label}</h2><label class="flex"><input type="checkbox" name="${key}" ${s[key]?'checked':''} ${ready?'':'disabled'}>Отправлять</label></div>
+ ${key==='telegram'?field('Бот для заказов',select('orderBot',bots,s.bot))+'<small>Для дополнительного бота добавьте секрет TELEGRAM_BOT_TOKEN_SHOP в настройках сайта. Вместо SHOP укажите своё имя латиницей в верхнем регистре.</small>':''}
  ${field(key==='mail'?'Адреса email':'Telegram ID пользователей или групп',area(name,s[name].join('\n'),'rows="6" spellcheck="false" placeholder="'+(key==='mail'?'orders@example.com':'123456789')+'"'))}
  <small>${help}</small>${ready?'':'<div class="hint">'+setup+' Список можно сохранить заранее.</div>'}</section>`;
  $('#main').innerHTML=title('Уведомления о заказах')+`<form id="orderSettings" class="stack">
  <p>Получатели увидят номер тестового заказа, товары, время, способ получения и сумму. Контакты клиентов и комментарии не отправляются.</p>
  <div class="settings">
- ${channel('telegram','Telegram','chats',s.telegramReady,'Для личных сообщений сначала откройте бота и нажмите «Старт». Для группы укажите ID со знаком минус.','Бот не подключён.')}
+ ${channel('telegram','Telegram','chats',Object.keys(s.bots).length,'Для личных сообщений сначала откройте бота и нажмите «Старт». Для группы укажите ID со знаком минус.','Бот не подключён.')}
  ${channel('mail','Email','emails',s.mailReady,'Каждый получатель получит отдельное письмо.','Для отправки подключите Resend и укажите адрес отправителя на сервере.')}
  </div><small>По одному получателю на строку, до 15 на канал. Эти списки не влияют на уведомления об изменениях каталога.</small>
+ <section class="card pad stack">
+ <div class="between"><h2>Эмодзи в заказе</h2><div class="flex"><button type="button" id="floralIcons">Цветочный набор</button><button type="button" id="resetIcons">Только обычные</button></div></div>
+ <small>Цветочный набор меняет ID для пяти видов товаров и доставки. Очистите ID, чтобы оставить обычный эмодзи. Для своего набора укажите ID и соответствующий ему эмодзи. В письме и в примере отображается обычный эмодзи.</small>
+ <div class="settings">
+ <div class="stack">
+ ${['Товары','Получение и оплата'].map((group,i)=>`<details ${i?'':'open'}><summary>${group}</summary>
+ <div class="order-icon-row"><small>Строка</small><small>Эмодзи</small><small>ID в Telegram</small></div>
+ ${Object.entries(orderIcons).filter(([key],j)=>i?j>=9:j<9).map(([key,[label,symbol]])=>`<div class="order-icon-row">
+ <label for="oi-${key}">${label}<small id="iconHint-${key}"></small></label>
+ ${input('symbol_'+key,s.icons[key]?.symbol,`id="oi-${key}" placeholder="${symbol}" maxlength="24" autocomplete="off"`)}
+ ${input('custom_'+key,s.icons[key]?.custom,`aria-label="ID эмодзи · ${label}" maxlength="19" inputmode="numeric" placeholder="Необязательно" autocomplete="off"`)}
+ </div>`).join('')}</details>`).join('')}
+ </div>
+ <div class="stack order-example"><h3>Пример уведомления</h3><div id="orderExample"></div>
+ <button type="button" id="testOrderBot">Отправить тест в Telegram</button>
+ <small>${s.chats.length?'Только в первый сохранённый чат '+esc(s.chats[0])+'. Используются выбранный бот и эмодзи. Заказ не создаётся.':'Сначала сохраните ID чата.'}</small><small id="testOrderResult" aria-live="polite"></small></div>
+ </div></section>
  <div class="flex"><button type="submit" class="primary">Сохранить настройки</button><span role="status"></span></div></form>`;
  const form=$('#orderSettings'),status=form.querySelector('[role=status]');
- form.oninput=()=>{dirty=true;status.textContent='Есть несохранённые изменения'};
+ if(Object.values(s.bots).some(name=>!name.startsWith('@'))){
+   api('order-settings?bots=names').then(({bots})=>{
+     if(!form.isConnected)return
+     for(const option of form.elements.orderBot.options)if(bots[option.value])option.textContent=bots[option.value]
+   }).catch(()=>{}) // Aliases still work when Telegram is unreachable.
+ }
+ const readIcons=()=>Object.fromEntries(Object.keys(orderIcons).map(key=>[key,{
+   symbol:form.elements['symbol_'+key].value.trim(),custom:form.elements['custom_'+key].value.trim()
+ }]));
+ const preview=()=>{
+   const icons=readIcons();
+   for(const [key,[id,,name]] of Object.entries(floralSet)){
+     $('#iconHint-'+key).textContent=icons[key].custom===id?name:''
+   }
+   $('#orderExample').textContent=sampleOrder(icons).text
+ };
+ const testButton=$('#testOrderBot'),testResult=$('#testOrderResult');
+ const updateBot=()=>{
+   const ready=!!s.bots[form.elements.orderBot.value];
+   form.elements.telegram.disabled=!ready;
+   testButton.disabled=!ready||!s.chats.length;
+   testResult.textContent=''
+ };
+ form.elements.orderBot.onchange=updateBot;
+ updateBot();
+ testButton.onclick=async()=>{
+   const bot=form.elements.orderBot.value;
+   testButton.disabled=true;form.elements.orderBot.disabled=true;
+   testResult.textContent='Отправляем…';
+   try{
+     await api('order-settings',{revision:s.revision,test:true,bot,icons:readIcons()});
+     testResult.textContent='Telegram принял тестовое сообщение.'
+   }catch(err){testResult.textContent=err.message}
+   finally{testButton.disabled=false;form.elements.orderBot.disabled=false}
+ };
+ preview();
+ $('#floralIcons').onclick=()=>{
+   for(const [key,[id]] of Object.entries(floralSet))form.elements['custom_'+key].value=id;
+   form.oninput()
+ };
+ $('#resetIcons').onclick=()=>{
+   for(const key of Object.keys(orderIcons))form.elements['custom_'+key].value='';
+   form.oninput()
+ };
+ form.oninput=()=>{preview();dirty=true;status.textContent='Есть несохранённые изменения'};
  form.onsubmit=async e=>{
    e.preventDefault();
    const values=form.elements,split=el=>el.value.split(/[\s,;]+/).filter(Boolean);
-   const payload={revision:s.revision,telegram:values.telegram.checked,mail:values.mail.checked,chats:split(values.chats),emails:split(values.emails)};
+   const payload={bot:values.orderBot.value,icons:readIcons(),revision:s.revision,telegram:values.telegram.checked,mail:values.mail.checked,chats:split(values.chats),emails:split(values.emails)};
    for(const el of values)el.disabled=true;
    try{
      await api('order-settings',payload);
@@ -1111,7 +1179,7 @@ async function orderSettings(){
      dirty=false;await orderSettings();notify('Настройки сохранены')
    }catch(err){
      for(const el of values)el.disabled=false;
-     values.telegram.disabled=!s.telegramReady;values.mail.disabled=!s.mailReady;
+     updateBot();values.mail.disabled=!s.mailReady;
      status.textContent=err.message
    }
  }
