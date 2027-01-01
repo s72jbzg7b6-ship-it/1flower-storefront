@@ -514,3 +514,26 @@ main.auth{width:100%;margin:0;min-height:100vh;min-height:100dvh;padding:18px}
  .product-actions{justify-content:flex-start;gap:2px}
  .modalfoot .product-actions button{padding-inline:6px}
 }
+
+#selection:not(:empty){position:sticky;top:0;z-index:4;background:var(--bg)}
+.selection button.danger{border-color:#e7adbd;background:white}
+.selection button.danger:hover{background:#ffedf1}
+.delete-confirm .modalfoot button.primary{background:#aa203e;border-color:#aa203e;color:white}
+.delete-confirm .modalfoot button.primary:hover{background:#871331}
+.delete-confirm .modalbody p{margin:0;line-height:1.55}
+.delete-list{margin:16px 0 0;padding-left:28px}
+.delete-list li{padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.delete-list small{display:block;color:var(--muted);margin-top:3px}
+@media(max-width:710px){
+ .products .selection{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;font-size:14px}
+ .selection .grow{display:contents}
+ .selection .grow button{grid-row:3;grid-column:1/-1}
+ .selection button[data-act=clear]{grid-area:1/2}
+ .products .selection button{padding-inline:4px;min-height:42px;font-size:13px}
+ .selection b{padding-left:5px}
+ .delete-confirm h2{line-height:1.2}
+}
+@media(max-width:710px) and (max-height:450px){
+ .products .selection{display:flex;flex-wrap:wrap}
+ .selection .grow button{order:1}
+}

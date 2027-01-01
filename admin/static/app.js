@@ -413,7 +413,7 @@ function showList(){
 function syncSelection(){
   let count=part.filter(p=>chosen.has(p.id)).length;
   if($('#pageCheck')){$('#pageCheck').checked=count>0&&count===part.length;$('#pageCheck').indeterminate=count>0&&count<part.length}
-  $('#selection').innerHTML=chosen.size?`<div class="selection flex"><b>Выбрано ${chosen.size}</b><div class="grow">${chosen.size<result.length?btn('choose-all','Выбрать все ('+result.length+')','','link'):''}</div>${btn('batch','Изменить','square-pen','primary')}${btn('clear','Снять выбор','','flat')}</div>`:''
+  $('#selection').innerHTML=chosen.size?`<div class="selection flex"><b>Выбрано ${chosen.size}</b><div class="grow">${chosen.size<result.length?btn('choose-all','Выбрать все ('+result.length+')','','link'):''}</div>${btn('batch','Изменить','square-pen','primary')}${db.user.admin?btn('delete-selected','Удалить','trash-2','danger','aria-label="Удалить выбранные товары"'):''}${btn('clear','Снять выбор','','flat')}</div>`:''
 }
 
 function closeModal(){
@@ -678,6 +678,24 @@ async function commit(payload){
   if(payload.item&&!payload.item.id){tab=payload.item.status;filters=emptyFilter();order='id';direction=-1;page=1}
   await refresh();
   notify(payload.item?'Товар сохранён':'Изменено товаров: '+r.items.length,false,db.user.admin?r.operation:0)
+}
+function deleteSelected(){
+  if(!db.user.admin||!chosen.size)return;
+  const rows=result.filter(p=>chosen.has(p.id));
+  if(rows.length!==chosen.size)throw Error('Выбор изменился. Обновите список товаров.');
+  const items=rows.map(({id,version})=>({id,version}));
+  const count=items.length;
+  const summary=count===db.products.length?'Вы выбрали весь каталог. ':count>part.length||rows.some(p=>!part.includes(p))?'В список входят товары с других страниц. ':'';
+  const list=rows.map(p=>`<li><b>${esc(p.name)}</b><small>Артикул ${esc(p.code)} · ${fmt(p.price)} BYN</small></li>`).join('');
+  dialog('Удалить выбранные товары?',`<p><b>${summary}Выбрано: ${count}.</b> Карточки исчезнут из каталога и с витрины. Вернуть всю группу можно в разделе «История изменений».</p>
+    <ol class="delete-list">${list}</ol>`,'Удалить ('+count+')',async()=>{
+      const reply=await api('delete-products',{items});
+      closeModal();
+      await refresh();
+      notify('Удалено товаров: '+reply.count,false,reply.operation)
+    });
+  modal.classList.add('delete-confirm');
+  modal.querySelector('.modalfoot [data-act=close]').focus({preventScroll:true})
 }
 function batch(ids,kind='price'){
   const items=ids.map(id=>({id,version:byId.get(id).version}));
@@ -1056,6 +1074,7 @@ async function act(button){
   if(a==='queue'){filters=emptyFilter();filters.issue=k;tab='active';here='items';page=1;chosen.clear();scrollTo(0,0);return render()}
   if(a==='preset'){tab=['review','noRecipe'].includes(k)?'all':'active';filters=emptyFilter();filters.issue=k;page=1;here='items';chosen.clear();scrollTo(0,0);return render()}
   if(['go','prev','next'].includes(a)){page=a==='go'?id:page+(a==='prev'?-1:1);showList();scrollTo(0,0);return}
+  if(a==='delete-selected')return deleteSelected();
   if(a==='choose-all'){chosen=new Set(result.map(p=>p.id));return showList()}
   if(a==='clear'){chosen.clear();return showList()}
   if(a==='batch'||a==='back-batch')return batch([...chosen],k);
