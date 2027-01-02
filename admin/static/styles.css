@@ -280,7 +280,7 @@ header{height:74px}
 .tile .pill.draft .dot{background:#da8c2b}
 input[type=checkbox]{appearance:none;border:1.4px solid var(--edge,#c7c4ce);background:var(--paper);border-radius:5px;display:inline-grid;place-items:center;flex-shrink:0}
 input[type=checkbox]:checked,input[type=checkbox]:indeterminate{background:var(--action);border-color:var(--action)}
-input[type=checkbox]:checked::before{content:'';border:solid white;border-width:0 2px 2px 0;width:4px;height:8px;transform:translateY(-1px) rotate(45deg)}
+input[type=checkbox]:checked:not(.postcard-switch)::before{content:'';border:solid white;border-width:0 2px 2px 0;width:4px;height:8px;transform:translateY(-1px) rotate(45deg)}
 input[type=checkbox]:indeterminate::before{content:'';width:8px;height:2px;background:white}
 .tile .tile-cover input{position:absolute;left:13px;top:13px;z-index:1;width:19px;height:19px;border:1px solid #ffffffbd;box-shadow:0 1px 4px #14101235}
 .tile .tile-cover input:not(:checked){background:#ffffffef}
@@ -716,20 +716,30 @@ dialog:has(.doc-edit){width:min(820px,96vw)}
 .postcard-setting{cursor:pointer;gap:20px}
 .postcard-setting strong{display:block;font-size:16px;margin-bottom:4px}
 #postcard-description,.postcard-info{font-size:14px;color:var(--secondary,#615c68)}
-#free-postcards{appearance:none;flex:none;position:relative;width:48px;height:28px;padding:0;border:0;border-radius:20px;background:var(--muted);transition:background .15s}
-#free-postcards::before{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;background:white;border-radius:50%;box-shadow:0 1px 3px #0002;transition:transform .15s}
-#free-postcards:checked{background:var(--action)}
-#free-postcards:checked::before{transform:translateX(20px)}
-#free-postcards:disabled{opacity:.6;cursor:progress}
-@media(forced-colors:active){#free-postcards{appearance:auto}#free-postcards::before{display:none}}
-@media(prefers-reduced-motion:reduce){#free-postcards,#free-postcards::before{transition:none}}
+input.postcard-switch{appearance:none;flex:none;position:relative;width:48px;height:28px;padding:0;border:0;border-radius:20px;background:var(--muted);transition:background .15s}
+input.postcard-switch::before{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;background:white;border-radius:50%;box-shadow:0 1px 3px #0002;transition:transform .15s}
+input.postcard-switch:checked{background:var(--action)}
+input.postcard-switch:checked::before{transform:translateX(20px)}
+input.postcard-switch:disabled{opacity:.6;cursor:progress}
+@media(forced-colors:active){input.postcard-switch{appearance:auto}input.postcard-switch::before{display:none}}
+@media(prefers-reduced-motion:reduce){input.postcard-switch,input.postcard-switch::before{transition:none}}
 .postcard-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(215px,100%),1fr));gap:16px}
-.postcard-list button.card{display:flex;flex-direction:column;align-items:stretch;height:auto;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.postcard-design{display:flex;flex-direction:column;min-width:0}
+.postcard-design button[data-postcard]{display:flex;flex:1;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:12px;border:0;border-radius:0;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:16px}
+.postcard-design button[data-postcard] span{margin-top:auto;color:var(--secondary,#615c68)}
+.postcard-design button[data-postcard]:focus-visible{outline-offset:-3px}
+.design-visibility{cursor:pointer;min-height:46px;font-size:14px;font-weight:500}
+.postcard-design .design-visibility{padding:0 16px;border-top:1px solid var(--line)}
+.postcard-design input.postcard-switch{width:40px;height:24px}
+.postcard-design input.postcard-switch::before{width:18px;height:18px}
+.postcard-design input.postcard-switch:checked::before{transform:translateX(16px)}
+.postcard-design:has(input:not(:checked)) .design-visibility{background:var(--soft,#f6f5f8);color:var(--secondary,#615c68)}
 .postcard-list img{width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:10px}
 @media(max-width:500px){
  .postcard-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
- .postcard-list button.card{padding:9px;gap:9px;justify-content:flex-start}
- .postcard-list button.card span{margin-top:auto;font-size:13px}
+ .postcard-design button[data-postcard]{padding:9px;gap:9px}
+ .postcard-design button[data-postcard] span{font-size:13px}
+ .postcard-design .design-visibility{padding:0 9px;gap:4px;font-size:13px}
 }
 
 /* Price presets and the two public language previews. */

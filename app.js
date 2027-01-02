@@ -1870,7 +1870,7 @@ async function finish(e){
       form.querySelector('.postcard-open').outerHTML=postcardButton()
     }
     const message=err.message==='postcards_disabled'?postcardNotice():
-      err.message==='412'?tr('Открытка закончилась. Выберите другой дизайн или оформите заказ без выбора.','This postcard sold out. Choose another design or continue without one.'):
+      err.message==='412'?tr('Этот дизайн открытки недоступен. Выберите другой или продолжите без выбора.','This postcard design is unavailable. Choose another design or continue without one.'):
       err.message==='409'?(english?'Check product availability and prices.':'Проверьте наличие и цену товаров.'):
       err.message==='429'?(english?'Too many tests. Try again later.':'Слишком много тестов. Повторите позже.'):
       err.message==='422'?(english?'Check the date and cart (up to 30 items).':'Проверьте дату и корзину (до 30 позиций).'):

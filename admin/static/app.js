@@ -705,17 +705,25 @@ async function postcardBoard(){
   if(!main.isConnected||here!=='postcards')return
   const {postcards}=catalog
   const description=()=>catalog.enabled
-    ?'Покупатели могут написать поздравление и выбрать любой дизайн в наличии.'
+    ?'Покупатели могут написать поздравление и выбрать один из включённых дизайнов в наличии.'
     :'Открытки скрыты на витрине. Дизайны и остатки сохранены.'
   main.innerHTML=title('Открытки',btn('page:postcards','Обновить','rotate-ccw')+'<button class="primary" id="new-postcard">'+ic('plus')+'Добавить открытку</button>',postcards.length)+
     `<div class="stack"><label class="postcard-setting card pad between">
       <span><strong id="postcard-label">Бесплатные открытки</strong>
       <span id="postcard-description">${description()}</span></span>
-      <input type="checkbox" role="switch" id="free-postcards" aria-labelledby="postcard-label" aria-describedby="postcard-description" ${catalog.enabled?'checked':''}>
+      <input type="checkbox" role="switch" class="postcard-switch" id="free-postcards" aria-labelledby="postcard-label" aria-describedby="postcard-description" ${catalog.enabled?'checked':''}>
     </label><p class="postcard-info">Каждый тестовый заказ с выбранным дизайном списывает одну открытку.</p>`+
-    (postcards.length?`<div class="postcard-list">${postcards.map((card,i)=>`<button class="card pad stack" data-postcard="${i}">
-      <img ${picture(card.photo)} alt=""><strong>${esc(card.name)}</strong>
-      <span>${card.quantity?card.quantity+' шт.':'Нет в наличии'} · Изменить</span></button>`).join('')}</div>`:'<p>Загрузите первый дизайн и укажите количество открыток.</p>')+'</div>'
+    (postcards.length?`<div class="postcard-list">${postcards.map((card,i)=>`<article class="card postcard-design">
+      <button type="button" class="pad stack" data-postcard="${i}">
+        <img ${picture(card.photo)} alt=""><strong>${esc(card.name)}</strong>
+        <span>${card.quantity?card.quantity+' шт.':'Нет в наличии'} · Изменить</span>
+      </button>
+      <label class="design-visibility between">
+        <span>${card.enabled?'Включён':'Выключен'}</span>
+        <input type="checkbox" class="postcard-switch" role="switch" data-design-toggle="${i}"
+          aria-label="Дизайн «${esc(card.name)}»" ${card.enabled?'checked':''}>
+      </label>
+    </article>`).join('')}</div>`:'<p>Загрузите первый дизайн и укажите количество открыток.</p>')+'</div>'
   const toggle=$('#free-postcards'),hint=$('#postcard-description')
   toggle.onchange=async()=>{
     toggle.disabled=true
@@ -727,6 +735,21 @@ async function postcardBoard(){
     }catch(e){error(e)}
     finally{toggle.checked=catalog.enabled;toggle.disabled=false}
   }
+  main.querySelectorAll('[data-design-toggle]').forEach(control=>{
+    const card=postcards[control.dataset.designToggle]
+    const edit=control.closest('article').querySelector('[data-postcard]')
+    const state=control.previousElementSibling
+    control.onchange=async()=>{
+      control.disabled=edit.disabled=true
+      try{
+        const saved=await api('manage-postcards',{action:'setDesignEnabled',photo:card.photo,enabled:control.checked,revision:card.revision})
+        Object.assign(card,saved)
+        state.textContent=card.enabled?'Включён':'Выключен'
+        notify(`Дизайн «${card.name}» ${card.enabled?'включён':'выключен'}`)
+      }catch(e){error(e)}
+      finally{control.checked=card.enabled;control.disabled=edit.disabled=false}
+    }
+  })
   $('#new-postcard').onclick=()=>editPostcard()
   main.querySelectorAll('[data-postcard]').forEach(button=>button.onclick=()=>editPostcard(postcards[button.dataset.postcard]))
 }
@@ -735,7 +758,10 @@ function editPostcard(card){
     ${card?orderPostcard(card):field('Изображение · JPG, PNG или WebP до 20 МБ','<input required type="file" name="image" accept="image/jpeg,image/png,image/webp">')}
     ${field('Название дизайна',input('name',card?.name,'required maxlength="60"'))}
     ${field('Количество, шт.',input('quantity',card?.quantity??1,'type="number" min="0" max="999999" step="1" required'))}
-    <p class="hint">Чтобы скрыть дизайн с витрины, укажите 0.</p></div>`,'Сохранить',async data=>{
+    <label class="design-visibility between">Включить дизайн
+      <input type="checkbox" class="postcard-switch" role="switch" name="enabled" ${card?.enabled===false?'':'checked'}>
+    </label>
+    <p class="hint">Отключение дизайна сохраняет остаток. При нулевом остатке дизайн не виден покупателям.</p></div>`,'Сохранить',async data=>{
     let photo=card?.photo
     if(!photo){
       if(data.image.size>20*1024*1024)throw Error('Максимальный размер файла — 20 МБ.')
@@ -744,7 +770,7 @@ function editPostcard(card){
       upload.append('photo',preview||data.image)
       photo=(await api('upload',upload)).key
     }
-    await api('manage-postcards',{photo,name:data.name,quantity:Number(data.quantity),revision:card?.revision??0})
+    await api('manage-postcards',{photo,name:data.name,quantity:Number(data.quantity),enabled:data.enabled==='on',revision:card?.revision??0})
     closeModal()
     await postcardBoard()
   },{track:true})
