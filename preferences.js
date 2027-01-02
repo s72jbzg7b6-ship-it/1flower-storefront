@@ -179,8 +179,8 @@ function validCatalog(rows){
  return rows
 }
 const catalogPage=document.currentScript?.hasAttribute('data-catalog')
-const baseCatalog=catalogPage?readJSON('./assets/catalog-core.json?v=49',{},undefined,undefined,4000)
- .then(validCatalog).catch(()=>readJSON('./catalog.json?v=18').then(validCatalog)):null
+const baseCatalog=catalogPage?readJSON('./assets/catalog-core.json?v=50',{},undefined,undefined,4000)
+ .then(validCatalog).catch(()=>readJSON('./catalog.json?v=19').then(validCatalog)):null
 async function storefrontData(){
  const names=english?readJSON('./assets/catalog-en.json?v=16',{},undefined,undefined,4000)
    .then(rows=>Object.fromEntries(Object.entries(rows).filter(([,v])=>stringList(v)&&v.length>=2))).catch(()=>({})):{}

@@ -661,7 +661,7 @@ function productInfo(p){
  const woody=p.tags.includes(125)&&!p.tags.includes(88)
  const care=woody?tr('Держите хвою вдали от батарей, открытого огня и прямого солнца. Если в основе есть флористическая губка, поддерживайте её влажной.','Keep evergreens out of direct sun and away from heaters and flames. If the base contains floral foam, keep it moist.'):box?tr('Держите композицию вдали от батарей и солнца. Если внутри есть флористическая губка, понемногу добавляйте воду прямо на неё.','Keep away from heat and sun. If there is floral foam inside, gently add water directly to the foam.'):
  tr('Подрежьте стебли перед тем, как поставить букет в чистую вазу. Уберите листья ниже уровня воды. Меняйте воду ежедневно.','Trim stems before placing them in a clean vase. Remove submerged leaves and change the water daily.')
- const availability={today:tr('Сегодня','Today'),order:tr('Под заказ','By order'),check:tr('Уточнить','Check first'),pause:tr('Недоступно','Unavailable')}
+ const availability={pause:tr('Недоступно','Unavailable'),check:stockBadge(p).label}
  return `${p.minutes?`<p class="facts">${tr('Сборка','Preparation')} ${esc(p.minutes)} ${tr('мин','min')}</p>`:''}
  <details class="care"><summary>${tr('Наличие и замены','Availability and substitutions')}</summary>
    ${p.stock?shops.map(({address:s},i)=>`<div class="product-charges"><span>${esc(translate(s))}</span><b>${availability[p.stock[i]]||availability.check}</b></div>`).join(''):''}
@@ -778,8 +778,7 @@ const stockIcons={
 function stockBadge(p){
   const stock=p.stock?.filter(value=>value!=='pause')
   if(p.unavailable||(p.stock?.length&&!stock.length))return {state:'pause',label:tr('Недоступно','Unavailable')}
-  if(stock?.includes('today'))return {state:'today',label:tr('В наличии','In stock')}
-  if(stock?.length&&stock.every(value=>value==='order'))return {state:'order',label:tr('Под заказ','By order')}
+  // During migration, all sellable items require confirmation by a florist.
   return {state:'check',label:tr('Уточнить наличие','Check availability')}
 }
 // Keep this identical to the category preload in catalog.py.
@@ -1490,6 +1489,7 @@ function product(p){
           <div class="product-price"><div><strong class="bigprice">${productMoney(p.price)}</strong>${p.regular?` <s>${money(p.regular)}</s>`:''}</div>
             ${linkRow('delivery','truck',shipping(p.price))}
           </div>
+          <p data-stock="${stockBadge(p).state}">${stockBadge(p).label}</p>
           ${specifications(p)}
           ${p.about?`<p>${esc(p.about)}</p>`:''}
           ${productInfo(p)}
