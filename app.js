@@ -1211,10 +1211,10 @@ function product(p){
           ${specifications(p)}
           ${p.about?`<p>${esc(p.about)}</p>`:''}
           ${productInfo(p)}
+          ${foot(n?control(p)+next('cart','Корзина · '+money(total())):`<button class="primary wide" data-add="${p.id}">${icon('shopping-bag')} Добавить · ${money(p.price)}</button>`)}
           ${alternatives(p)}
         </div>
       </div>
-      ${foot(n?control(p)+next('cart','Корзина · '+money(total())):`<button class="primary wide" data-add="${p.id}">${icon('shopping-bag')} Добавить · ${money(p.price)}</button>`)}
     </div>
   </div>`
 }
