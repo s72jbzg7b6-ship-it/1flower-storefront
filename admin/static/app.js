@@ -695,13 +695,32 @@ function orderPostcard(card){
 }
 async function postcardBoard(){
   const main=$('#main')
-  const {postcards}=await api('manage-postcards')
-  if(!main.isConnected)return
+  const catalog=await api('manage-postcards')
+  if(!main.isConnected||here!=='postcards')return
+  const {postcards}=catalog
+  const description=()=>catalog.enabled
+    ?'Покупатели могут написать поздравление и выбрать любой дизайн в наличии.'
+    :'Открытки скрыты на витрине. Дизайны и остатки сохранены.'
   main.innerHTML=title('Открытки',btn('page:postcards','Обновить','rotate-ccw')+'<button class="primary" id="new-postcard">'+ic('plus')+'Добавить открытку</button>',postcards.length)+
-    '<div class="stack"><p class="hint">Покупатели видят только дизайны в наличии. Каждый тестовый заказ с выбранным дизайном списывает одну открытку.</p>'+
+    `<div class="stack"><label class="postcard-setting card pad between">
+      <span><strong id="postcard-label">Бесплатные открытки</strong>
+      <span id="postcard-description">${description()}</span></span>
+      <input type="checkbox" role="switch" id="free-postcards" aria-labelledby="postcard-label" aria-describedby="postcard-description" ${catalog.enabled?'checked':''}>
+    </label><p class="postcard-info">Каждый тестовый заказ с выбранным дизайном списывает одну открытку.</p>`+
     (postcards.length?`<div class="postcard-list">${postcards.map((card,i)=>`<button class="card pad stack" data-postcard="${i}">
       <img ${picture(card.photo)} alt=""><strong>${esc(card.name)}</strong>
       <span>${card.quantity?card.quantity+' шт.':'Нет в наличии'} · Изменить</span></button>`).join('')}</div>`:'<p>Загрузите первый дизайн и укажите количество открыток.</p>')+'</div>'
+  const toggle=$('#free-postcards'),hint=$('#postcard-description')
+  toggle.onchange=async()=>{
+    toggle.disabled=true
+    try{
+      const saved=await api('manage-postcards',{action:'setEnabled',enabled:toggle.checked,revision:catalog.settingsRevision})
+      Object.assign(catalog,saved)
+      hint.textContent=description()
+      notify(catalog.enabled?'Бесплатные открытки включены':'Бесплатные открытки выключены')
+    }catch(e){error(e)}
+    finally{toggle.checked=catalog.enabled;toggle.disabled=false}
+  }
   $('#new-postcard').onclick=()=>editPostcard()
   main.querySelectorAll('[data-postcard]').forEach(button=>button.onclick=()=>editPostcard(postcards[button.dataset.postcard]))
 }

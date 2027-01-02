@@ -713,9 +713,24 @@ dialog:has(.doc-edit){width:min(820px,96vw)}
 
 .order-icon-row label small{display:block;font-weight:400}
 
+.postcard-setting{cursor:pointer;gap:20px}
+.postcard-setting strong{display:block;font-size:16px;margin-bottom:4px}
+#postcard-description,.postcard-info{font-size:14px;color:var(--secondary,#615c68)}
+#free-postcards{appearance:none;flex:none;position:relative;width:48px;height:28px;padding:0;border:0;border-radius:20px;background:var(--muted);transition:background .15s}
+#free-postcards::before{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;background:white;border-radius:50%;box-shadow:0 1px 3px #0002;transition:transform .15s}
+#free-postcards:checked{background:var(--action)}
+#free-postcards:checked::before{transform:translateX(20px)}
+#free-postcards:disabled{opacity:.6;cursor:progress}
+@media(forced-colors:active){#free-postcards{appearance:auto}#free-postcards::before{display:none}}
+@media(prefers-reduced-motion:reduce){#free-postcards,#free-postcards::before{transition:none}}
 .postcard-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(215px,100%),1fr));gap:16px}
 .postcard-list button.card{display:flex;flex-direction:column;align-items:stretch;height:auto;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .postcard-list img{width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:10px}
+@media(max-width:500px){
+ .postcard-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .postcard-list button.card{padding:9px;gap:9px;justify-content:flex-start}
+ .postcard-list button.card span{margin-top:auto;font-size:13px}
+}
 
 /* Price presets and the two public language previews. */
 .price-editor p{margin-top:5px;color:var(--secondary,#615c68);line-height:1.5}

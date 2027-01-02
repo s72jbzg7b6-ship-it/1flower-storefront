@@ -110,6 +110,7 @@ strong{font-size:20px;font-weight:640;letter-spacing:-.03em}
 #more button{padding-inline:34px;min-height:50px}
 #more small{margin-top:10px}
 .benefits{display:grid;grid-template-columns:repeat(3,1fr);margin:56px 0 32px;background:var(--soft);border-radius:24px;padding:32px 16px;gap:16px}
+@media(min-width:761px){.benefits:has([data-free-postcards][hidden]){grid-template-columns:repeat(2,1fr)}}
 .benefits button{text-align:left;gap:16px;font-size:17px}
 .benefits .ico{width:29px;height:29px;color:var(--wine)}
 .benefits small{margin-top:7px}

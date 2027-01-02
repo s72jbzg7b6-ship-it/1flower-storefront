@@ -90,7 +90,7 @@ function renderIdentity(b,asset){
    const a='benefit'+(i+1),n='note'+(i+1)
    if(changed(a)||changed(n)){
      const sub=document.createElement('small');sub.textContent=b[n]
-     el.replaceChildren(b[a],sub);el.closest('button').hidden=!b[a]&&!b[n]
+     el.replaceChildren(b[a],sub);el.closest('button').hidden=(!b[a]&&!b[n])||(i===2&&!freePostcards)
    }
  })
  document.querySelectorAll('#faq details').forEach((el,i)=>{
@@ -700,7 +700,7 @@ function productInfo(p){
  <details class="care"><summary>${tr('Самовывоз и подарки','Pickup and gifts')}</summary>
    <div class="details">
      ${linkRow('shops','store','Самовывоз')}
-     ${linkRow('service','mail','Открытка и фото букета в подарок')}
+     ${freePostcards?linkRow('service','mail','Открытка и фото букета в подарок'):linkRow('service','camera','Фото перед отправкой')}
    </div>
  </details>
  <details class="care"><summary>${tr('Как ухаживать за цветами','Flower care')}</summary><p>${care}</p></details>
@@ -1328,7 +1328,7 @@ let sellerInfo=`<div class="seller"><strong>ООО «Цикас» · УНП 1902
   <span>Торговый реестр № 414207 от 03.05.2018</span>
   <a href="mailto:1flowerby@gmail.com">1flowerby@gmail.com</a>${offerLink}</div>`
 function about(key){
-  if(key==='menu')return head('1flower.by')+`<div class="p-scroll pad">${linkRow('catalog','layout-grid','Каталог цветов')+linkRow('delivery','truck','Доставка и оплата')+linkRow('shops','store','Магазины в Минске')+linkRow('service','gift','Открытка и фото')}<p>${esc(shopDesign?.hours??'Ежедневно с 9:00 до 21:00')}</p>${shopContact(storePhone())}<p class="hint">Тестовые заказы без оплаты и доставки.</p><a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">Политика обработки персональных данных</a>${sellerInfo}</div>`
+  if(key==='menu')return head('1flower.by')+`<div class="p-scroll pad">${linkRow('catalog','layout-grid','Каталог цветов')+linkRow('delivery','truck','Доставка и оплата')+linkRow('shops','store','Магазины в Минске')+linkRow('service',freePostcards?'gift':'camera',freePostcards?'Открытка и фото':'Фото перед отправкой')}<p>${esc(shopDesign?.hours??'Ежедневно с 9:00 до 21:00')}</p>${shopContact(storePhone())}<p class="hint">Тестовые заказы без оплаты и доставки.</p><a class="privacy-link" href="./privacy.html" target="_blank" rel="noopener">Политика обработки персональных данных</a>${sellerInfo}</div>`
   if(key==='shops')return head('Магазины в Минске')+`<div class="p-scroll pad">
     ${branchCards()}${sellerInfo}</div>`
   if(key==='delivery')return head('Доставка и оплата')+`<div class="p-scroll pad info">
@@ -1346,13 +1346,43 @@ function about(key){
     <p>В ЕРИП магазин ищут по коду услуги 4665391. Для оплаты нужен номер подтверждённого заказа.</p>
     <p><a class="privacy-link" href="./offer.html#payment" target="_blank" rel="noopener">Порядок оплаты, отмены и возврата</a></p>
     ${shopContact(storePhone())}</div>`
-  return head('К вашему букету')+`<div class="p-scroll pad info"><h3>Бесплатная открытка</h3><p>При оформлении добавьте текст поздравления. Флорист подпишет открытку и вложит её в букет.</p><h3>Фото перед отправкой</h3><p>${tr('Перед отправкой пришлём фото готового букета. Скажите флористу, в какой мессенджер его отправить.','We send a photo before dispatch. Tell the florist which messenger to use.')}</p></div>`
+  return head('К вашему букету')+`<div class="p-scroll pad info">${freePostcards?'<h3>Бесплатная открытка</h3><p>При оформлении добавьте текст поздравления. Флорист подпишет открытку и вложит её в букет.</p>':''}<h3>Фото перед отправкой</h3><p>${tr('Перед отправкой пришлём фото готового букета. Скажите флористу, в какой мессенджер его отправить.','We send a photo before dispatch. Tell the florist which messenger to use.')}</p></div>`
 }
 const minsk=()=>new Date(new Date().toLocaleString('en-US',{timeZone:'Europe/Minsk'}))
 const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 function slots(date,now,pick=false){
   if(!pick&&['02-14','03-07','03-08','12-30','12-31'].includes(date.slice(5)))return ['По согласованию']
   return [9,12,15,18].filter(h=>date!==iso(now)||h>now.getHours()).map(h=>h+':00 – '+(h+3)+':00')
+}
+let freePostcards=true
+function configurePostcards(enabled){
+  freePostcards=enabled!==false
+  const benefit=$('[data-free-postcards]')
+  if(benefit)benefit.hidden=!freePostcards||!!(shopDesign&&!shopDesign.benefit3&&!shopDesign.note3)
+  if(!freePostcards){delete order.postcard;delete order.card}
+}
+const postcardNotice=()=>tr('Бесплатные открытки сейчас недоступны. Можно продолжить без открытки.','Free cards are currently unavailable. You can continue without a card.')
+function disablePostcards(){
+  configurePostcards(false)
+  panel.querySelector('.postcard-open')?.remove()
+  panel.querySelector('[name=card]')?.closest('label')?.remove()
+  const warn=get('order-error')
+  if(warn){warn.textContent=postcardNotice();warn.hidden=false}
+}
+async function loadPostcards(){
+  const response=await fetch(shopAPI+'/api/postcards',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)})
+  if(!response.ok)throw Error()
+  return response.json()
+}
+// The shop may have changed the setting since this tab was opened.
+async function refreshPostcards(form){
+  try{
+    const {enabled}=await loadPostcards()
+    if(typeof enabled!=='boolean'||enabled===freePostcards||!form?.isConnected||submitting)return
+    if(!enabled&&(order.postcard||order.card))return disablePostcards()
+    configurePostcards(enabled)
+    draw(true)
+  }catch{} // Keep the catalog setting. The server verifies it when accepting orders.
 }
 const postcardURL=photo=>shopAPI+'/api/postcard-image/'+photo
 function postcardButton(){
@@ -1362,7 +1392,7 @@ function postcardButton(){
     ${icon('chevron-right')}</button>`
 }
 async function choosePostcard(button){
-  if(submitting)return
+  if(submitting||!freePostcards)return
   const picker=document.createElement('dialog')
   picker.className='postcard-picker'
   picker.setAttribute('aria-labelledby','postcard-title')
@@ -1390,9 +1420,13 @@ async function choosePostcard(button){
   picker.querySelector('.postcard-reset').onclick=()=>select(undefined)
   picker.showModal()
   try{
-    const response=await fetch(shopAPI+'/api/postcards',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)})
-    if(!response.ok)throw Error()
-    const {postcards}=await response.json()
+    const {postcards,enabled}=await loadPostcards()
+    if(!picker.open||!button.isConnected)return
+    if(enabled===false){
+      picker.close()
+      disablePostcards()
+      return
+    }
     if(!postcards.length){
       status.textContent=tr('Сейчас нет доступных дизайнов. Можно оставить текст для флориста.','No designs available. You can still leave a message for the florist.')
       return
@@ -1435,8 +1469,8 @@ function checkout(){
     ${field('name','Ваше имя','Имя')+field('phone','Ваш телефон','+375 00 000-00-00','tel')}
     ${other?field('recipient','Имя получателя')+field('recipientPhone','Телефон получателя','+375 00 000-00-00','tel'):''}
     <h3>К букету</h3>
-    ${postcardButton()}
-    <label>Текст бесплатной открытки<textarea rows="2" name="card" maxlength="250" placeholder="По желанию">${esc(order.card)}</textarea></label>
+    ${freePostcards?`${postcardButton()}
+    <label>Текст бесплатной открытки<textarea rows="2" name="card" maxlength="250" placeholder="По желанию">${esc(order.card)}</textarea></label>`:''}
     ${pick?check('photo',tr('Прислать фото перед самовывозом','Send a photo before pickup')):`<p class="hint">${tr('Перед отправкой флорист пришлёт фото готового букета. Согласуйте мессенджер с флористом.','The florist will send a photo before dispatch. Agree on a messenger with your florist.')}</p>`}
     <label>Комментарий к заказу<textarea rows="2" name="message" maxlength="300" placeholder="Пожелания флористу">${esc(order.message)}</textarea></label>
     <h3>Оплата</h3>
@@ -1648,6 +1682,7 @@ function applyPanel(key){
   pageState()
   get('toast').classList.remove('visible')
   if(!photoTransition())draw()
+  if(current==='checkout')refreshPostcards(get('form'))
 }
 function openPanel(key){
   if(key===current)return
@@ -1807,7 +1842,7 @@ async function finish(e){
   const method=order.method||'courier'
   const snapshot={test:true,consent:true,method,lines:entries().map(([p,q])=>[p.id,q]),total:Math.round((total()+deliveryCost())*100),
     shop:shops[fields.shop?.selectedIndex]?.key,shopAddress:shops[fields.shop?.selectedIndex]?.address,date:fields.date.value,time:fields.time.value==='By arrangement'||fields.time.value==='By agreement'?'По согласованию':fields.time.value,payment:fields.payment.value,
-    ask:!!fields.ask?.checked,photo:method!=='pickup'||!!fields.photo?.checked,postcard:order.postcard?.photo,card:!!fields.card.value.trim(),note:!!fields.message.value.trim()}
+    ask:!!fields.ask?.checked,photo:method!=='pickup'||!!fields.photo?.checked,postcard:freePostcards?order.postcard?.photo:undefined,card:freePostcards&&!!fields.card?.value.trim(),note:!!fields.message.value.trim()}
   const signature=JSON.stringify(snapshot)
   if(signature!==attempt?.signature)attempt={key:crypto.randomUUID(),signature}
   const submit=panel.querySelector('button[form=form]'),warn=get('order-error')
@@ -1816,6 +1851,7 @@ async function finish(e){
   const summary={sum:snapshot.total/100,count:items(qty()),payment:payMethods[snapshot.payment],recipient:method==='pickup'?'Самовывоз':method==='surprise'?'Сюрприз для получателя':'Доставка мне'}
   try{
     const response=await fetch(shopAPI+'/api/test-orders',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain'},body:JSON.stringify({...snapshot,key:attempt.key}),signal:AbortSignal.timeout(15000)})
+    if(response.status===412&&(await response.json().catch(()=>({}))).code==='postcards_disabled')throw Error('postcards_disabled')
     if(!response.ok)throw Error(String(response.status))
     const result=await response.json()
     if(!Number.isSafeInteger(result.id)||result.total!==snapshot.total)throw Error()
@@ -1828,11 +1864,13 @@ async function finish(e){
     cartNotice='';cart={};order={};save();render(false)
     closeAll(()=>openPanel('done'))
   }catch(err){
+    if(err.message==='postcards_disabled'&&form.isConnected)return disablePostcards()
     if(err.message==='412'&&form.isConnected){
       delete order.postcard
       form.querySelector('.postcard-open').outerHTML=postcardButton()
     }
-    const message=err.message==='412'?tr('Открытка закончилась. Выберите другой дизайн или оформите заказ без выбора.','This postcard sold out. Choose another design or continue without one.'):
+    const message=err.message==='postcards_disabled'?postcardNotice():
+      err.message==='412'?tr('Открытка закончилась. Выберите другой дизайн или оформите заказ без выбора.','This postcard sold out. Choose another design or continue without one.'):
       err.message==='409'?(english?'Check product availability and prices.':'Проверьте наличие и цену товаров.'):
       err.message==='429'?(english?'Too many tests. Try again later.':'Слишком много тестов. Повторите позже.'):
       err.message==='422'?(english?'Check the date and cart (up to 30 items).':'Проверьте дату и корзину (до 30 позиций).'):
@@ -1853,6 +1891,7 @@ async function finish(e){
 
 }
 function installCatalog(data,names,view){
+  configurePostcards(!backupCatalog&&view.branding?.freePostcards!==false)
   prices.configure(view.branding?.pricing)
   // Check visibility before indexing, restoring saved items or resolving deep links.
   byId.clear()
