@@ -24,6 +24,8 @@ button,input,textarea,select{margin:0;font:inherit;color:inherit}
 button{border:0;background:none;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.2;font-weight:500;transition:background .16s,color .16s,box-shadow .16s}
 button:disabled{opacity:.52;cursor:default}
 button:active{opacity:.77}
+/* A press on a photo must not dim the whole frame before zoom or swipe. */
+:is(.full-photo,.zoom) button:active{opacity:1}
 a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--wine);outline-offset:2px}
 img{display:block;max-width:100%;height:auto}
 .ico{display:inline-block;width:21px;height:21px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
