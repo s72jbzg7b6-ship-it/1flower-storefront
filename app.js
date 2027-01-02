@@ -1067,7 +1067,10 @@ function galleryView(p,zoom=false){
   const image=src=>`<img class="slide-image" ${src===photos[index]?'fetchpriority="high" src':'data-later'}="${src}" draggable="false" alt="${esc(p.alt||p.title+' №'+p.number)}">`
   const enlarge=(src,i)=>`<button class="enlarge" data-photo="${i}" aria-current="${i===index}" data-go="zoom-${p.id}" aria-label="Увеличить фотографию">
     ${image(src)}<span class="round">${icon('zoom-in')}</span></button>`
-  const content=zoom?image(photos[index]):photos.length>1
+  const neighbour=step=>`<img src="${photos[(index+step+photos.length)%photos.length]}" alt="" draggable="false" fetchpriority="low">`
+  const viewer=()=>photos.length===1?image(photos[index]):
+    `<div class="zoom-track">${neighbour(-1)}${image(photos[index])}${neighbour(1)}</div>`
+  const content=zoom?viewer():photos.length>1
     ?`<div class="photo-strip">${photos.map(enlarge).join('')}</div>`:enlarge(photos[0],0)
   const controls=photos.length>1?`<div class="slide-controls">
     <button class="round" data-slide="-1" aria-label="Предыдущее фото">${icon('chevron-left')}</button>
@@ -1114,6 +1117,7 @@ function prepareDetailPhotos(cover){
       if(preview)try{await img.decode()}catch{}
       if(!img.isConnected)return
       img.classList.remove('photo-pending')
+      img.dispatchEvent(new Event('photo-ready'))
       if(!preview)return
       preview.remove()
       if(!motionAllowed()||!img.naturalWidth||!img.clientWidth||!img.clientHeight)return
@@ -1123,7 +1127,7 @@ function prepareDetailPhotos(cover){
       const {clientWidth:w,clientHeight:h,naturalWidth:pw,naturalHeight:ph}=img
       const crop=fit(w/pw,h/ph)*Math.min(pw,ph)
       const scale=fit(w,h)/crop
-      if(scale>1.01)img.animate([{scale},{scale:1}],{duration:220,easing:'ease-out'})
+      if(scale>1.01)img.animate([{scale},{scale:1}],{id:'photo-cover',duration:220,easing:'ease-out'})
     },{once:true})
   }
 }
@@ -1150,28 +1154,148 @@ function markPhoto(strip,index){
   revealImage(strip.children[index]?.querySelector('img'))
   for(const item of strip.children)item.setAttribute('aria-current',String(item===strip.children[index]))
 }
+// Animate the card itself only on explicit navigation. The hidden return
+// target underneath the viewer must be at its final position immediately.
+const stripTargets=new WeakMap()
+function turnCard(strip,index){
+  const item=strip.children[index],img=item.querySelector('img')
+  stripTargets.set(strip,index)
+  const move=()=>{
+    if(!strip.isConnected||stripTargets.get(strip)!==index)return
+    strip.scrollTo({left:item.offsetLeft,behavior:motionAllowed()?'smooth':'instant'})
+  }
+  revealImage(img)
+  if(img.classList.contains('photo-pending'))img.addEventListener('photo-ready',move,{once:true})
+  else move()
+}
 function showPhoto(box,index){
   const id=Number(box.dataset.gallery),photos=photoList(byId.get(id))
   photoIndex.set(id,index)
   for(const view of panel.querySelectorAll('[data-gallery]')){
     const strip=view.querySelector('.photo-strip')
     if(strip){
+      stripTargets.delete(strip)
       markPhoto(strip,index)
       strip.scrollLeft=strip.children[index].offsetLeft
-    }else view.querySelector('.slide-image').src=photos[index]
+    }
     view.querySelector('output').textContent=(index+1)+' / '+photos.length
   }
 }
+// The enlarged viewer owns one three-image strip. Keep the current frame
+// on screen while a neighbour decodes, including across the album boundary.
+const viewers=new WeakMap()
+function bindViewer(zoom){
+  const track=zoom.querySelector('.zoom-track')
+  if(!track)return
+  const box=track.parentElement,id=+box.dataset.gallery,photos=photoList(byId.get(id))
+  const ready=new WeakSet()
+  let motion,queued=0,dragging=false
+  const neighbour=step=>track.children[1+step]
+  const offset=()=>track.getBoundingClientRect().left-box.getBoundingClientRect().left-track.offsetLeft
+  // On wide screens, slide between the fitted photos instead of moving
+  // two entire screens of letterboxing through the centre of the viewer.
+  const fitPair=step=>{
+    const width=img=>box.clientHeight*img.naturalWidth/img.naturalHeight
+    const pair=Math.max(220,width(neighbour(0)),width(neighbour(step)))
+    const inset=Math.floor((box.clientWidth-pair)/2)
+    if(inset>0)box.style.setProperty('--photo-inset',inset+'px')
+  }
+  const resetWidth=()=>box.style.removeProperty('--photo-inset')
+  const busy=()=>zoom.getAnimations().some(a=>a.id==='photo-zoom')
+  const animate=(from,duration)=>{
+    track.style.transform=''
+    if(!from||!motionAllowed())return resetWidth()
+    motion=track.animate([{transform:'translateX('+from+'px)'},{transform:'translateX(0)'}],
+      {id:'photo-slide',duration,easing:'cubic-bezier(.22,.72,.24,1)'})
+    motion.onfinish=()=>{
+      motion=null
+      resetWidth()
+      if(!zoom.isConnected)return
+      if(current==='product-'+id)photoTransition()
+      else pump()
+    }
+  }
+  function pump(){
+    if(motion||dragging||!zoom.isConnected||current!=='zoom-'+id||busy())return
+    const step=Math.sign(queued)
+    if(step&&neighbour(step).dataset.fallback)queued=0
+    if(!queued||!ready.has(neighbour(step))){
+      if(track.style.transform)animate(offset(),170)
+      return
+    }
+    if(!track.style.transform&&motionAllowed())fitPair(step)
+    const from=offset()+step*track.offsetWidth
+    const index=((photoIndex.get(id)||0)+step+photos.length)%photos.length
+    const active=neighbour(0),incoming=neighbour(step),spare=neighbour(-step)
+    queued-=step
+    incoming.className='slide-image'
+    incoming.alt=active.alt
+    active.className=''
+    active.alt=''
+    if(step>0)track.append(spare)
+    else track.prepend(spare)
+    const src=photos[(index+step+photos.length)%photos.length]
+    if(spare.getAttribute('src')!==src){
+      ready.delete(spare)
+      delete spare.dataset.fallback
+      delete spare.dataset.retried
+      spare.className=''
+      spare.src=src
+    }
+    showPhoto(box,index)
+    animate(from,queued?165:255)
+    if(!motion&&queued)pump()
+  }
+  const decode=async img=>{
+    const src=img.src
+    try{await img.decode()}catch{if(!img.complete||!img.naturalWidth)return}
+    if(!zoom.isConnected||img.src!==src)return
+    if(img.dataset.fallback)return
+    ready.add(img)
+    pump()
+  }
+  track.addEventListener('load',event=>decode(event.target),true)
+  for(const img of track.children)if(img.complete&&img.naturalWidth)decode(img)
+  viewers.set(zoom,{
+    pump,
+    move(delta){
+      if(current!=='zoom-'+id)return
+      dragging=false
+      queued=(queued+delta)%photos.length
+      if(motion&&queued)motion.updatePlaybackRate(1.7)
+      pump()
+    },
+    start(){
+      dragging=!motion&&!busy()
+    },
+    drag(dx){
+      if(!dragging)return
+      const limit=ready.has(neighbour(-Math.sign(dx)))?track.offsetWidth:0
+      track.style.transform='translateX('+Math.max(-limit,Math.min(limit,dx))+'px)'
+    },
+    close(){
+      queued=0
+      dragging=false
+      if(!motion&&track.style.transform)animate(offset(),140)
+      if(motion)motion.updatePlaybackRate(2)
+      return !!motion
+    }
+  })
+}
 function slide(delta){
+  const viewer=viewers.get(panel.querySelector('.zoom'))
+  if(viewer)return viewer.move(delta)
   const box=panel.querySelector('[data-gallery]')
   if(!box)return
   const id=Number(box.dataset.gallery),count=photoList(byId.get(id)).length
-  if(count>1)showPhoto(box,((photoIndex.get(id)||0)+delta+count)%count)
+  const strip=box.querySelector('.photo-strip')
+  if(strip)turnCard(strip,((stripTargets.get(strip)??photoIndex.get(id)??0)+delta+count)%count)
 }
 function bindPhotoStrip(box){
   const strip=box.querySelector('.photo-strip')
   if(!strip)return
   const id=Number(box.dataset.gallery),items=strip.children
+  for(const event of ['pointerdown','wheel','scrollend'])strip.addEventListener(event,()=>stripTargets.delete(strip),{passive:true})
   strip.addEventListener('pointerdown',()=>{
     const i=photoIndex.get(id)||0
     for(const n of [i-1,i+1])revealImage(items[n]?.querySelector('img'))
@@ -1223,7 +1347,8 @@ function sheetOffset(){
 function bindSwipes(){
   let touch
   const reset=(leaving=false)=>{
-    if(touch?.zoom){
+    if(touch?.viewer)touch.viewer.move(0)
+    if(touch?.zoom&&!leaving){
       touch.zoom.classList.remove('dragging')
       touch.zoom.style.translate=''
     }
@@ -1238,6 +1363,7 @@ function bindSwipes(){
     if(panel.inert||e.touches.length!==1||e.target.closest('.alternatives,[data-slide]'))return
     const finger=e.touches[0],photo=e.target.closest('[data-gallery]')
     const zoom=photo?.closest('.zoom')?.querySelector('.slide-image')
+    if(zoom&&!current.startsWith('zoom-'))return
     if(!zoom){
       if(!mobileSheet()||e.target.closest('input,textarea,select,[contenteditable]'))return
       // Only take over a downward pull if every enclosing scroller is at the top.
@@ -1261,11 +1387,16 @@ function bindSwipes(){
         touch.offset=sheetMotion?sheetOffset():0
         if(sheetMotion)stopSheet()
       }
-      else if(touch.zoom&&Math.abs(dx)>Math.abs(dy)*1.25)touch.axis='slide'
+      else if(touch.zoom&&Math.abs(dx)>Math.abs(dy)*1.25){
+        touch.axis='slide'
+        touch.viewer=viewers.get(touch.zoom.closest('.zoom'))
+        touch.viewer?.start()
+      }
       else return reset()
     }
     e.preventDefault()
-    if(touch.axis==='down'){
+    if(touch.axis==='slide')touch.viewer?.drag(dx)
+    else if(touch.axis==='down'){
       if(touch.zoom){
         touch.zoom.classList.add('dragging')
         touch.zoom.style.translate='0 '+Math.max(0,dy)*.55+'px'
@@ -1277,12 +1408,12 @@ function bindSwipes(){
     if(e.cancelable)e.preventDefault()
     const dx=e.changedTouches[0].clientX-touch.x,dy=e.changedTouches[0].clientY-touch.y
     const dismiss=touch.axis==='down'&&dy>Math.min(90,innerHeight*.12)
-    const action=touch.axis
-    reset(dismiss&&mobileSheet())
-    if(dismiss)back()
-    else if(Math.abs(dx)>44&&Math.abs(dx)>Math.abs(dy)*1.15){
-      if(action==='slide')slide(dx>0?-1:1)
+    if(touch.viewer&&Math.abs(dx)>44&&Math.abs(dx)>Math.abs(dy)*1.15){
+      touch.viewer.move(dx>0?-1:1)
+      touch.viewer=null
     }
+    reset(dismiss)
+    if(dismiss)back()
   },{passive:false})
   panel.addEventListener('touchcancel',()=>reset())
   panel.addEventListener('close',()=>reset())
@@ -1759,20 +1890,26 @@ function photoTransition(){
   let zoom=panel.querySelector('.zoom')
   const opening=current==='zoom-'+gallery.dataset.gallery
   if(!opening&&(!zoom||current!=='product-'+gallery.dataset.gallery))return false
+  // Forward may restore a viewer that was still settling a horizontal turn.
+  if(opening&&zoom&&!zoom.getAnimations().some(a=>a.id==='photo-zoom'))return true
   if(opening&&!zoom){
     panel.insertAdjacentHTML('afterbegin',renderPanel())
     zoom=panel.firstElementChild
     zoom.querySelector('h2').remove()
     zoom.classList.add('zoom-panel')
+    bindViewer(zoom)
     product.inert=true
     zoom.querySelector('button').focus({preventScroll:true})
   }
-  const active=gallery.querySelectorAll('.enlarge')[photoIndex.get(+gallery.dataset.gallery)||0]
+  const viewer=viewers.get(zoom)
+  if(!opening&&viewer?.close())return true
+  const active=gallery.querySelector('.enlarge[aria-current=true]')
   const finish=()=>{
     for(const animation of zoom.getAnimations({subtree:true})){
       if(animation.id==='photo-zoom')animation.cancel()
     }
-    if(opening||!zoom.isConnected)return
+    if(!zoom.isConnected)return
+    if(opening){viewer?.pump();return}
     zoom.remove()
     product.inert=false
     active.focus({preventScroll:true})
@@ -1783,11 +1920,14 @@ function photoTransition(){
     running.find(animation=>animation.effect.target===zoom).onfinish=finish
     return true
   }
-  const source=active.querySelector('img'),image=zoom.querySelector('img')
+  const source=active.querySelector('img'),image=zoom.querySelector('.slide-image')
   if(!source.naturalWidth||matchMedia('(prefers-reduced-motion: reduce)').matches){
     finish()
     return true
   }
+  // A downward dismissal starts where the finger released the image.
+  const drag=parseFloat(image.style.translate.split(' ')[1])||0
+  if(drag)image.style.translate=''
   const box=source.getBoundingClientRect(),screen=zoom.getBoundingClientRect()
   const fit=getComputedStyle(source).objectFit==='cover'?Math.max:Math.min
   const ratio=source.naturalWidth/source.naturalHeight
@@ -1809,7 +1949,7 @@ function photoTransition(){
   const background=zoom.animate([{backgroundColor:'transparent'},{backgroundColor:getComputedStyle(zoom).backgroundColor}],options)
   image.animate([
     {transform:`translate(${dx}px,${dy}px) scale(${scale})`,clipPath:`inset(${y}px ${x}px round ${radii})`},
-    {transform:'translate(0,0) scale(1)',clipPath:'inset(0px 0px round 0px)'}
+    {transform:'translate(0,'+drag+'px) scale(1)',clipPath:'inset(0px 0px round 0px)'}
   ],options)
   for(const control of zoom.querySelectorAll(':scope > button,.slide-controls'))
     control.animate([{opacity:0},{offset:.65,opacity:0},{opacity:1}],options)
@@ -1828,6 +1968,7 @@ function draw(keep=false){
   const isProduct=current.startsWith('product-')
   const source=isProduct&&document.querySelector(`[data-go="${current}"] img`)
   panel.innerHTML=renderPanel()
+  if(current.startsWith('zoom-'))bindViewer(panel.querySelector('.zoom'))
   if(isProduct)prepareDetailPhotos(source?.complete&&source.naturalWidth?source.currentSrc:'')
   if(!keep)panel.scrollTop=0
   if(!panel.open){
@@ -1942,6 +2083,23 @@ function openPanel(key){
     },{once:true})
     return
   }
+  if(key.startsWith('zoom-')&&current==='product-'+key.slice(5)){
+    const active=panel.querySelector('.full-photo [aria-current=true]')
+    const img=active?.querySelector('.slide-image')
+    // A cold tap can land on the square cover before its original arrives.
+    // Keep that cover visible until we can measure the actual zoom crop.
+    if(img?.classList.contains('photo-pending')||img?.getAnimations().some(a=>a.id==='photo-cover')){
+      if(active.hasAttribute('aria-busy'))return
+      active.setAttribute('aria-busy','true')
+      const retry=()=>{
+        active.removeAttribute('aria-busy')
+        if(!panel.inert&&active.isConnected&&active.matches('[aria-current=true]')&&current==='product-'+key.slice(5))openPanel(key)
+      }
+      if(img.classList.contains('photo-pending'))img.addEventListener('photo-ready',()=>requestAnimationFrame(retry),{once:true})
+      else Promise.allSettled(img.getAnimations().map(a=>a.finished)).then(retry)
+      return
+    }
+  }
   history.pushState(panelState((history.state?.depth||0)+1),'',panelURL(key))
   readURL()
 }
@@ -2005,7 +2163,7 @@ function click(e){
   if(el.closest('.photo-strip')){
     const box=el.closest('[data-gallery]')
     if(+d.photo!==(photoIndex.get(+box.dataset.gallery)||0)){
-      showPhoto(box,+d.photo)
+      turnCard(el.closest('.photo-strip'),+d.photo)
       return
     }
   }
@@ -2271,6 +2429,12 @@ function start(data,names,view){
     const img=e.target
     if(img instanceof HTMLImageElement&&img.closest('.image,.mini,.suggestions,[data-gallery],#categories')&&!img.dataset.fallback){
       if(img.dataset.later)return revealImage(img)
+      const angle=img.getAttribute('src')?.match(/^photos\/(\d+-(?:side|top|detail)\.webp)$/)
+      if(angle&&!img.dataset.retried){
+        img.dataset.retried='1'
+        img.src='previews/'+angle[1]
+        return
+      }
       // A stale Pages edge can briefly lack a new preview. Remove srcset
       // before retrying or the browser would select the same failed URL.
       const small=img.currentSrc?.match(/\/previews\/(\d+)-(?:192|360)\.webp$/)||img.getAttribute('src')?.match(/^previews\/(\d+)-192\.webp$/)

@@ -566,8 +566,14 @@ header::before{content:"";position:absolute;inset:auto 0 100%;height:100vh;backg
  .recipient-mode button{font-size:13px}
 }
 .enlarge,.zoom-gallery{display:block;width:100%;height:100%;cursor:zoom-in}
-.zoom-gallery{position:relative;cursor:default}
+.zoom-gallery{position:relative;cursor:default;overflow:hidden;touch-action:pinch-zoom;--photo-inset:0px;clip-path:inset(0 var(--photo-inset))}
+.zoom-track{--gap:12px;position:absolute;inset:0 calc(var(--photo-inset) - var(--gap)) 0 var(--photo-inset)}
+.zoom-track img{position:absolute;top:0;left:0;width:calc(100% - var(--gap))}
+.zoom-track img:first-child{left:-100%}
+.zoom-track img:last-child{left:100%}
 .zoom>button{z-index:2}
+.enlarge[aria-busy=true]{cursor:progress}
+.enlarge[aria-busy=true] .round{outline:2px solid var(--wine)}
 .slide-controls{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;color:white;background:#2c1822b8;border-radius:28px;padding:3px}
 .slide-controls .round{position:static;background:none;color:white;width:38px;height:38px}
 .slide-controls output{font-size:14px;min-width:45px;text-align:center;font-variant-numeric:tabular-nums}
