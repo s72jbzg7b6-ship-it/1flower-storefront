@@ -1198,6 +1198,8 @@ html[data-theme=dark] .preferences button[data-language]{background:#ffacc6;colo
 #products:not(:has(> :not(noscript))){min-height:100vh}
 /* Include the chips' two 2px insets and the budget row's padding and border. */
 #categories:empty{min-height:52px}
+/* A streamed document can pause between the opening nav and its buttons. */
+#bar:not(:has(> button[data-go=cart])){visibility:hidden}
 #budget:empty{min-height:calc(14px * 1.2 + 31px)}
 @media(max-width:760px){
  #categories:empty{min-height:48px}
