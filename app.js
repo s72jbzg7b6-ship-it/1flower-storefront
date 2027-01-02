@@ -1513,6 +1513,7 @@ function checkout(){
   if(!order.date||order.date<iso(first))order.date=iso(first)
   order.method??=english?'surprise':'courier'
   order.ask??=english
+  if(english)order.payment??='webpay'
   const pick=order.method==='pickup',other=order.method==='surprise'
   const times=slots(order.date,now,pick)
   if(!times.includes(order.time))order.time=times[0]
