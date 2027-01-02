@@ -1460,23 +1460,29 @@ function postcardButton(){
     ${card?`<img src="${esc(postcardURL(card.photo))}" alt=""><span>${esc(card.name)}<small>${tr('Изменить дизайн','Change design')}</small></span>`:icon('mail')+tr('Выбрать дизайн открытки','Choose a postcard design')}
     ${icon('chevron-right')}</button>`
 }
-async function choosePostcard(button){
+async function choosePostcard(button,previewSelected=false){
   if(submitting||!freePostcards)return
   const picker=document.createElement('dialog')
   picker.className='postcard-picker'
   picker.setAttribute('aria-labelledby','postcard-title')
   picker.innerHTML=`<header><h2 id="postcard-title">${tr('Дизайн открытки','Postcard design')}</h2>
-    <button aria-label="${tr('Закрыть','Close')}">${icon('x')}</button></header>
+    <button class="postcard-scale" hidden>${icon('zoom-in')}${icon('minus')}</button>
+    <button class="postcard-close" aria-label="${tr('Закрыть','Close')}">${icon('x')}</button></header>
     <div role="status">${tr('Загружаем открытки…','Loading postcards…')}</div>
     <button class="postcard-reset">${tr('Без выбора дизайна','No design preference')}</button>`
   document.body.append(picker)
   const status=picker.querySelector('[role=status]')
-  picker.querySelector('header button').onclick=()=>picker.close()
+  const title=picker.querySelector('h2'),listTitle=title.textContent
+  const reset=picker.querySelector('.postcard-reset'),scale=picker.querySelector('.postcard-scale')
+  let returnToGrid
+  const dismiss=()=>returnToGrid&&!previewSelected?returnToGrid():picker.close()
+  picker.querySelector('.postcard-close').onclick=dismiss
+  picker.oncancel=e=>{e.preventDefault();dismiss()}
   picker.onclose=()=>picker.remove()
   picker.onclick=e=>{
     if(e.target!==picker)return
     const box=picker.getBoundingClientRect()
-    if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)picker.close()
+    if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)dismiss()
   }
   const select=card=>{
     picker.close()
@@ -1486,7 +1492,71 @@ async function choosePostcard(button){
     button.outerHTML=postcardButton()
     panel.querySelector('.postcard-open').focus({preventScroll:true})
   }
-  picker.querySelector('.postcard-reset').onclick=()=>select(undefined)
+  reset.onclick=()=>select(undefined)
+  function preview(card,tile){
+    const scroll=status.scrollTop
+    const selected=order.postcard?.photo===card.photo
+    title.textContent=card.name
+    status.hidden=reset.hidden=true
+    picker.classList.add('viewing')
+    picker.insertAdjacentHTML('beforeend',`
+      <div class="postcard-art"><img draggable="false" src="${esc(postcardURL(card.photo))}" alt="${esc(card.name)}"></div>
+      <div class="postcard-actions">
+        <button class="outlined">${tr('Все дизайны','All designs')}</button>
+        <button class="primary">${selected?tr('Готово','Done'):tr('Выбрать открытку','Choose this card')}</button>
+      </div>`)
+    const art=picker.querySelector('.postcard-art'),image=art.querySelector('img')
+    const actions=picker.querySelector('.postcard-actions')
+    image.onload=()=>{art.style.aspectRatio=image.naturalWidth+' / '+image.naturalHeight}
+    if(image.naturalWidth)image.onload()
+    returnToGrid=()=>{
+      returnToGrid=null
+      previewSelected=false
+      art.remove()
+      actions.remove()
+      picker.classList.remove('viewing')
+      title.textContent=listTitle
+      scale.hidden=true
+      scale.onclick=null
+      status.hidden=reset.hidden=false
+      status.scrollTop=scroll
+      tile.focus({preventScroll:true})
+      tile.scrollIntoView({block:'nearest'})
+    }
+    function zoom(large,e){
+      // Keep the tapped point under the finger. The header control zooms around the centre.
+      const box=art.getBoundingClientRect()
+      art.classList.toggle('magnified',large)
+      art.scrollLeft=large?(e?e.clientX-box.left:box.width/2):0
+      art.scrollTop=large?(e?e.clientY-box.top:box.height/2):0
+      art.tabIndex=large?0:-1
+      scale.setAttribute('aria-pressed',String(large))
+      scale.setAttribute('aria-label',large?tr('Уменьшить','Zoom out'):tr('Увеличить','Zoom in'))
+    }
+    const enlarged=()=>art.classList.contains('magnified')
+    scale.hidden=false
+    zoom(false)
+    scale.onclick=()=>zoom(!enlarged())
+    // Touch uses native scrolling. On desktop the enlarged design can also be dragged.
+    let moved=false
+    image.onpointerdown=start=>{
+      moved=false
+      if(!enlarged()||start.pointerType!=='mouse'||start.button!==0)return
+      const x=art.scrollLeft,y=art.scrollTop
+      image.setPointerCapture(start.pointerId)
+      image.onpointermove=e=>{
+        const dx=e.clientX-start.clientX,dy=e.clientY-start.clientY
+        if(!moved&&Math.hypot(dx,dy)<4)return
+        moved=true
+        art.scrollTo(x-dx,y-dy)
+      }
+      image.onlostpointercapture=()=>{image.onpointermove=null}
+    }
+    image.onclick=e=>{if(!moved)zoom(!enlarged(),e)}
+    actions.querySelector('.outlined').onclick=returnToGrid
+    actions.querySelector('.primary').onclick=()=>select(card)
+    scale.focus({preventScroll:true})
+  }
   picker.showModal()
   try{
     const {postcards,enabled}=await loadPostcards()
@@ -1500,9 +1570,15 @@ async function choosePostcard(button){
       status.textContent=tr('Сейчас нет доступных дизайнов. Можно оставить текст для флориста.','No designs available. You can still leave a message for the florist.')
       return
     }
-    status.innerHTML=`<div class="postcard-grid">${postcards.map(card=>`<button aria-pressed="${order.postcard?.photo===card.photo}">
-      <img loading="lazy" src="${esc(postcardURL(card.photo))}" alt="">${esc(card.name)}</button>`).join('')}</div>`
-    status.querySelectorAll('button').forEach((el,i)=>el.onclick=()=>select(postcards[i]))
+    status.innerHTML=`<div class="postcard-grid">${postcards.map(card=>`<button aria-pressed="${order.postcard?.photo===card.photo}" aria-label="${tr('Рассмотреть','Preview')} ${esc(card.name)}">
+      <img loading="lazy" src="${esc(postcardURL(card.photo))}" alt=""><span>${esc(card.name)}${icon('zoom-in')}</span></button>`).join('')}</div>`
+    const tiles=status.querySelectorAll('button')
+    tiles.forEach((el,i)=>el.onclick=()=>preview(postcards[i],el))
+    if(previewSelected){
+      const index=postcards.findIndex(card=>card.photo===order.postcard?.photo)
+      if(index>=0)preview(postcards[index],tiles[index])
+      else previewSelected=false
+    }
   }catch{
     status.textContent=tr('Не удалось загрузить открытки. Попробуйте позже.','Could not load postcards. Please try again later.')
   }
@@ -1808,7 +1884,6 @@ function dispatch(go,el){
       applyList();break
     case 'erase':searchTerm=get('find').value='';get('find').focus();searchResults();break
     case 'results':resetList();query=searchTerm.trim();applyList();break
-    case 'postcards':return choosePostcard(el)
     case 'sample':
       Object.assign(order,english?{name:'Example Customer',phone:'+375 00 000-00-00',recipient:'Recipient',recipientPhone:'+375 00 000-00-01',address:'1 Example Street'}:{name:'Тестовый клиент',phone:'+375 00 000-00-00',recipient:'Получатель',recipientPhone:'+375 00 000-00-01',address:'Тестовая улица, д. 1'})
       draw(true);el=get('form');el.querySelector('[data-go=sample]').textContent='Пример заполнен ✓';break
@@ -1835,6 +1910,7 @@ function click(e){
   }
   if(d.slide)slide(Number(d.slide))
   else if(d.widget==='instagram')setInstagram(!instagramActive)
+  else if(d.go==='postcards')choosePostcard(el,e.target.matches('img'))
   else if(d.go)dispatch(d.go,el)
   else if('family'in d){resetList();category=+d.family;applyList()}
   else if('cat'in d){category=+d.cat;metric('category',category);applyList()}
