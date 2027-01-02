@@ -1526,26 +1526,31 @@ async function choosePostcard(button,previewSelected=false){
     panel.querySelector('.postcard-open').focus({preventScroll:true})
   }
   reset.onclick=()=>select(undefined)
-  function preview(card,tile){
-    const scroll=status.scrollTop
-    const selected=order.postcard?.photo===card.photo
-    title.textContent=card.name
+  function preview(index,postcards,tiles){
+    const scroll=status.scrollTop,count=postcards.length
     status.hidden=reset.hidden=true
     picker.classList.add('viewing')
     picker.insertAdjacentHTML('beforeend',`
-      <div class="postcard-art"><img draggable="false" src="${esc(postcardURL(card.photo))}" alt="${esc(card.name)}"></div>
+      <div class="postcard-art"><img draggable="false" alt=""></div>
+      ${count>1?`<div class="postcard-nav">
+        <button class="postcard-prev" aria-label="${tr('Предыдущая открытка','Previous card')}">${icon('chevron-left')}</button>
+        <output aria-live="polite" aria-atomic="true"></output>
+        <button class="postcard-next" aria-label="${tr('Следующая открытка','Next card')}">${icon('chevron-right')}</button>
+      </div>`:''}
       <div class="postcard-actions">
         <button class="outlined">${tr('Все дизайны','All designs')}</button>
-        <button class="primary">${selected?tr('Готово','Done'):tr('Выбрать открытку','Choose this card')}</button>
+        <button class="primary"></button>
       </div>`)
     const art=picker.querySelector('.postcard-art'),image=art.querySelector('img')
     const actions=picker.querySelector('.postcard-actions')
+    const nav=picker.querySelector('.postcard-nav'),confirm=actions.querySelector('.primary')
     image.onload=()=>{art.style.aspectRatio=image.naturalWidth+' / '+image.naturalHeight}
-    if(image.naturalWidth)image.onload()
     returnToGrid=()=>{
       returnToGrid=null
       previewSelected=false
+      picker.onkeydown=null
       art.remove()
+      nav?.remove()
       actions.remove()
       picker.classList.remove('viewing')
       title.textContent=listTitle
@@ -1553,8 +1558,8 @@ async function choosePostcard(button,previewSelected=false){
       scale.onclick=null
       status.hidden=reset.hidden=false
       status.scrollTop=scroll
-      tile.focus({preventScroll:true})
-      tile.scrollIntoView({block:'nearest'})
+      tiles[index].focus({preventScroll:true})
+      tiles[index].scrollIntoView({block:'nearest'})
     }
     function zoom(large,e){
       // Keep the tapped point under the finger. The header control zooms around the centre.
@@ -1567,9 +1572,55 @@ async function choosePostcard(button,previewSelected=false){
       scale.setAttribute('aria-label',large?tr('Уменьшить','Zoom out'):tr('Увеличить','Zoom in'))
     }
     const enlarged=()=>art.classList.contains('magnified')
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+    const position=step=>(index+step+count)%count
+    function show(step){
+      index=position(step)
+      const card=postcards[index]
+      title.textContent=card.name
+      image.alt=card.name
+      image.src=postcardURL(card.photo)
+      confirm.textContent=order.postcard?.photo===card.photo?tr('Готово','Done'):tr('Выбрать открытку','Choose this card')
+      zoom(false)
+      if(!nav)return
+      nav.querySelector('output').textContent=(index+1)+tr(' из ',' of ')+count
+      for(const delta of [-1,1])tiles[position(delta)].querySelector('img').loading='eager'
+      if(step&&!reduced.matches){
+        image.getAnimations().forEach(a=>a.cancel())
+        image.animate([{transform:'translateX('+step*12+'%)',opacity:.45},{transform:'none',opacity:1}],{duration:180,easing:'ease-out'})
+      }
+    }
     scale.hidden=false
-    zoom(false)
+    show(0)
     scale.onclick=()=>zoom(!enlarged())
+    if(nav){
+      nav.querySelector('.postcard-prev').onclick=()=>show(-1)
+      nav.querySelector('.postcard-next').onclick=()=>show(1)
+      picker.onkeydown=e=>{
+        if(e.altKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight'].includes(e.key))return
+        e.preventDefault()
+        show(e.key==='ArrowRight'?1:-1)
+      }
+      // A zoomed card pans normally. A new outward swipe at either edge can turn the page.
+      let touch
+      art.addEventListener('touchstart',e=>{
+        touch=null
+        if(e.touches.length!==1)return
+        const {clientX:x,clientY:y}=e.touches[0]
+        touch={x,y,index,left:art.scrollLeft<=1,right:art.scrollLeft+art.clientWidth>=art.scrollWidth-1}
+      },{passive:true})
+      art.addEventListener('touchcancel',()=>{touch=null})
+      art.addEventListener('touchend',e=>{
+        const start=touch
+        touch=null
+        if(!start||start.index!==index||e.touches.length)return
+        const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y
+        if(Math.abs(dx)<40||Math.abs(dx)<Math.abs(dy)*1.3)return
+        if(enlarged()&&!(dx>0?start.left:start.right))return
+        if(e.cancelable)e.preventDefault()
+        show(dx>0?-1:1)
+      },{passive:false})
+    }
     // Touch uses native scrolling. On desktop the enlarged design can also be dragged.
     let moved=false
     image.onpointerdown=start=>{
@@ -1587,7 +1638,7 @@ async function choosePostcard(button,previewSelected=false){
     }
     image.onclick=e=>{if(!moved)zoom(!enlarged(),e)}
     actions.querySelector('.outlined').onclick=returnToGrid
-    actions.querySelector('.primary').onclick=()=>select(card)
+    confirm.onclick=()=>select(postcards[index])
     scale.focus({preventScroll:true})
   }
   picker.showModal()
@@ -1606,10 +1657,10 @@ async function choosePostcard(button,previewSelected=false){
     status.innerHTML=`<div class="postcard-grid">${postcards.map(card=>`<button aria-pressed="${order.postcard?.photo===card.photo}" aria-label="${tr('Рассмотреть','Preview')} ${esc(card.name)}">
       <img loading="lazy" src="${esc(postcardURL(card.photo))}" alt=""><span>${esc(card.name)}${icon('zoom-in')}</span></button>`).join('')}</div>`
     const tiles=status.querySelectorAll('button')
-    tiles.forEach((el,i)=>el.onclick=()=>preview(postcards[i],el))
+    tiles.forEach((el,i)=>el.onclick=()=>preview(i,postcards,tiles))
     if(previewSelected){
       const index=postcards.findIndex(card=>card.photo===order.postcard?.photo)
-      if(index>=0)preview(postcards[index],tiles[index])
+      if(index>=0)preview(index,postcards,tiles)
       else previewSelected=false
     }
   }catch{
