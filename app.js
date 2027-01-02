@@ -1446,6 +1446,7 @@ function checkout(){
   const now=minsk(), first=new Date(now)
   if(now.getHours()>=18)first.setDate(now.getDate()+1)
   if(!order.date||order.date<iso(first))order.date=iso(first)
+  order.method??=english?'surprise':'courier'
   const pick=order.method==='pickup',other=order.method==='surprise'
   const times=slots(order.date,now,pick)
   if(!times.includes(order.time))order.time=times[0]
@@ -1843,7 +1844,7 @@ async function finish(e){
   }
   if(submitting)return
   const form=e.target,fields=form.elements
-  const method=order.method||'courier'
+  const method=order.method
   const snapshot={test:true,consent:true,method,lines:entries().map(([p,q])=>[p.id,q]),total:Math.round((total()+deliveryCost())*100),
     shop:shops[fields.shop?.selectedIndex]?.key,shopAddress:shops[fields.shop?.selectedIndex]?.address,date:fields.date.value,time:fields.time.value==='By arrangement'||fields.time.value==='By agreement'?'По согласованию':fields.time.value,payment:fields.payment.value,
     ask:!!fields.ask?.checked,photo:method!=='pickup'||!!fields.photo?.checked,postcard:freePostcards?order.postcard?.photo:undefined,card:freePostcards&&!!fields.card?.value.trim(),note:!!fields.message.value.trim()}
