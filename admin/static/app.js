@@ -712,10 +712,11 @@ async function postcardBoard(){
       <span><strong id="postcard-label">Бесплатные открытки</strong>
       <span id="postcard-description">${description()}</span></span>
       <input type="checkbox" role="switch" class="postcard-switch" id="free-postcards" aria-labelledby="postcard-label" aria-describedby="postcard-description" ${catalog.enabled?'checked':''}>
-    </label><p class="postcard-info">Каждый тестовый заказ с выбранным дизайном списывает одну открытку.</p>`+
+    </label><p class="postcard-info">${postcards.length>1?`Перетащите открытку за значок ${ic('grip-vertical')} или нажмите на него, чтобы выбрать место в списке. `:''}Тестовый заказ с выбранным дизайном списывает одну открытку.</p>`+
     (postcards.length?`<div class="postcard-list">${postcards.map((card,i)=>`<article class="card postcard-design">
+      ${postcards.length>1?`<button type="button" class="postcard-grip" title="Перетащить или выбрать место" aria-label="Переместить открытку «${esc(card.name)}»" aria-haspopup="dialog">${ic('grip-vertical')}</button>`:''}
       <button type="button" class="pad stack" data-postcard="${i}">
-        <img ${picture(card.photo)} alt=""><strong>${esc(card.name)}</strong>
+        <img ${picture(card.photo)} draggable="false" alt=""><strong>${esc(card.name)}</strong>
         <span>${card.quantity?card.quantity+' шт.':'Нет в наличии'} · Изменить</span>
       </button>
       <label class="design-visibility between">
@@ -750,8 +751,128 @@ async function postcardBoard(){
       finally{control.checked=card.enabled;control.disabled=edit.disabled=false}
     }
   })
+  if(postcards.length>1)bindPostcardOrder(main.querySelector('.postcard-list'),postcards)
   $('#new-postcard').onclick=()=>editPostcard()
   main.querySelectorAll('[data-postcard]').forEach(button=>button.onclick=()=>editPostcard(postcards[button.dataset.postcard]))
+}
+function bindPostcardOrder(grid,postcards){
+  const tiles=()=>Array.from(grid.children)
+  const design=tile=>postcards[tile.querySelector('[data-postcard]').dataset.postcard]
+  const photos=list=>list.map(tile=>design(tile).photo)
+  let saving=false,dragging=false,ignoreClick=false
+  async function move(tile,to){
+    const original=tiles(),from=original.indexOf(tile)
+    if(saving||from<0||to===from||!original[to])return
+    const handle=tile.querySelector('.postcard-grip')
+    const restoreBefore=tile.nextElementSibling
+    saving=true
+    grid.setAttribute('aria-busy','true')
+    grid.insertBefore(tile,from<to?original[to].nextElementSibling:original[to])
+    handle.focus({preventScroll:true})
+    tile.scrollIntoView({block:'nearest'})
+    try{
+      await api('manage-postcards',{action:'reorder',before:photos(original),photos:photos(tiles())})
+      if(grid.isConnected)notify('Порядок открыток сохранён')
+    }catch(e){
+      if(!grid.isConnected)return
+      grid.insertBefore(tile,restoreBefore)
+      error(e)
+      // A concurrent edit or a lost response may have changed the server order.
+      await postcardBoard().catch(()=>{})
+    }finally{
+      saving=false
+      grid.removeAttribute('aria-busy')
+    }
+  }
+  grid.addEventListener('click',e=>{
+    if(ignoreClick&&e.detail){ignoreClick=false;e.preventDefault();e.stopPropagation();return}
+    const grip=e.target.closest('.postcard-grip')
+    if(!grip||saving||dragging)return
+    const tile=grip.closest('article'),list=tiles()
+    dialog('Переместить открытку',`<div class="stack"><strong>${esc(design(tile).name)}</strong>
+      ${field('Место в списке от 1 до '+list.length,input('position',list.indexOf(tile)+1,
+        'type="number" inputmode="numeric" min="1" max="'+list.length+'" required'))}</div>`,
+      'Переместить',data=>{closeModal();return move(tile,Number(data.position)-1)})
+    modal.querySelector('[name=position]').select()
+  },true)
+  grid.onpointerdown=e=>{
+    ignoreClick=false
+    if(saving||dragging||e.button!==0||!e.isPrimary)return
+    const source=e.target.closest('button')
+    if(!source||(!source.matches('.postcard-grip')&&e.pointerType!=='mouse'))return
+    const tile=source.closest('article'),list=tiles(),from=list.indexOf(tile)
+    const controller=new AbortController(),options={signal:controller.signal}
+    let x=e.clientX,y=e.clientY,to=from,preview,frame,slots
+    source.setPointerCapture(e.pointerId)
+    function paint(){
+      const box=grid.getBoundingClientRect()
+      const inside=x>=box.left-12&&x<=box.right+12&&y>=box.top-58&&y<=box.bottom+58
+      let nearest=from,distance=Infinity
+      if(inside)slots.forEach(({cx,cy},i)=>{
+        const d=(x-box.left-cx)**2+(y-box.top-cy)**2
+        if(d<distance){nearest=i;distance=d}
+      })
+      if(nearest!==to){
+        to=nearest
+        const next=list.slice()
+        next.splice(from,1)
+        next.splice(to,0,tile)
+        next.forEach((card,i)=>card.style.order=i)
+      }
+      preview.style.transform=`translate3d(${x}px,${y}px,0) translate(-50%,-50%) rotate(-3deg)`
+    }
+    function scroll(){
+      if(!grid.isConnected)return finish(false)
+      const box=grid.getBoundingClientRect()
+      const delta=y<58?Math.max(-18,box.top,(y-58)/3):Math.min(18,box.bottom-innerHeight,(y-innerHeight+58)/3)
+      if(y<58&&delta<0||y>innerHeight-58&&delta>0)window.scrollBy(0,delta)
+      paint()
+      frame=requestAnimationFrame(scroll)
+    }
+    function point(event){
+      if(event.pointerId!==e.pointerId)return
+      x=event.clientX;y=event.clientY
+      if(preview||Math.hypot(x-e.clientX,y-e.clientY)<6)return
+      dragging=true
+      const box=grid.getBoundingClientRect()
+      slots=list.map(card=>{
+        const r=card.getBoundingClientRect()
+        return {cx:r.left-box.left+r.width/2,cy:r.top-box.top+r.height/2}
+      })
+      preview=new Image()
+      preview.alt=''
+      preview.className='postcard-preview'
+      preview.src=tile.querySelector('img').src
+      preview.style.width=Math.min(174,tile.offsetWidth-16)+'px'
+      document.body.append(preview)
+      tile.classList.add('moving')
+      grid.classList.add('reordering')
+      scroll()
+    }
+    function finish(commit){
+      controller.abort()
+      if(!preview)return
+      cancelAnimationFrame(frame)
+      if(commit)paint()
+      preview.remove()
+      grid.classList.remove('reordering')
+      tile.classList.remove('moving')
+      list.forEach(card=>card.style.removeProperty('order'))
+      dragging=false
+      // Escape may precede the pointer release by seconds. Suppress its click until a new press.
+      ignoreClick=true
+      if(commit)move(tile,to)
+    }
+    source.addEventListener('pointermove',point,options)
+    source.addEventListener('pointerup',event=>{
+      if(event.pointerId===e.pointerId){x=event.clientX;y=event.clientY;finish(true)}
+    },options)
+    for(const type of ['pointercancel','lostpointercapture'])source.addEventListener(type,()=>finish(false),options)
+    window.addEventListener('keydown',event=>{if(event.key==='Escape')finish(false)},options)
+    window.addEventListener('blur',()=>finish(false),options)
+    const width=grid.clientWidth
+    window.addEventListener('resize',()=>{if(grid.clientWidth!==width)finish(false)},options)
+  }
 }
 function editPostcard(card){
   dialog(card?'Изменить открытку':'Добавить открытку',`<div class="stack">

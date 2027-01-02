@@ -742,6 +742,25 @@ input.postcard-switch:disabled{opacity:.6;cursor:progress}
  .postcard-design .design-visibility{padding:0 9px;gap:4px;font-size:13px}
 }
 
+.postcard-info .i{color:var(--berry);margin-inline:2px;vertical-align:-4px}
+.postcard-design{position:relative}
+.postcard-design button.postcard-grip{
+ position:absolute;z-index:1;top:21px;left:21px;width:40px;height:40px;min-height:0;
+ padding:0;cursor:grab;touch-action:none;user-select:none;-webkit-touch-callout:none;
+ background:var(--paper);color:var(--secondary,#55515f);border:1px solid var(--line);border-radius:11px;
+ box-shadow:0 2px 6px #24152220
+}
+.postcard-design .postcard-grip .i{width:22px;height:22px;pointer-events:none}
+.postcard-design button.postcard-grip:hover,.postcard-design button.postcard-grip:focus-visible{color:var(--berry);border-color:var(--berry)}
+.postcard-list[aria-busy] .postcard-grip{cursor:progress;opacity:.55}
+.postcard-list.reordering{user-select:none;overflow-anchor:none}
+.postcard-list.reordering *{cursor:grabbing!important}
+.postcard-design.moving{background:var(--pale);outline:2px dashed var(--berry);outline-offset:-2px}
+.postcard-design.moving>*{opacity:.22}
+.postcard-preview{position:fixed;left:0;top:0;z-index:110;pointer-events:none;aspect-ratio:4/3;object-fit:contain;box-sizing:border-box;padding:5px;border-radius:12px;background:var(--paper);box-shadow:0 10px 32px #27142644}
+@media(pointer:fine){.postcard-design button[data-postcard]{user-select:none}}
+@media(max-width:500px){.postcard-design button.postcard-grip{width:36px;height:36px;top:12px;left:12px;border-radius:9px}}
+
 /* Price presets and the two public language previews. */
 .price-editor p{margin-top:5px;color:var(--secondary,#615c68);line-height:1.5}
 .price-bounds{display:grid;grid-template-columns:repeat(auto-fit,minmax(144px,1fr));gap:10px}
