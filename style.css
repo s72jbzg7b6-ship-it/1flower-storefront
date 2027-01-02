@@ -928,7 +928,7 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
 .photo-strip .enlarge:not(:last-child) img{border-top-right-radius:14px;border-bottom-right-radius:14px}
 
 /* A single native scroll area supports touch and trackpad gestures. */
-.alternatives{--shown:4;--rail-gap:10px}
+.alternatives{--shown:5;--rail-gap:10px}
 .alternatives-label{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .alternatives-label output{margin-left:auto;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 .related-controls{display:flex;gap:9px}
@@ -950,6 +950,9 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
 .alternatives a{display:flex;flex-direction:column;min-width:0;gap:6px;border-radius:12px;scroll-snap-align:start}
 .alternatives a:focus-visible{outline-offset:-2px}
 .alternatives img{width:100%;height:auto;margin:0}
+@media(max-width:990px) and (max-height:360px){
+ .alternatives img{max-width:26dvh;align-self:center}
+}
 .alternatives .suggestions a span,.alternatives h3 span{display:none}
 .alternatives b{display:block;text-align:center;font-size:14px;font-weight:600;overflow-wrap:anywhere}
 @media(min-width:991px){
@@ -962,10 +965,7 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
  .alternatives-label{margin-bottom:5px}
  .related-controls button{width:34px;height:34px}
 }
-@media(min-width:1121px) and (max-height:860px),(min-width:620px) and (max-width:760px) and (min-height:551px){
- .alternatives{--shown:5}
-}
-@media(max-width:499px),(min-width:761px) and (max-width:990px){
+@media(max-width:619px),(min-width:761px) and (max-width:990px),(max-width:760px) and (max-height:550px){
  .alternatives{--shown:3;--rail-gap:8px}
  .alternatives-label{gap:6px}
  .alternatives h3{font-size:15px}
