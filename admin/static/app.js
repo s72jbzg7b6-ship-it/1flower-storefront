@@ -212,7 +212,7 @@ async function render(){
   document.title=pages[here]+' · '+db.project.name;
   const menuScrollTop=app.querySelector('aside')?.scrollTop ?? 0;
   app.innerHTML=`<div class="shade" data-act="nav"></div><aside>${projectId?`<div class="project-name">${esc(db.project.name)}</div>`:brand}
-  ${db.owner?'<div class="nav project-nav">'+btn('projects','Проекты','layers')+'</div>':''}
+  ${db.owner&&projectId?'<div class="nav project-nav">'+btn('project-info','Мой проект','settings')+'</div>':''}
   ${can('deliveries')?'<div class="nav-title">Заказы</div><div class="nav">'+nav('deliveries','box')+(db.user.admin?btn('orders','Детали и уведомления','list'):'')+'</div>':''}
   ${canReceive()?'<div class="nav-title">Склад</div><div class="nav">'+nav('receipts','package')+'</div>':''}
   ${can('catalog')?`  <div class="nav-title">Каталог</div><div class="nav">${nav('items','package')+nav('quality','badge-check')+nav('review','flower-2')}${nav('photos','images')}${db.user.admin?nav('postcards','image'):''}${nav('groups','layers')}${nav('terms','shapes')}${db.user.admin?nav('trash','trash-2'):''}</div>
@@ -1778,12 +1778,11 @@ async function act(button){
     document.body.classList.remove('navopen');
     return storefrontEditor(k==='hero')
   }
-  if(a==='projects'&&db.owner){
+  if(a==='project-info'&&db.owner&&projectId){
     document.body.classList.remove('navopen');
-    if(dirty&&!confirm('Открыть проекты без сохранения изменений?'))return;
+    if(dirty&&!confirm('Открыть настройки проекта без сохранения изменений?'))return;
     return projectDialog()
   }
-  if(a==='new-project'&&db.owner)return projectForm()
   if(a==='edit-project'&&db.owner&&projectId)return projectForm(db.project)
   if(here==='alerts'&&dirty&&['page','orders','logout','refresh','contact'].includes(a)){
     if(!confirm('Продолжить без сохранения настроек уведомлений?'))return;
@@ -1980,27 +1979,18 @@ async function start(){
 }
 start().catch(e=>{if(e.message)error(e)});
 
-async function projectDialog(){
- const {projects}=await api('projects');
+function projectDialog(){
  const current=db.project;
- dialog('Проекты',`<div class="stack">
-   ${projects.map(p=>`<a class="project-row" href="${esc(panelHome(p.id))}" ${p.id===projectId?'aria-current="page"':''}>
-     <span>${esc(p.name)}</span><small>${p.id===projectId?'Открыт':p.id?'Перейти':'Основной'}</small></a>`).join('')}
-   ${btn('new-project','Создать проект','plus','primary')}
-   ${projectId?`<div class="card pad stack"><b>Текущий проект</b>
+ dialog(current.name,`<div class="stack">
      ${field('Ссылка для входа сотрудников',`<input readonly value="${esc(panelHome(projectId))}">`)}
      ${current.published?`<a class="btn" target="_blank" rel="noopener" href="${remotePanel}/store/${projectId}">Открыть витрину</a>`:'<div class="muted">Витрина закрыта для посетителей</div>'}
-     ${btn('edit-project','Настройки проекта','settings')}</div>`:''}
+     ${btn('edit-project','Настройки проекта','settings')}
  </div>`,'',null,{cancel:'Закрыть'});
 }
 function projectForm(p){
- dialog(p?'Настройки проекта':'Новый проект',`<div class="stack">
-   ${field('Название',input('name',p?.name,'required maxlength="60" autocomplete="off"'))}
-   ${p?`<small>Витрина · ${p.template==='full'?'С корзиной и оформлением заказа':'Базовый каталог'}</small>`:
-   `<fieldset class="shop-templates"><legend>Витрина</legend>
-     <label><input type="radio" name="template" value="full" checked><span><b>Как у 1flower.by</b><small>Дизайн, поиск, фильтры, избранное, корзина и оформление тестового заказа без оплаты</small></span></label>
-     <label><input type="radio" name="template" value="basic"><span><b>Базовый каталог</b><small>Карточки товаров и контакты без корзины</small></span></label>
-   </fieldset>`}
+ dialog('Настройки проекта',`<div class="stack">
+   ${field('Название',input('name',p.name,'required maxlength="60" autocomplete="off"'))}
+   <small>Витрина · ${p.template==='full'?'С корзиной и оформлением заказа':'Базовый каталог'}</small>
    ${field('Описание витрины для поиска',area('description',p?.description,'maxlength="300"'))}
    ${field('Цвет витрины',input('color',p?.color||'#af2357','type="color"'))}
    ${p?.template==='full'?`<details class="stack"><summary>Внешние ссылки на документы</summary>
@@ -2008,15 +1998,13 @@ function projectForm(p){
      ${field('Политика обработки данных',input('privacy',p.links?.privacy,'type="url" placeholder="https://" maxlength="1024"'))}
      ${field('Публичная оферта',input('offer',p.links?.offer,'type="url" placeholder="https://" maxlength="1024"'))}
    </details>`:''}
-   ${p?`<label class="flex"><input type="checkbox" name="published"  ${p.published?'checked':''}> Открыть витрину для всех</label>
-     <div class="hint">Посетители увидят активные товары, адреса и телефоны объектов. Сохранённые SEO-тексты карточек останутся прежними.</div>`:
-     '<div class="hint">Товары, данные организации и SEO не копируются. Витрина останется закрытой до публикации.</div>'}
- </div>`,p?'Сохранить':'Создать и открыть',async data=>{
-   if(p?.template==='full')data.links={instagram:p.links?.instagram,privacy:data.privacy,offer:data.offer};
-   if(p)Object.assign(data,{id:p.id,version:p.version,published:!!data.published});
-   const result=await api('projects',data);
-   if(p){closeModal();await refresh();return projectDialog()}
-   location.assign(panelHome(result.id))
+   <label class="flex"><input type="checkbox" name="published"  ${p.published?'checked':''}> Открыть витрину для всех</label>
+     <div class="hint">Посетители увидят активные товары, адреса и телефоны объектов. Сохранённые SEO-тексты карточек останутся прежними.</div>
+ </div>`,'Сохранить',async data=>{
+   if(p.template==='full')data.links={instagram:p.links?.instagram,privacy:data.privacy,offer:data.offer};
+   Object.assign(data,{id:p.id,version:p.version,published:!!data.published});
+   await api('projects',data);
+   closeModal();await refresh();return projectDialog()
  },{track:true});
 }
 
