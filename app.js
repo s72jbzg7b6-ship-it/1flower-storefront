@@ -1447,6 +1447,7 @@ function checkout(){
   if(now.getHours()>=18)first.setDate(now.getDate()+1)
   if(!order.date||order.date<iso(first))order.date=iso(first)
   order.method??=english?'surprise':'courier'
+  order.ask??=english
   const pick=order.method==='pickup',other=order.method==='surprise'
   const times=slots(order.date,now,pick)
   if(!times.includes(order.time))order.time=times[0]
