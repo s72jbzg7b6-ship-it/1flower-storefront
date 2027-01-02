@@ -126,6 +126,8 @@ async function refresh(){
   const linked=location.hash.match(/^#photo\/([a-f0-9]{64}\.(?:jpg|png|webp))$/);
   if(linked||location.hash==='#photos')here='photos';
   if(location.hash==='#postcards'&&db.user.admin)here='postcards';
+  const mapsHelp=location.hash==='#yandex-settings'&&db.user.admin;
+  if(mapsHelp){here='config';history.replaceState(null,'',location.pathname+location.search)}
   const openMaps=location.hash==='#yandex-maps'&&db.user.admin;
   if(openMaps)history.replaceState(null,'',location.pathname+location.search);
   const openPrices=location.hash==='#pricing'&&db.user.admin&&db.project.template!=='basic';
@@ -133,6 +135,7 @@ async function refresh(){
   if(location.hash==='#trash'&&db.user.admin)here='trash';
   if(location.hash==='#review')here='review';
   await render();
+  if(mapsHelp)$('#yandex-settings')?.scrollIntoView({block:'center'});
   if(openMaps&&db)mapsExport();
   if(openPrices&&db)await pricingEditor();
   if(linked&&db&&can('catalog'))showOriginal(linked[1])
@@ -1467,8 +1470,21 @@ function config(){
   <p>Скачайте каталог, внесите правки в Excel и загрузите файл обратно. На листе «Рецептура» для каждого сорта или материала отведена отдельная строка. Ссылки на все снимки есть на листе «Фотографии». Для просмотра войдите в панель.</p>
   ${btn('excel-all','Скачать каталог Excel (.xlsx)','download','primary')}
   ${db.user.edit?btn('excel-import','Загрузить изменения из Excel','upload'):''}
-  <h3>Яндекс Карты</h3>
-  ${btn('yandex-maps','Выгрузить товары в Яндекс Карты','store')}
+  <section id="yandex-settings" class="stack" aria-labelledby="maps-heading">
+    <h3 id="maps-heading">Яндекс Карты</h3>
+    ${btn('yandex-maps','Выгрузить товары в Яндекс Карты','store')}
+    <div class="maps-guide">
+      <strong>Как подключить автоматическое обновление</strong>
+      <ol>
+        <li>Нажмите кнопку выгрузки и выберите «Весь каталог» или «Только в наличии». Во втором режиме можно выбрать магазин.</li>
+        <li>Нажмите «Скопировать ссылку». В <a href="https://business.yandex.ru/" target="_blank" rel="noopener noreferrer">Яндекс Бизнесе</a> выберите компанию и откройте «О компании» → «Товары и услуги».</li>
+        <li>В поле «Источник» выберите «YML-фид» и вставьте ссылку.</li>
+      </ol>
+      <p>Яндекс будет автоматически обновлять товары, цены и фото. При смене режима или магазина замените ссылку в Яндекс Бизнесе.</p>
+      <p>Для разовой загрузки нажмите «Скачать YML», затем «Загрузить XLS/YML» в Яндекс Бизнесе. <b>Новый файл заменит прежний прайс-лист.</b></p>
+      <a href="https://yandex.ru/support/business-priority/ru/manage/price-list" target="_blank" rel="noopener noreferrer">Инструкция Яндекса</a>
+    </div>
+  </section>
   <h3>Другие форматы</h3>
   <p>В JSON входят товары, справочники и ключи фотографий. Сами снимки хранятся отдельно.</p>
   <a class="btn" href="${projectPath('/api/backup')}"  download>${ic('database-backup')} Скачать каталог в JSON</a>

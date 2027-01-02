@@ -752,6 +752,14 @@ dialog:has(.doc-edit){width:min(820px,96vw)}
 
 /* Yandex Business catalog */
 .settings [data-act=yandex-maps]{white-space:normal}
+#yandex-settings{gap:12px}
+.maps-guide{font-size:.875rem;line-height:1.55}
+.maps-guide ol{margin:8px 0 0;padding-left:1.4em}
+.maps-guide li{padding-left:3px}
+.maps-guide li+li{margin-top:6px}
+.maps-guide li::marker{font-weight:650;color:var(--berry)}
+.maps-guide p{margin:10px 0;color:var(--secondary,#615c68)}
+.maps-guide p+p{border-top:1px solid var(--line);padding-top:10px}
 .maps-export fieldset{margin:0;border:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
 .maps-export legend{font-weight:600;margin-bottom:8px;padding:0}
 .maps-export fieldset label,.maps-links{display:flex;align-items:center;gap:9px;cursor:pointer}
@@ -761,7 +769,7 @@ dialog:has(.doc-edit){width:min(820px,96vw)}
 .maps-info{padding:14px 16px;border-radius:12px;background:var(--success-bg,#ecf7f2)}
 .maps-info strong{display:block;color:var(--green);font-size:1rem;margin-bottom:4px}
 .maps-export p{line-height:1.55}
-.maps-export a{color:var(--berry);font-weight:550;text-underline-offset:3px}
+.maps-guide a,.maps-export a{color:var(--berry);font-weight:550;text-underline-offset:3px}
 .maps-feed>div{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
 .maps-feed button{flex:1;min-height:44px}
 @media(max-width:440px){
