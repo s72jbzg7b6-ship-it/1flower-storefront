@@ -863,9 +863,9 @@ const lazyObserver=typeof IntersectionObserver==='undefined'?null:new Intersecti
 function deferBackdrop(){
  return current.startsWith('product-')&&matchMedia('(max-width:760px)').matches
 }
-function lazyGrid(first=0){
+function lazyGrid(first=0,revealing=false){
   if(!first)lazyObserver?.disconnect()
-  if(deferBackdrop())return
+  if(!revealing&&deferBackdrop())return
   const cards=get('products').children
   for(let i=first;i<cards.length;i++){
     const img=cards[i].querySelector('img[data-src]')
@@ -1094,6 +1094,39 @@ function previewDetail(img){
  img.fetchPriority='low'
  img.src='previews/'+file[1]
 }
+// Keep the already visible catalog photo over the original until the entire
+// WebP is decoded. Never substitute the cover for a different gallery angle.
+function prepareDetailPhotos(cover){
+  const first=panel.querySelector('.full-photo [data-photo="0"][aria-current="true"] img')
+  for(const img of panel.querySelectorAll('.full-photo img,.suggestions img')){
+    if(img.complete&&img.naturalWidth)continue
+    let preview
+    if(img===first&&cover&&cover!==img.src){
+      preview=new Image()
+      preview.className='product-preview'
+      preview.alt=''
+      preview.draggable=false
+      preview.src=cover
+      img.after(preview)
+    }
+    img.classList.add('photo-pending')
+    img.addEventListener('load',async()=>{
+      if(preview)try{await img.decode()}catch{}
+      if(!img.isConnected)return
+      img.classList.remove('photo-pending')
+      if(!preview)return
+      preview.remove()
+      if(!motionAllowed()||!img.naturalWidth||!img.clientWidth||!img.clientHeight)return
+      // The catalog uses a centred square crop. Match its scale at the
+      // handoff, then uncover any extra edges without blending two crops.
+      const fit=getComputedStyle(img).objectFit==='contain'?Math.min:Math.max
+      const {clientWidth:w,clientHeight:h,naturalWidth:pw,naturalHeight:ph}=img
+      const crop=fit(w/pw,h/ph)*Math.min(pw,ph)
+      const scale=fit(w,h)/crop
+      if(scale>1.01)img.animate([{scale},{scale:1}],{duration:220,easing:'ease-out'})
+    },{once:true})
+  }
+}
 function watchDetails(){
  detailImages?.disconnect()
  const waiting=panel.querySelectorAll('img[data-later]')
@@ -1107,7 +1140,7 @@ function watchDetails(){
    for(const img of waiting)if(img.isConnected&&img.dataset.later)observer.observe(img)
  }
  const primary=panel.querySelector('.slide-image[src]')
- if(!primary||primary.complete)watch()
+ if(!primary||primary.complete||panel.querySelector('.product-preview'))watch()
  else{
    primary.addEventListener('load',watch,{once:true})
    primary.addEventListener('error',watch,{once:true})
@@ -1163,7 +1196,7 @@ function stopSheet(){
   panel.inert=false
 }
 function moveSheet(from,to,duration,easing,finish,fade=false){
-  const opacity=fade?Number(getComputedStyle(panel).opacity):1
+  const opacity=fade&&(finish||sheetMotion)?Number(getComputedStyle(panel).opacity):0
   stopSheet()
   if(!motionAllowed()||from===to){finish?.();return}
   if(finish){
@@ -1172,7 +1205,7 @@ function moveSheet(from,to,duration,easing,finish,fade=false){
   }
   const frames=[from,to].map(y=>({transform:'translateY('+y+'px)'}))
   if(fade){
-    frames[0].opacity=finish?opacity:0
+    frames[0].opacity=opacity
     frames[1].opacity=finish?0:1
   }
   sheetMotion=panel.animate(frames,
@@ -1741,11 +1774,14 @@ function draw(keep=false){
   const detailsScroll=keep?$('.product-text')?.scrollTop||0:0
   panel.className='panel '+current.split('-')[0]+'-panel'
   document.querySelector('.postcard-picker[open]')?.close()
+  const isProduct=current.startsWith('product-')
+  const source=isProduct&&document.querySelector(`[data-go="${current}"] img`)
   panel.innerHTML=renderPanel()
+  if(isProduct)prepareDetailPhotos(source?.complete&&source.naturalWidth?source.currentSrc:'')
   if(!keep)panel.scrollTop=0
   if(!panel.open){
     panel.showModal()
-    if(current.startsWith('product-')&&mobileSheet())moveSheet(panel.offsetHeight,0,openingLink?110:340,'cubic-bezier(.22,.75,.22,1)')
+    if(isProduct&&mobileSheet())moveSheet(panel.offsetHeight,0,openingLink?110:340,'cubic-bezier(.22,.75,.22,1)')
     else moveSheet(12,0,200,'ease-out',null,true)
   }
   panel.querySelectorAll('.product-text details').forEach((el,i)=>{if(expanded[i])el.open=true})
@@ -1778,8 +1814,21 @@ function readURL(){
     history.replaceState(null,'',selectionURL())
     history.pushState(panelState(1),'',panelURL(key))
   }
+  // Forward can interrupt Back while the same product is still on screen.
+  // Resume from the rendered position and opacity without rebuilding the gallery.
+  if(key===current&&key.startsWith('product-')&&panel.inert&&sheetMotion){
+    afterBack=null
+    moveSheet(sheetOffset(),0,200,'ease-out',null,!mobileSheet())
+    return
+  }
   // Keep the dialog mounted until its last frame, including on browser Back.
   if(panel.open&&mobileSheet()&&(panel.style.transform||(!key&&current.startsWith('product-')))){
+    // Give the catalog behind a direct product link the closing animation
+    // to start painting, without loading it on the way in.
+    if(!key&&$('.hero .banner[data-src]')){
+      restoreBanner()
+      lazyGrid(0,true)
+    }
     const from=sheetOffset()
     moveSheet(from,Math.max(from,panel.offsetHeight+8),280,'cubic-bezier(.32,0,.65,1)',()=>applyPanel(key))
     return
@@ -1804,6 +1853,7 @@ function applyPanel(key){
   if(key==='finder'){draft=blank();finderCat=0}
   if(key==='search'&&!current)searchTerm=query
   if(!key){
+    const wasOpen=panel.open
     restoreBanner()
     document.querySelector('.postcard-picker[open]')?.close()
     if(panel.open){detailImages?.disconnect();relatedObserver?.disconnect();panel.close();panel.replaceChildren()}
@@ -1814,7 +1864,7 @@ function applyPanel(key){
     if($('#products img[data-src]'))lazyGrid()
     pageState()
     if(afterBack){const fn=afterBack;afterBack=null;requestAnimationFrame(fn)}
-    if(location.hash==='#catalog')goCatalog()
+    if(!wasOpen&&location.hash==='#catalog')goCatalog()
     if(location.hash==='#instagram'&&get('branches').childElementCount){
       get('instagram')?.scrollIntoView({block:'start'})
       history.replaceState(null,'',hrefForCategory(category))
