@@ -55,6 +55,8 @@ small{display:block;font-size:13px;color:var(--muted);font-weight:400;letter-spa
 #actions .ico{width:25px;height:25px}
 i[data-count],#filter i{display:inline-flex;align-items:center;justify-content:center;position:absolute;top:-7px;left:65%;font-size:10px;font-style:normal;color:white;font-weight:600;background:var(--wine);min-width:19px;height:19px;padding:0 3px;border-radius:20px;border:1.5px solid white}
 .hero{margin-top:8px;position:relative;overflow:hidden;background:#fae3e7;border-radius:26px;isolation:isolate}
+/* Keep the reserved background until each photo can paint in full. */
+.wait-for-photos :is(.hero .banner,#products .image img,#categories img):not(.photo-ready){opacity:0}
 .banner,.hero:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 49%;z-index:-2}
 .banner{left:6%;width:94%;max-width:none}.hero:after{content:'';background:linear-gradient(90deg,#fce1e4f2 0%,#fce2e6e3 34%,#fbe4e949 48%,transparent 60%);z-index:-1}
 .copy{padding:clamp(30px,3vw,48px) 5%}

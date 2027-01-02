@@ -400,6 +400,18 @@ function translatePage(){
   }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','placeholder','alt','title']})
 }
 
+// Some browsers paint a partial WebP as it arrives. Observe load before
+// parsing any images, including ones already in the preload cache.
+if(initialStore){
+  document.addEventListener('load',event=>{
+    const img=event.target
+    if(img instanceof HTMLImageElement && img.matches('.hero .banner,#products .image img,#categories img')){
+      img.classList.add('photo-ready')
+    }
+  },true)
+  html.classList.add('wait-for-photos')
+}
+
 // A slow response can paint the header well before the footer or catalog.
 // The hours are the last item in the top row. Attach controls and translate
 // the incoming markup as soon as the row exists, before the next paint.

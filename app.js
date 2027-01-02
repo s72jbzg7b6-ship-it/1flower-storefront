@@ -103,7 +103,15 @@ function renderIdentity(b,asset){
 
 const $ = s=>document.querySelector(s)
 const get = id=>document.getElementById(id)
-const icon = name=>`<svg class="ico" aria-hidden="true"><use href="assets/icons.svg#${name}"/></svg>`
+// First-row controls can render before the external SVG sprite arrives.
+const catalogIcons={
+  'layout-grid':$('#bar [data-go=catalog] svg')?.outerHTML,
+  heart:$('#bar [data-go=favorites] svg')?.outerHTML,
+  'shopping-bag':$('#bar [data-go=cart] svg')?.outerHTML,
+  plus:'<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>',
+  leaf:'<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10ZM2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>'
+}
+const icon = name=>catalogIcons[name]||`<svg class="ico" aria-hidden="true"><use href="assets/icons.svg#${name}"/></svg>`
 const esc = s=>String(s??'').replace(/[<>"'&]/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
 const money = v=>Number(v).toLocaleString(english?'en-GB':'ru-RU',{maximumFractionDigits:2})+' BYN'
 const prices=storefrontPrices(english,shopAPI,()=>{
