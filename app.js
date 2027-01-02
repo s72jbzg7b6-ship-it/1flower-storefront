@@ -106,19 +106,13 @@ const get = id=>document.getElementById(id)
 const icon = name=>`<svg class="ico" aria-hidden="true"><use href="assets/icons.svg#${name}"/></svg>`
 const esc = s=>String(s??'').replace(/[<>"'&]/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
 const money = v=>Number(v).toLocaleString(english?'en-GB':'ru-RU',{maximumFractionDigits:2})+' BYN'
-let bynPerEur
-const eurLabel=value=>bynPerEur?'≈ €'+Math.round(value/bynPerEur).toLocaleString('en-US'):''
-const productMoney=value=>money(value)+(english?`<small class="eur" data-byn="${Number(value)}" title="Approximate EUR value at the National Bank of Belarus exchange rate">${eurLabel(value)}</small>`:'')
-async function loadEur(url){
- try{
-   const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer'})
-   if(!response.ok)return
-   const quote=await response.json()
-   if(!Number.isFinite(quote.bynPerEur)||quote.bynPerEur<=0)return
-   bynPerEur=quote.bynPerEur
-   document.querySelectorAll('.eur[data-byn]').forEach(el=>{el.textContent=eurLabel(el.dataset.byn)})
- }catch{} // BYN prices remain available offline.
-}
+const prices=storefrontPrices(english,shopAPI,()=>{
+ priceStrip()
+ const applied=get('applied').querySelector('[data-remove="price"]')
+ if(applied)applied.firstChild.data=prices.summary(filters)+' '
+ if(get('price-options'))syncFilters()
+})
+const productMoney=value=>money(value)+prices.product(value)
 const forms=(v,one,two,many)=>v+' '+(v%100>10&&v%100<15?many:v%10===1?one:v%10>1&&v%10<5?two:many)
 const items=n=>english?n+' item'+(n===1?'':'s'):forms(n,'товар','товара','товаров')
 // Accept both the original seasonal SKU and its Latin display form in searches.
@@ -464,8 +458,6 @@ const tr=(ru,en)=>english?en:ru
 const withCourier=price=>Math.round((price+courierFee(price))*100)/100
 const palettes=[['Розовый','Pink'],['Белый','White'],['Кремовый','Cream'],['Красный','Red'],['Бордовый','Burgundy'],['Персиковый','Peach'],['Сиреневый','Lilac'],['Голубой','Sky blue'],['Оранжевый','Orange'],['Зелёный','Green'],['Фиолетовый','Violet'],['Малиновый','Raspberry'],['Синий','Blue'],['Коричневый','Brown'],['Микс','Mixed'],['Жёлтый','Yellow'],['Золотистый','Gold']]
 const colorLabel=id=>palettes[id]?.[english?1:0]||''
-const ranges=[[0,100],[100,150],[150,250],[250,0]]
-const rangeLabel=([lo,hi])=>!lo?tr('До ','Up to ')+hi:!hi?tr('От ','From ')+lo:lo+' – '+hi
 const queryWords=q=>norm(q).replace(/(?:^| )(14 февраля|8 марта|1 сентября)(?= |$)/g,(_,label)=>' '+label.replace(' ','')).split(' ').filter(Boolean).map(k=>k.replace(/^роз(а|ы|у|е|ой|ам|ами|ах)$/,'роз').replace(/^(пион|гербер|хризантем|гортензи|эустом|орхиде|гвоздик|тюльпан|альстромери|ранункулюс|ромашк|ирис)(и|ы|а|ов|ей|я|ю|ами|у|е|й|ой)$/,'$1').replace(/^букет(ы|ов|а)?$/,'букет'))
 let seen=[],finderCat=0
 const aliases=new Map([['гербер','gerbera'],['гортензи','hydrangea'],['букет','bouquet'],['эустом','lisianthus'],['орхиде','orchid'],['хризантем','chrysanthemum'],['коробк','box'],['свадеб','bridal'],['ирис','iris'],['гвоздик','carnation'],['сумочк','bag'],['корзин','basket']])
@@ -497,14 +489,11 @@ function revealChoice(row){
    row.scrollLeft=left-(row.clientWidth-width)/2
 }
 function priceStrip(){
- const selected=([l,h])=>+filters.min===l&&+filters.max===h
  const budget=get('budget')
- // Keep focus and horizontal scroll across catalog updates.
- if(budget.querySelector('.budget-list')){
-   budget.querySelectorAll('[data-budget]').forEach((el,i)=>el.setAttribute('aria-pressed',String(selected(ranges[i]))))
-   return
- }
- budget.innerHTML=`<div class="budget-list"><span>BYN</span>${ranges.map(r=>`<button data-budget="${r}" aria-pressed="${selected(r)}">${rangeLabel(r).replace(' – ','–')}</button>`).join('')}</div>`
+ if(!budget.querySelector('.budget-list'))budget.innerHTML=`<div class="budget-list"></div>`
+ const list=budget.querySelector('.budget-list')
+ prices.buttons(list,'budget',filters)
+ budget.hidden=list.hidden
 }
 function featureRow(list){
  return list.map(p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}"><img src="${cover(p)}" loading="lazy" decoding="async" width="160" height="160" alt="${esc(p.title)}"><span>№${esc(p.number)}</span><b>${productMoney(p.price)}</b></a>`).join('')
@@ -862,8 +851,8 @@ function render(reset=true){
   for(const el of document.querySelectorAll('[data-cat]'))el.setAttribute('aria-pressed',String(+el.dataset.cat===category))
   revealChoice(get('categories'))
   const tag=(k,t)=>`<button data-remove="${k}">${esc(t)} ${icon('x')}</button>`
-  const price=[filters.min?'от '+filters.min:'',filters.max?'до '+filters.max:''].join(' ').trim()
-  get('applied').innerHTML=(query?tag('search','«'+query+'»'):'')+(price?tag('price',price+' BYN'):'')+
+  const price=prices.summary(filters)
+  get('applied').innerHTML=(query?tag('search','«'+query+'»'):'')+(price?tag('price',price):'')+
     (filters.allFlowers&&filters.flowers.length>1?tag('allFlowers',tr('Все цветы вместе','All flowers together')):'')+[...filters.flowers,...filters.events,...filters.collections,...filters.sizes,...filters.heights].map(k=>tag(k,(filters.heights.includes(k)?tr('Высота · ','Height · '):'')+descriptions.get(k))).join('')+filters.colors.map(k=>tag('color-'+k,colorLabel(k))).join('')+
     (n||query?'<button class="clear" data-go="reset">Сбросить всё</button>':'')+
     (!query&&(n||sort)?`<button class="share-set" data-go="share-set">${icon('share-2')}${tr('Ссылка на подборку','Copy selection link')}</button>`:'')
@@ -880,7 +869,6 @@ function toast(text,link=false){
   toastTimer=setTimeout(()=>t.classList.remove('visible'),2700)
 }
 
-if(english)loadEur(shopAPI+'/api/eur')
 const analyticsKey='1flower.stats.v1'
 let optedIn=false,startedMetrics=false
 function metric(event,item=0,amount=1){
@@ -1277,7 +1265,7 @@ function filtersPanel(){
  const heightOptions=filterGroup('heights',tr('Высота','Height'),hint+group(heights,'heights'))
  const price=filterGroup('price',tr('Цена, BYN','Price, BYN'),`
     <div class="range row"><label>${tr('От','From')}<input type="number" min="0" max="999999.99" step="0.01" inputmode="decimal" id="min" value="${draft.min}" placeholder="0"></label><span>—</span><label>${tr('До','To')}<input type="number" min="0" max="999999.99" step="0.01" inputmode="decimal" id="max" value="${draft.max}" placeholder="4 000"></label></div>
-    <div class="tags options">${ranges.map(pair=>`<button data-range="${pair}">${rangeLabel(pair)}</button>`).join('')}</div>`)
+    <small class="measure-hint" hidden></small><div class="tags options" id="price-options"></div>`)
  return head(finder?tr('Подобрать букет','Find a bouquet'):tr('Фильтры','Filters'))+`<div class="p-scroll facet-body">
    ${format}${occasions}${price}${widthOptions}${heightOptions}${colors}${varieties}
    ${filterGroup('collections',tr('Подборки','Collections'),group(collections,'collections'))}
@@ -1307,7 +1295,7 @@ function syncFilters(){
  get('rangeError').textContent=invalid?tr('Проверьте границы цены','Check your price range'):!n?tr('Нет совпадений. Снимите одно из условий или сбросьте фильтры.','No matches. Remove an option or reset the filters.'):''
  get('apply').disabled=!valid
  get('apply').textContent=valid?tr('Показать ','Show ')+items(n):tr('Нет совпадений','No matches')
- for(const el of panel.querySelectorAll('[data-range]'))el.setAttribute('aria-pressed',el.dataset.range===[+draft.min,+draft.max].join(','))
+ prices.buttons(get('price-options'),'range',draft)
  for(const el of panel.querySelectorAll('[data-group],[data-format]')){
    const key=el.dataset.group||'format',id=Number(el.dataset.k??el.dataset.format)
    const count=totals[key].get(id)||0
@@ -1321,7 +1309,7 @@ function syncFilters(){
    const names=draft[key].map(id=>key==='colors'?colorLabel(id):descriptions.get(id))
    get('chosen-'+key).textContent=names.slice(0,2).join(', ')+(names.length>2?' +'+(names.length-2):'')
  }
- get('chosen-price').textContent=[draft.min?tr('от ','from ')+draft.min:'',draft.max?tr('до ','to ')+draft.max:''].filter(Boolean).join(' ')
+ get('chosen-price').textContent=prices.summary(draft,true)
 }
 
 const payMethods={
@@ -1865,6 +1853,7 @@ async function finish(e){
 
 }
 function installCatalog(data,names,view){
+  prices.configure(view.branding?.pricing)
   // Check visibility before indexing, restoring saved items or resolving deep links.
   byId.clear()
   const removed=new Set(view.removed)
@@ -1962,7 +1951,8 @@ function refreshCatalog(data,names,view){
   }
   render(false)
   if(current==='search')searchResults()
-  else if(panel.open&&!['filter','finder'].includes(current))draw(true)
+  else if(panel.open&&['filter','finder'].includes(current))syncFilters()
+  else if(panel.open)draw(true)
 }
 function start(data,names,view){
   shopDesign=localDesign(view.branding)

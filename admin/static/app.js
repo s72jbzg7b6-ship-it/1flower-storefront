@@ -126,9 +126,12 @@ async function refresh(){
   const linked=location.hash.match(/^#photo\/([a-f0-9]{64}\.(?:jpg|png|webp))$/);
   if(linked||location.hash==='#photos')here='photos';
   if(location.hash==='#postcards'&&db.user.admin)here='postcards';
+  const openPrices=location.hash==='#pricing'&&db.user.admin&&db.project.template!=='basic';
+  if(openPrices){here='config';history.replaceState(null,'',location.pathname+location.search)}
   if(location.hash==='#trash'&&db.user.admin)here='trash';
   if(location.hash==='#review')here='review';
   await render();
+  if(openPrices&&db)await pricingEditor();
   if(linked&&db&&can('catalog'))showOriginal(linked[1])
 }
 function nav(k,i){return btn('page:'+k,pages[k],i,here===k?'selected':'')}
@@ -1267,10 +1270,90 @@ async function telegram(){
      closeModal();notify('Уведомления сохранены')
    },{track:true})
 }
+async function pricingEditor(){
+ const project=db.project;
+ const {version,pricing,defaults,maxBounds}=await api('branding-prices');
+ if(db?.project!==project)return;
+ const currencies={EUR:'Евро',USD:'Доллары США',BYN:'Только BYN'};
+ dialog('Ценовые диапазоны и валюта',`<div class="price-editor stack">
+   <div><h3>Границы цен в BYN</h3>
+     <p>Можно задать до ${maxBounds} границ с точностью до копейки. Суммы автоматически встанут по возрастанию.</p></div>
+   <div class="price-bounds"></div>
+   <div class="between wrap"><button type="button" data-add-bound>${ic('plus')}Добавить границу</button>
+     <button type="button" data-default-bounds class="link">Вернуть стандартные</button></div>
+   <fieldset><legend>Валюта в английской версии</legend>
+     <div class="price-currencies">${Object.entries(currencies).map(([code,title])=>
+       `<label><input type="radio" name="currency" value="${code}" ${code===pricing.currency?'checked':''}>${title}</label>`).join('')}</div>
+     <p>Курс Нацбанка Беларуси используется для подсказок в фильтрах и карточках товаров. Цены и суммы заказа остаются в BYN.</p>
+   </fieldset>
+   <div class="price-preview" aria-live="polite"></div>
+ </div>`,'Сохранить',async ({currency},form)=>{
+   await api('branding-prices',{version,bounds:values(),currency});
+   if(form.isConnected){closeModal();notify('Настройки цен сохранены. Обновите витрину, чтобы увидеть изменения.')}
+ },{track:true});
+ const form=modal.querySelector('form'),list=form.querySelector('.price-bounds');
+ const add=form.querySelector('[data-add-bound]'),preview=form.querySelector('.price-preview');
+ const inputs=()=>Array.from(list.querySelectorAll('input'));
+ const readBound=el=>Number(el.value.trim().replace(',','.'));
+ const values=()=>inputs().map(readBound).sort((a,b)=>a-b);
+ const row=v=>`<div>${input('bound',String(v).replace('.',','),'inputmode="decimal" autocomplete="off" placeholder="Сумма" required')}
+   <button type="button" class="icon flat" data-delete-bound>${ic('x')}</button></div>`;
+ const rates=new Map();
+ function update(){
+   const bounds=values(),currency=form.elements.currency.value;
+   add.disabled=bounds.length>=maxBounds;
+   let error='';
+   inputs().forEach((el,i)=>{
+     el.setAttribute('aria-label','Граница '+(i+1)+' в BYN');
+     el.nextElementSibling.setAttribute('aria-label','Удалить границу '+(i+1));
+     const n=readBound(el);
+     const msg=!/^\d{1,6}([.,]\d{1,2})?$/.test(el.value.trim())||!n?'Введите сумму от 0,01 до 999 999,99 BYN.':
+       bounds.indexOf(n)!==bounds.lastIndexOf(n)?'Границы цен должны отличаться.':'';
+     el.setCustomValidity(msg);
+     error||=msg
+   });
+   if(error){preview.textContent=error;return}
+   const group=(lang,display)=>`<div><b>${lang}</b>${display.ranges.map(r=>`<span>${display.label(r)}</span>`).join('')}</div>`;
+   if(!bounds.length){preview.textContent='Быстрые диапазоны скрыты. Покупатели смогут ввести цену вручную.';return}
+   const ru=priceLabels({bounds},false);
+   const en=priceLabels({bounds,currency},true,rates.get(currency));
+   preview.innerHTML=group('RU',ru)+group('EN',en);
+   if(currency==='BYN')return;
+   if(!rates.has(currency)){
+     rates.set(currency,null);
+     referenceRate(remotePanel,currency).then(rate=>{
+       rates.set(currency,rate);
+       if(form.isConnected)update()
+     })
+   }
+   const hint=document.createElement('small');
+   hint.textContent=en.converted?'Справочный курс · 1 '+currency+' ≈ '+rates.get(currency).toLocaleString('ru-RU',{maximumFractionDigits:6})+' BYN':
+     rates.get(currency)===null?'Загружаем курс…':'Курс недоступен. Пока цены показаны в BYN.';
+   preview.append(hint)
+ }
+ function reset(bounds){list.innerHTML=bounds.map(row).join('');update()}
+ add.onclick=()=>{
+   if(add.disabled)return;
+   dirty=true;list.insertAdjacentHTML('beforeend',row(''));update();
+   list.lastElementChild.querySelector('input').focus()
+ };
+ list.onclick=e=>{
+   const button=e.target.closest('[data-delete-bound]');
+   if(!button)return;
+   const next=button.parentElement.nextElementSibling;
+   dirty=true;button.parentElement.remove();update();
+   (next?.querySelector('input')||add).focus()
+ };
+ form.querySelector('[data-default-bounds]').onclick=()=>{dirty=true;reset(defaults.bounds)};
+ form.addEventListener('input',update);
+ reset(pricing.bounds)
+}
 function config(){
   $('#main').innerHTML=title('Настройки')+`<div class="settings">
   <div class="card pad stack">${db.project.template==='basic'?'':btn('branding:hero','Заглавное фото','images')}
-  ${btn('branding','Оформление и контакты витрины','store')}<h3 class="flex">${ic('database')} Общий каталог</h3>
+  ${btn('branding','Оформление и контакты витрины','store')}
+  ${db.project.template==='basic'?'':btn('pricing','Ценовые диапазоны и валюта','sliders-horizontal')}
+  <h3 class="flex">${ic('database')} Общий каталог</h3>
   <div class="hint">${db.products.length} товаров<br>${projectId?esc(db.project.name):'Цены, акции, наличие и галереи обновляются на витрине GitHub после перезагрузки. Действующий магазин 1flower.by работает отдельно.'}</div>
   <h3 class="flex">${ic('file-spreadsheet')} Excel</h3>
   <p>Скачайте каталог, внесите правки в Excel и загрузите файл обратно. На листе «Рецептура» для каждого сорта или материала отведена отдельная строка. Ссылки на все снимки есть на листе «Фотографии». Для просмотра войдите в панель.</p>
@@ -1371,6 +1454,7 @@ async function act(button){
     return documentList()
   }
   if(a==='document'&&db.user.admin)return documentEditor(k)
+  if(a==='pricing'&&db.user.admin&&here==='config')return pricingEditor();
   if(a==='branding'&&db.user.admin){
     if(dirty&&!confirm('Перейти без сохранения изменений?'))return;
     document.body.classList.remove('navopen');

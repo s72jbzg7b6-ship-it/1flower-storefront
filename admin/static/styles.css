@@ -716,3 +716,21 @@ dialog:has(.doc-edit){width:min(820px,96vw)}
 .postcard-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(215px,100%),1fr));gap:16px}
 .postcard-list button.card{display:flex;flex-direction:column;align-items:stretch;height:auto;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .postcard-list img{width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:10px}
+
+/* Price presets and the two public language previews. */
+.price-editor p{margin-top:5px;color:var(--secondary,#615c68);line-height:1.5}
+.price-bounds{display:grid;grid-template-columns:repeat(auto-fit,minmax(144px,1fr));gap:10px}
+.price-bounds:empty{display:none}
+.price-bounds>div{display:flex;align-items:center;gap:2px}
+.price-bounds input{font-size:16px;font-variant-numeric:tabular-nums}
+.price-editor fieldset{margin:4px 0 0;padding:0;border:0;min-width:0}
+.price-editor legend{font-weight:600;font-size:16px;padding:0}
+.price-currencies{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.price-currencies label{cursor:pointer;display:flex;flex:auto;align-items:center;justify-content:center;gap:7px;min-height:44px;border:1px solid var(--line);border-radius:11px;padding:6px 10px}
+.price-currencies label:has(:checked){background:var(--pale);border-color:var(--berry);color:var(--berry)}
+.price-currencies input{accent-color:var(--berry);margin:0}
+.price-preview{display:grid;gap:10px;padding:14px;background:var(--bg);border-radius:12px}
+.price-preview>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.price-preview b{font-size:13px;color:var(--muted);margin-right:4px}
+.price-preview span{background:var(--paper);border:1px solid var(--line);padding:6px 10px;border-radius:20px;white-space:nowrap}
+.settings [data-act=pricing]{white-space:normal}
