@@ -1407,7 +1407,7 @@ async function orderSettings(){
    for(const [key,[id,,name]] of Object.entries(floralSet)){
      $('#iconHint-'+key).textContent=icons[key].custom===id?name:''
    }
-   $('#orderExample').textContent=sampleOrder(icons).text
+   $('#orderExample').textContent=sampleOrder(icons,projectId?db.project.name:undefined).text
  };
  const testButton=$('#testOrderBot'),testResult=$('#testOrderResult');
  const updateBot=()=>{
@@ -1462,10 +1462,10 @@ async function showOrders(change){
  dialog('Детали заказов',`<div class="stack">${field('Объект',select('orderScope',{'':'Все объекты',...db.shops},selectedShop))}<div class="order-summary"><strong>${orders.length} заказов</strong><span>Уведомления · ${enabled?'включены':'выключены'}</span></div><p>Последние 50 за неделю. Оплата и доставка отключены. Контакты и тексты не передаются.</p>
  <div class="flex">${btn('orders','Обновить')} ${btn('open-alerts','Уведомления о заказах')}</div>
 
- ${orders.map(({id,created,details:d,delivery})=>`<div class="card pad stack"><strong>№T${id} · ${money(d.total)}</strong>
+ ${orders.map(({id,created,details:d,delivery})=>`<div class="card pad stack"><strong>№T${id} · ${d.fee===null?'Товары без доставки · ':''}${money(d.total)}</strong>
  <small>${new Date(created).toLocaleString('ru-RU',{timeZone:'Europe/Minsk'})} · ${esc(shopLabel(d.shop))}</small>
  ${d.lines.map(x=>`<div>${esc(x.name)} × ${x.qty} · ${money(x.price*x.qty)}</div>`).join('')}
- <div>${esc(d.mode)} · ${money(d.fee)}<br>${esc(d.date)} · ${esc(d.time)}<br>${esc(d.payment)}</div>
+ <div>${esc(d.mode)} · ${d.fee===null?'По согласованию · '+esc(d.condition):money(d.fee)}<br>${esc(d.date)} · ${esc(d.time)}<br>${esc(d.payment)}</div>
  ${orderPostcard(d.postcard)}<div>${[d.photo&&'Фото',d.card&&!d.postcard&&'Открытка',d.note&&'Комментарий'].filter(Boolean).join(' · ')}</div>
  <strong class="status-${delivery}">Уведомления · ${states[delivery]}</strong>${delivery==='failed'&&enabled?btn('order-retry:'+id,'Повторить отправку','rotate-ccw'):''}</div>`).join('')||'<p>Заказов пока нет.</p>'}</div>`,'',null,{cancel:'Закрыть'})
  modal.querySelector('[name=orderScope]').onchange=async e=>{
@@ -1984,7 +1984,9 @@ function projectDialog(){
  dialog(current.name,`<div class="stack">
      ${field('Ссылка для входа сотрудников',`<input readonly value="${esc(panelHome(projectId))}">`)}
      ${current.published?`<a class="btn" target="_blank" rel="noopener" href="${remotePanel}/store/${projectId}">Открыть витрину</a>`:'<div class="muted">Витрина закрыта для посетителей</div>'}
+     <div>Басмановка · ${current.supplierName?esc(current.supplierName):'не подключена'}</div>
      ${btn('edit-project','Настройки проекта','settings')}
+     ${current.template==='full'?btn('branding','Витрина и условия заказа','images'):''}
  </div>`,'',null,{cancel:'Закрыть'});
 }
 function projectForm(p){
@@ -1992,7 +1994,14 @@ function projectForm(p){
    ${field('Название',input('name',p.name,'required maxlength="60" autocomplete="off"'))}
    <small>Витрина · ${p.template==='full'?'С корзиной и оформлением заказа':'Базовый каталог'}</small>
    ${field('Описание витрины для поиска',area('description',p?.description,'maxlength="300"'))}
-   ${field('Цвет витрины',input('color',p?.color||'#af2357','type="color"'))}
+   <b>Цветовая схема</b>
+   ${field('Свой цвет',input('color',p.color,'type="color"'))}
+   <fieldset class="stack"><legend>Выгрузка заказов из Басмановки</legend>
+     ${field('Наименование у поставщика',input('supplierName',p.supplierName||'','maxlength="120" autocomplete="off"'))}
+     ${field('Объект приёмки','<select name="supplierShop">'+opts({'':'Выберите объект',...db.shops},p.supplierShop)+'</select>')}
+     <small>Укажите согласованное с поставщиком наименование. Для подключения передайте поставщику ID проекта. Очистите наименование для отключения. Полученные заказы появятся в разделе «Приход товара».</small>
+     ${field('ID проекта',input('supplierProject',p.id,'readonly'))}
+   </fieldset>
    ${p?.template==='full'?`<details class="stack"><summary>Внешние ссылки на документы</summary>
      <small>Ссылки действуют до публикации собственных текстов в разделе «Документы».</small>
      ${field('Политика обработки данных',input('privacy',p.links?.privacy,'type="url" placeholder="https://" maxlength="1024"'))}
@@ -2006,16 +2015,17 @@ function projectForm(p){
    await api('projects',data);
    closeModal();await refresh();return projectDialog()
  },{track:true});
+ projectPalette(modal.querySelector('[name=color]'))
 }
 
-function bannerPicker(mode,uploaded){
+function bannerPicker(mode,uploaded,blank){
  const option=(id,label)=>`<label class="cover-choice" ${id==='custom'&&!uploaded?'hidden':''}>
    <span class="cover-thumb ${id==='custom'?'brand-preview':''}" data-cover="${id}">${ic('images')}</span>
    <span><input type="radio" name="bannerMode" value="${id}" ${mode===id?'checked':''}>${label}</span>
  </label>`;
  return `<section class="cover-editor" data-image="banner">
    <div class="cover-options" role="group" aria-label="Заглавное фото">
-     ${option('original','Оригинал')}${option('1220','Букет №1220')}${option('custom','Своё фото')}
+     ${option('original',blank?'Без фото':'Оригинал')}${blank?'':option('1220','Букет №1220')}${option('custom','Своё фото')}
      <button type="button" class="cover-add" data-pick ${uploaded?'hidden':''}>${ic('upload')}Загрузить фото</button>
    </div>
    <input type="file" accept="image/png,image/jpeg,image/webp" hidden>
@@ -2032,9 +2042,46 @@ function bannerPicker(mode,uploaded){
    <div class="cover-example" aria-hidden="true"><img alt="" hidden><div><b></b><em></em><p></p><span></span></div></div>
  </section>`
 }
+const commercePayments={webpay:'WEBPAY',erip:'ЕРИП',cash:'Наличные',terminal:'Терминал',halva:'Халва',transfer:'Безналичный расчёт'};
+function commerceForm(c){
+ const check=(name,label,on)=>`<label class="flex"><input type="checkbox" name="${name}" ${on?'checked':''}> ${label}</label>`;
+ const amount=(name,n)=>input(name,n==null?'':String(n/100),'type="number" step="0.01" min="0.01" max="999999.99" inputmode="decimal"');
+ const choices={off:'Не предлагать доставку',free:'Бесплатно',fixed:'Фиксированная цена',custom:'Другое условие'};
+ return `<div class="stack" data-commerce>
+   ${field('Курьерская доставка','<select name="delivery">'+Object.entries(choices).map(([k,label])=>'<option value="'+k+'" '+(c.delivery===k?'selected':'')+'>'+label+'</option>').join('')+'</select>')}
+   <div data-rate="fixed" class="stack">
+     ${field('Цена доставки, руб. (BYN)',amount('fee',c.fee))}
+     ${field('Бесплатно от суммы, руб. (необязательно)',amount('threshold',c.threshold))}
+   </div>
+   <div data-rate="custom" class="stack">
+     ${field('Условие доставки',area('condition',c.condition,'maxlength="500" rows="3" placeholder="Например, по тарифу курьерской службы"'))}
+     <small>Покупатель увидит ваше условие и сумму товаров без доставки. Стоимость согласуется отдельно.</small>
+   </div>
+   ${check('pickup','Самовывоз из добавленных объектов',c.pickup)}
+   ${check('photo','Фото перед отправкой или выдачей',c.photo)}
+   <small>Для оформления тестового заказа включите доставку или добавьте объект и включите самовывоз. Открытки настраиваются отдельно.</small>
+   <b>Способы оплаты</b>
+   ${Object.entries(commercePayments).map(([k,label])=>check('pay_'+k,label,c.payments.includes(k))).join('')}
+   <small>Если ничего не выбрано, способ оплаты не запрашивается. Реального списания денег нет.</small>
+   <b>График выдачи и доставки</b>
+   ${field('Интервалы в целых часах, через запятую',input('slots',c.slots.map(t=>t.replaceAll(':00','').replace(' – ','-')).join(', '),'placeholder="9-12, 12-15" maxlength="240"'))}
+   ${field('Принимать на сегодня до часа (0–23, Минск)',input('cutoff',c.cutoff==null?'':String(c.cutoff),'type="number" min="0" max="23" step="1"'))}
+   ${field('Даты без интервалов (день.месяц)',input('holidays',c.holidays.map(t=>t.split('-').reverse().join('.')).join(', '),'placeholder="ДД.ММ, ДД.ММ" maxlength="2600"'))}
+   <small>Без интервалов время согласуется с покупателем. Цены в BYN, часовой пояс UTC+3.</small>
+ </div>`
+}
+function readCommerce(d){
+ const list=v=>v.trim()?v.split(',').map(s=>s.trim()):[];
+ const cents=v=>v?Math.round(Number(v)*100):null;
+ if(d.delivery==='custom'&&!d.condition.trim())throw Error('Опишите условие доставки.');
+ return {delivery:d.delivery,fee:cents(d.fee),threshold:cents(d.threshold),condition:d.condition||'',
+   pickup:!!d.pickup,photo:!!d.photo,payments:Object.keys(commercePayments).filter(k=>d['pay_'+k]),
+   slots:list(d.slots).map(t=>t.replace(/^(\d{1,2})\s*[-–]\s*(\d{1,2})$/, '$1:00 – $2:00')),
+   cutoff:d.cutoff===''?null:Number(d.cutoff),holidays:list(d.holidays).map(t=>t.split('.').reverse().join('-'))}
+}
 async function storefrontEditor(photoOnly=false){
  const project=db.project, basic=project.template==='basic';
- const {version,fields,defaults,images,limits,bannerMode=images.banner?'custom':'original'}=await api('branding');
+ const {version,fields,defaults,images,limits,cleanTemplate,commerce,bannerMode=images.banner?'custom':'original'}=await api('branding');
  if(db?.project!==project)return;
  const media={...images},pending={},uploads=new Map();
  const translations=[];
@@ -2045,7 +2092,7 @@ async function storefrontEditor(photoOnly=false){
      translations.push(field(label+' · EN', (multi?area:input)(en,fields[en]||'',attr)))
    }
    const value=fields[key]??defaults[key]??'';
-   const attr='maxlength="'+limits[key]+'"'+(['headline','cta','finder','catalog'].includes(key)?' required':'');
+   const attr='maxlength="'+limits[key]+'"'+((!cleanTemplate||key==='headline')&&['headline','cta','finder','catalog'].includes(key)?' required':'');
    return field(label,multi?area(key,value,attr):input(key,value,attr))
  };
  const pictureRow=(key,label,hint)=>`<div class="brand-image" data-image="${key}">
@@ -2061,19 +2108,21 @@ async function storefrontEditor(photoOnly=false){
  const extra=basic?'':block('Преимущества',[1,2,3].map(n=>text('benefit'+n,'Заголовок '+n)+text('note'+n,'Подпись')).join(''))+
    block('Вопросы и ответы',text('faq','Заголовок раздела')+[1,2,3,4].map(n=>text('question'+n,'Вопрос '+n)+text('answer'+n,'Ответ',true)).join(''));
  const mobile=pictureRow('mobileBanner','Фото для телефона','По умолчанию используется заглавное фото.');
- const covers=basic?'':bannerPicker(bannerMode,images.banner)+mobile;
+ const covers=basic?'':bannerPicker(bannerMode,images.banner,cleanTemplate)+mobile;
  const body=photoOnly?`<div class="design-form cover-only stack">${covers}</div>`:
    `<div class="design-form"><p class="hint">Изменения будут видны на витрине «${esc(project.name)}» после сохранения и обновления страницы.</p>`+
-   (basic?'':block('Заглавное фото',covers,true))+
+   (commerce?block('Доставка, оплата и услуги',commerceForm(commerce),true):'')+
+   (basic?'':block('Заглавное фото',covers,!commerce))+
    block(basic?'Логотип и баннеры':'Логотип',pictureRow('logo','Логотип','PNG с прозрачным фоном или JPG, WebP')+
      (basic?pictureRow('banner','Главный баннер','Горизонтальный, например 2050 × 760')+mobile:'')+
      '<small>PNG, JPG или WebP до 8 МБ. Сброс возвращает оформление по умолчанию.</small>',basic)+
    block('Тексты главной страницы',hero)+extra+
+   (commerce?block('Карточка товара',text('substitution','Наличие и замены',true)+text('care','Рекомендации по уходу',true)):'')+
    block('Контакты',text('phone','Общий телефон')+text('email','Электронная почта')+text('hours','Часы работы')+text('instagram','Instagram · имя профиля')+
    '<small>Телефоны и адреса точек самовывоза меняются в разделе «Объекты».</small>')+
    block('Реквизиты организации',text('company','Юридическое наименование')+text('tax','УНП')+text('address','Юридический адрес',true)+text('registry','Сведения о регистрации',true)+text('bank','Банковские и другие публичные реквизиты',true)+
    '<small>Данные публикуются на витрине. Оферта и политика в разделе «Документы» используют эти реквизиты автоматически.</small>')+
-   block('English · Перевод витрины','<small>Здесь можно указать английские тексты и точное написание реквизитов для витрины и документов. Для стандартных реквизитов 1flower.by уже есть перевод. При изменении исходных данных обновите и ручной перевод.</small>'+translations.join('')+
+   block('English · Перевод витрины','<small>Здесь можно указать английские тексты и точное написание реквизитов для витрины и документов. При изменении исходных данных обновите и ручной перевод.</small>'+translations.join('')+
      field('Дополнительные переводы · одна строка на фразу',area('glossary',fields.glossary||'','rows="5" maxlength="24000" placeholder="Название категории | Category name"'))+
      '<small>Укажите точные названия товаров, категорий, объектов или адреса и их переводы через |. Эти строки публичны.</small>')+'</div>';
  dialog(photoOnly?'Заглавное фото':'Витрина · '+project.name,body,'Сохранить',async (data,form)=>{
@@ -2085,11 +2134,23 @@ async function storefrontEditor(photoOnly=false){
      media[key]=(await api('branding-upload',payload)).key
    }
    if(!form.isConnected)return;
-   await api('branding',{fields:changes,images:media,version,bannerMode:form.elements.bannerMode?.value});
+   await api('branding',{commerce:commerce&&!photoOnly?readCommerce(data):undefined,fields:changes,images:media,version,bannerMode:form.elements.bannerMode?.value});
    closeModal();notify('Витрина «'+project.name+'» сохранена')
  },{track:true});
  const form=modal.querySelector('form');
  form.addEventListener('invalid',e=>{const box=e.target.closest('details');if(box)box.open=true},true);
+ if(commerce&&!photoOnly){
+   const select=form.elements.delivery;
+   const updateRate=()=>{
+     for(const row of form.querySelectorAll('[data-rate]')){
+       row.hidden=row.dataset.rate!==select.value;
+       for(const el of row.querySelectorAll('input,textarea')){
+         el.disabled=row.hidden;el.required=!row.hidden&&el.name!=='threshold'
+       }
+     }
+   };
+   select.addEventListener('change',updateRate);updateRate()
+ }
  const cover=form.querySelector('.cover-editor'),urls=new Map();
  let phone=false;
  function forget(key){
@@ -2125,7 +2186,7 @@ async function storefrontEditor(photoOnly=false){
    refreshCover()
  }
  if(cover){
-   for(const [key,path] of [['original','banner'],['1220','1220']]){
+   if(!cleanTemplate)for(const [key,path] of [['original','banner'],['1220','1220']]){
      const preview=cover.querySelector('[data-cover="'+key+'"]');
      panelFile('/api/branding-default/'+path).then(file=>previewImage(key,file,preview,()=>true)).catch(e=>{if(form.isConnected)error(e)})
    }

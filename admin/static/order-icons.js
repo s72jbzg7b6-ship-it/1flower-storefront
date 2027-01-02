@@ -25,7 +25,7 @@ function orderProductIcon(name){
  if(/букет/.test(n))return /вадеб/.test(n)?'wedding':'bouquet';
  return /композиц/.test(n)?'arrangement':'other'
 }
-function orderMessage(id,d,icons={}){
+function orderMessage(id,d,icons={},brand='1FLOWER.BY'){
  let text='',telegram='';
  const entities=[];
  function line(key,value){
@@ -38,22 +38,22 @@ function orderMessage(id,d,icons={}){
  }
  const money=value=>(value/100).toFixed(2)+' BYN';
  const pickup=d.mode.startsWith('Самовывоз');
- line('title',id===null?'1FLOWER.BY · Проверка эмодзи':'1FLOWER.BY · Новый тестовый заказ №T'+id);
+ line('title',brand+(id===null?' · Проверка эмодзи':' · Новый тестовый заказ №T'+id));
  for(const item of d.lines)line(orderProductIcon(item.name),item.name+' × '+item.qty);
  if(d.postcard)line('title','Открытка · '+d.postcard.name);
  line(pickup?'pickup':d.mode.startsWith('Сюрприз')?'surprise':'courier',d.mode);
  line('date','Дата · '+d.date.split('-').reverse().join('.'));
  line('time','Время · '+d.time);
- if(!pickup)line('fee','Доставка · '+(d.fee?money(d.fee):'без доплаты'));
+ if(!pickup)line('fee','Доставка · '+(d.fee===null?'по согласованию · '+d.condition:d.fee?money(d.fee):'без доплаты'));
  if(d.photo)line('photo','Перед отправкой · фото в мессенджер');
- if(!pickup&&d.time==='По согласованию')line('call','Вручение до 22:00 после звонка получателю, без раскрытия сюрприза');
- line('total','Итого · '+money(d.total));
+ if(!d.flexible&&!pickup&&d.time==='По согласованию')line('call','Вручение до 22:00 после звонка получателю, без раскрытия сюрприза');
+ line('total',(d.fee===null?'Товары · ':'Итого · ')+money(d.total));
  line('payment','Оплата · '+d.payment);
  line('warning','Тест без оплаты. Не собирать и не доставлять.');
  return {text,telegram,entities}
 }
 
-function sampleOrder(icons){
+function sampleOrder(icons,brand){
  const lines=['Букет','Свадебный букет','Коробка','Корзина','Сумочка','Композиция','Венок','Ёлка','Другой товар'].map(name=>({name,qty:1}));
- return orderMessage(null,{lines,mode:'Доставка',date:'2027-01-02',time:'9:00 – 12:00',fee:0,photo:true,total:65000,payment:'WEBPAY'},icons)
+ return orderMessage(null,{lines,mode:'Доставка',date:'2027-01-02',time:'9:00 – 12:00',fee:0,photo:true,total:65000,payment:'WEBPAY'},icons,brand)
 }
