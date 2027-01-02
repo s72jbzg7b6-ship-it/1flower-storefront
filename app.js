@@ -447,11 +447,7 @@ function categoryCover(id,preferred){
   const other=goods.find(p=>p.tags.includes(id))
   return other?cover(other):'assets/flower.svg'
 }
-function navigation(){
-  const nav=(go,ic,text)=>`<button data-go="${go}"><span>${icon(ic)}<i data-count="${go}" hidden></i></span>${text}</button>`
-  const actions=nav('favorites','heart','Избранное')+nav('cart','shopping-bag','Корзина')
-  get('actions').innerHTML=actions
-  get('bar').innerHTML=nav('home','house','Главная')+nav('catalog','layout-grid','Каталог')+actions
+function renderCategories(){
   get('categories').innerHTML=categories.map(([id,n,p])=>`<a class="chip" href="${hrefForCategory(id)}" data-cat="${id}">${p?`<img width="100" height="100" fetchpriority="low" src="${categoryCover(id,p)}" alt="">`:icon('layout-grid')}${n}</a>`).join('')
 }
 const tr=(ru,en)=>english?en:ru
@@ -2055,7 +2051,7 @@ function start(data,names,view){
     query=String(saved.query||'')
     restoreSelection(new URLSearchParams(saved.params))
   }else restoreSelection()
-  navigation()
+  renderCategories()
   bindSwipes()
   $('footer .legal-line').insertAdjacentHTML('beforeend','<button class="privacy-link" id="privacy-settings">Настройки статистики</button>')
   $('footer .legal-line').insertAdjacentHTML('beforebegin',`<section class="analytics-choice" id="analytics-choice" aria-label="Статистика" hidden>

@@ -296,6 +296,7 @@ WEBPAY, Mastercard, Mastercard SecureCode, Visa, Verified by Visa, БЕЛКАР�
 Отказаться|Decline
 Подобрать букет|Find a bouquet
 Доставка от 150 BYN бесплатно.|Free delivery from BYN 150.
+Самовывоз из салонов.|Pickup in store.
 Самовывоз из трёх салонов.|Pick up at any of our three stores.
 Вход для сотрудников|Staff sign in
 Предварительный расчёт. Точную стоимость подтвердит флорист.|Estimated total. Your florist will confirm the final price.
@@ -373,8 +374,7 @@ function setTheme(dark){
   }
 }
 try{setTheme(localStorage.getItem('1flower.theme')==='dark')}catch{setTheme(false)}
-document.addEventListener('DOMContentLoaded',()=>{
-  const header=document.querySelector('.top .row')||document.querySelector('header .row')
+function mountPreferences(header){
   header.insertAdjacentHTML('beforeend','<div class="preferences"><button type="button" data-language aria-label="'+(english?'Switch to Russian':'Switch to English')+'"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.3" ry="9.5"/><path d="M2.5 12h19"/></svg>'+(english?'RU':'EN')+'</button><button type="button" data-theme-switch></button></div>')
   setTheme(html.dataset.theme==='dark')
   header.querySelector('[data-theme-switch]').onclick=()=>{
@@ -384,6 +384,39 @@ document.addEventListener('DOMContentLoaded',()=>{
   header.querySelector('[data-language]').onclick=()=>{
     try{localStorage.setItem('1flower.lang',english?'ru':'en');location.reload()}catch{}
   }
+}
+
+function translatePage(){
+  localize(document.body)
+  new MutationObserver(changes=>{
+    for(const c of changes){
+      if(c.type==='childList')c.addedNodes.forEach(localize)
+      else if(c.type==='characterData')localize(c.target)
+      else{
+        const s=c.target.getAttribute(c.attributeName)
+        if(s&&translate(s)!==s)c.target.setAttribute(c.attributeName,translate(s))
+      }
+    }
+  }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','placeholder','alt','title']})
+}
+
+// A slow response can paint the header well before the footer or catalog.
+// The hours are the last item in the top row. Attach controls and translate
+// the incoming markup as soon as the row exists, before the next paint.
+if(initialStore){
+  const headerObserver=new MutationObserver(()=>{
+    const row=document.querySelector('.top .hours')?.parentElement
+    if(!row)return
+    headerObserver.disconnect()
+    mountPreferences(row)
+    if(english)translatePage()
+  })
+  headerObserver.observe(html,{childList:true,subtree:true})
+}
+
+document.addEventListener('DOMContentLoaded',()=>{
+  if(initialStore)return
+  mountPreferences(document.querySelector('.top .row')||document.querySelector('header .row'))
   const revoke=document.querySelector('article[lang="'+(english?'en':'ru')+'"] [data-revoke]')
   if(revoke){
     const state=revoke.nextElementSibling
@@ -407,20 +440,10 @@ document.addEventListener('DOMContentLoaded',()=>{
     showStats()
   }
   if(!english)return
-  localize(document.body)
+  translatePage()
   if(document.body.classList.contains('policy')){
     document.title=document.querySelector('article[lang=en] h1').textContent+' | 1flower.by'
     const anchor=document.getElementById(location.hash.slice(1)+'-en')
     if(anchor)requestAnimationFrame(()=>anchor.scrollIntoView())
   }
-  new MutationObserver(changes=>{
-    for(const c of changes){
-      if(c.type==='childList')c.addedNodes.forEach(localize)
-      else if(c.type==='characterData')localize(c.target)
-      else{
-        const s=c.target.getAttribute(c.attributeName)
-        if(s&&translate(s)!==s)c.target.setAttribute(c.attributeName,translate(s))
-      }
-    }
-  }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','placeholder','alt','title']})
 })

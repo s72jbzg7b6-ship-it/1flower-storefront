@@ -52,6 +52,13 @@ for file in allhtml:
  url=base+str(file.relative_to(site)).removesuffix('index.html')
  root=urljoin(url,s.base['href'])
  assert root==base and url in sitemap
+ # The first render must not depend on the catalog response or a logo font.
+ logo=s.select_one('header .logo')
+ assert logo['aria-label'].startswith('1flower.by') and logo.select_one('.wordmark svg path')
+ assert logo.select_one('.wordmark .sr').get_text()=='1flower.by'
+ assert s.select_one('head script[src*="assets/typography.js"]:not([defer]):not([async])')
+ for row in ['#actions','#bar']:
+  assert all(s.select_one(f'{row} [data-go="{key}"] svg path') for key in ['favorites','cart'])
  banner=s.select_one('.hero .banner')
  preload=s.select_one('link[rel=preload][as=image][imagesrcset]')
  if url==base:
