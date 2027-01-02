@@ -28,12 +28,15 @@ function priceLabels(settings,english,rate){
  return {ranges,currency,converted,label,estimate}
 }
 
-async function referenceRate(origin,currency){
+async function referenceRate(origin,currency,snapshot){
  if(currency!=='EUR'&&currency!=='USD')return
  try{
-   const response=await fetch(origin+'/api/'+currency.toLowerCase(),{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)})
+   const url=snapshot||origin+'/api/'+currency.toLowerCase()
+   const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-cache',signal:AbortSignal.timeout?.(8000)})
    if(!response.ok)return
    const quote=await response.json()
+   // The live API verifies the Minsk calendar day. Pages may still have yesterday's file.
+   if(snapshot&&quote.date!==new Date(Date.now()+10800000).toISOString().slice(0,10))return
    const value=currency==='EUR'?quote.bynPerEur:quote.bynPerUsd
    if(Number.isFinite(value)&&value>0)return value
  }catch{} // A missing quote must never block the catalog.
@@ -41,7 +44,7 @@ async function referenceRate(origin,currency){
 
 // A cached catalog can appear before live settings. Ignore a late quote for
 // the previous currency and update labels without replacing focused controls.
-function storefrontPrices(english,origin,onRate){
+function storefrontPrices(english,origin,onRate,snapshot){
  let display,settingsKey
  function configure(settings){
    const key=JSON.stringify(settings||{})
@@ -49,14 +52,17 @@ function storefrontPrices(english,origin,onRate){
    settingsKey=key
    const pending=display=priceLabels(settings,english)
    if(pending.currency==='BYN')return
-   referenceRate(origin,pending.currency).then(rate=>{
+   function applyRate(rate){
      if(!rate||display!==pending)return
      display=priceLabels(settings,english,rate)
      for(const el of document.querySelectorAll('.estimate[data-byn]')){
        el.textContent=display.estimate(el.dataset.byn)
      }
      onRate()
-   })
+   }
+   // The store API may be slow or blocked on mobile, even on a first visit.
+   referenceRate(origin,pending.currency).then(applyRate)
+   if(snapshot)referenceRate(origin,pending.currency,snapshot).then(applyRate)
  }
  function product(value){
    if(display.currency==='BYN')return ''
@@ -80,7 +86,7 @@ function storefrontPrices(english,origin,onRate){
      box.innerHTML=(strip?'<span></span>':'')+ranges.map(pair=>`<button type="button" data-${kind}="${pair}"></button>`).join('')
    }
    if(strip){
-     box.firstChild.textContent=converted?'≈ '+currency:'BYN'
+     box.firstChild.textContent=converted?'≈ '+currency:english?'BYN':'Цена, BYN'
      box.classList.toggle('converted',converted)
    }else{
      const hint=box.previousElementSibling

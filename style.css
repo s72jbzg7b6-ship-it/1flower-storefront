@@ -57,7 +57,9 @@ small{display:block;font-size:13px;color:var(--muted);font-weight:400;letter-spa
 #actions .ico{width:25px;height:25px}
 i[data-count],#filter i{display:inline-flex;align-items:center;justify-content:center;position:absolute;top:-7px;left:65%;font-size:10px;font-style:normal;color:white;font-weight:600;background:var(--wine);min-width:19px;height:19px;padding:0 3px;border-radius:20px;border:1.5px solid white}
 .hero{margin-top:8px;position:relative;overflow:hidden;background:#fae3e7;border-radius:26px;isolation:isolate}
-/* Keep the reserved background until each photo can paint in full. */
+/* Reserve layout while the photo, headline and button prepare their first frame. */
+.wait-for-hero .hero{visibility:hidden}
+.hero .assist[aria-busy]{cursor:progress;opacity:.65}
 .wait-for-photos :is(.hero .banner,#products .image img,#categories img):not(.photo-ready){opacity:0}
 .banner,.hero:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 49%;z-index:-2}
 .banner{left:6%;width:94%;max-width:none}.hero:after{content:'';background:linear-gradient(90deg,#fce1e4f2 0%,#fce2e6e3 34%,#fbe4e949 48%,transparent 60%);z-index:-1}
@@ -188,7 +190,7 @@ h3+.options{margin-top:14px}
 .over button{pointer-events:auto;background:white;box-shadow:0 1px 5px #41152912}
 .over .row{gap:9px}
 .product .p-scroll{display:flex}
-.full-photo{display:block;position:relative;width:var(--photo-width);height:100%;flex-shrink:0;border-radius:0;cursor:zoom-in}
+.full-photo{display:block;position:relative;width:var(--photo-width);height:100%;flex-shrink:0;border-radius:0}
 .full-photo img{width:100%;height:100%;object-fit:cover}
 .product :is(.full-photo,.suggestions) img.photo-pending{visibility:hidden}
 .full-photo img.product-preview{position:absolute;inset:0;pointer-events:none}
@@ -573,6 +575,7 @@ header::before{content:"";position:absolute;inset:auto 0 100%;height:100vh;backg
 .zoom-track img{position:absolute;top:0;left:0;width:calc(100% - var(--gap))}
 .zoom-track img:first-child{left:-100%}
 .zoom-track img:last-child{left:100%}
+.zoom-hint{display:none}
 .zoom>button{z-index:2}
 .enlarge[aria-busy=true]{cursor:progress}
 .enlarge[aria-busy=true] .round{outline:2px solid var(--wine)}
@@ -671,6 +674,7 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
 #budget{justify-content:space-between;margin:0 0 23px;gap:10px;border-bottom:1px solid var(--line);padding-bottom:12px;flex-wrap:wrap}
 .budget-list{gap:5px;font-size:14px;color:var(--muted);white-space:nowrap;max-width:100%;flex-wrap:wrap}
 .budget-list span{font-size:11px;letter-spacing:.07em;margin-right:8px}
+.budget-list span:lang(ru){color:var(--wine);font-size:min(1em,13px);font-weight:650;letter-spacing:.01em}
 .budget-list button{border:1px solid transparent;padding:8px 12px;border-radius:20px;color:var(--ink);font-weight:440}
 .budget-list button[aria-pressed=true]{color:var(--wine);background:var(--pink);border-color:var(--wine)}
 #availability-note{margin-bottom:20px;color:var(--wine);font-size:14px}
@@ -734,10 +738,11 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
  #budget{gap:6px;margin-bottom:15px;padding-bottom:8px}
  .budget-list{gap:1px;font-size:12px}
  .budget-list button{padding:8px}
- .budget-list span{display:none}
- html[lang=en] .budget-list span{display:block;letter-spacing:0;margin-right:2px}
- .budget-list.converted span{font-size:0}
- .budget-list.converted span::before{content:"≈";font-size:14px}
+ .budget-list span{letter-spacing:0;margin-right:2px}
+ @media(max-width:359px){
+  .budget-list.converted span{font-size:0}
+  .budget-list.converted span::before{content:"≈";font-size:14px}
+ }
  .faq{display:block;padding:18px 0}
  .faq h2{margin-bottom:14px}
  .faq summary{font-size:15px}
@@ -926,19 +931,39 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
 }
 
 
+/* The snap points stay fixed. The cards move out from under the active
+   photo and meet edge to edge halfway through the turn. */
+.photo-card{display:block;position:relative;width:100%;height:100%}
 .photo-strip{
- position:absolute;inset:0;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;
+ --peek:clamp(26px,7.5%,42px);--step:calc((100% - 2 * var(--peek)) * .94);
+ position:absolute;inset:0;display:flex;isolation:isolate;overflow-x:auto;overflow-y:hidden;
  scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none
 }
 .photo-strip::-webkit-scrollbar{display:none}
 .photo-strip .enlarge{
- position:relative;flex:0 0 90%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always
+ --x:calc(var(--slot) - var(--position));
+ --depth:min(1,max(var(--x),-1 * var(--x)));
+ --back:max(0,2 * var(--depth) - 1);
+ position:relative;flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;
+ pointer-events:none;cursor:pointer
 }
-.photo-strip [aria-current=false] .round{display:none}
-.photo-strip .enlarge:last-child{scroll-snap-align:end}
-.photo-strip img{display:block;object-fit:cover}
-.photo-strip .enlarge:not(:first-child) img{border-radius:14px 0 0 14px}
-.photo-strip .enlarge:not(:last-child) img{border-top-right-radius:14px;border-bottom-right-radius:14px}
+.photo-strip .enlarge+.enlarge{margin-left:calc(var(--step) - 100%)}
+.photo-strip .enlarge:first-child,.photo-strip .enlarge:last-child{scroll-snap-align:none}
+.photo-strip .photo-card{
+ position:absolute;inset:0 var(--peek);width:auto;pointer-events:auto;
+ border-radius:18px;background:var(--soft);
+ transform:translateX(calc(-24% * var(--x) * var(--back))) scale(calc(1 - .12 * var(--depth)));
+ box-shadow:0 0 0 2px var(--paper),0 4px 18px #24111b45
+}
+.photo-strip .slide-image{object-fit:cover;border-radius:inherit;opacity:calc(1 - .16 * var(--depth))}
+.photo-strip [aria-current=false]{
+ --dx:calc(var(--step) * var(--x));
+ clip-path:inset(calc(6% * var(--depth)) max(0px,4px + var(--dx)) calc(6% * var(--depth)) max(0px,4px - var(--dx)) round 16px)
+}
+.photo-strip [aria-current=false] .round,.photo-strip.sliding .round{display:none}
+.photo-strip [aria-current=true]{z-index:1;cursor:zoom-in}
+.photo-strip .enlarge:focus-visible{outline:none}
+.photo-strip .enlarge:focus-visible .photo-card{outline:2px solid var(--wine);outline-offset:-3px}
 
 /* A single native scroll area supports touch and trackpad gestures. */
 .alternatives{--shown:5;--rail-gap:10px}
@@ -1089,6 +1114,7 @@ a.chip:hover,.budget-list button:hover{border-color:var(--wine)}
  .product-main{display:grid;grid-template-columns:38% minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
  .product .p-scroll{display:contents}
  .product .full-photo{height:100%;max-height:none;aspect-ratio:auto}
+ .photo-strip .round{top:12px;bottom:auto}
  .product .product-text{overflow:auto;overscroll-behavior:contain;margin-top:58px;padding:0 14px 12px}
  .product .product-line{min-height:34px}
  .product #dialogTitle{font-size:21px}
@@ -1162,7 +1188,10 @@ header .logo.custom-logo,footer .logo.custom-logo{width:auto;max-width:clamp(110
 .buy strong:has(.estimate){display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px}
 .buy strong .estimate{margin:0}
 .estimate:not(:empty){display:inline-block;margin:0 0 0 .5em;white-space:nowrap;font-size:max(12px,.78em);font-weight:500;letter-spacing:normal;color:var(--muted)}
-@media(max-width:600px){.bag-item .estimate:not(:empty){display:block;margin:3px 0 0}}
+@media(max-width:600px){
+ .buy strong .estimate:not(:empty){flex-basis:100%;margin:0;font-size:13px;line-height:1.2}
+ .bag-item .estimate:not(:empty){display:block;margin:3px 0 0}
+}
 
 /* Keep the full button tappable even in the compact header. */
 .preferences button[data-language],.top .preferences button[data-language]{
@@ -1186,6 +1215,14 @@ html[data-theme=dark] .preferences button[data-language]{background:#ffacc6;colo
  .product .p-foot{padding:clamp(6px,1.3dvh,10px) 0 var(--purchase-space)}
  .alternatives{position:relative;margin-top:calc(14px - var(--purchase-space));padding-bottom:calc(8px + var(--safe));background:var(--paper)}
  .zoom > .round{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:46px;height:46px}
+ .zoom-hint{
+  display:flex;align-items:center;gap:6px;position:absolute;pointer-events:none;
+  top:calc(max(12px,env(safe-area-inset-top)) + 23px);left:50%;transform:translate(-50%,-50%);
+  width:max-content;max-width:calc(100% - 124px);padding:7px 12px;border-radius:22px;
+  background:#21171dcc;color:#fff;font-size:clamp(12px,3.4vw,14px);line-height:1.3;text-align:center;text-wrap:balance
+ }
+ .zoom-hint .ico{width:18px;height:18px}
+ @media(max-width:374px){.zoom-hint:lang(ru){max-width:152px}}
  .zoom .slide-controls{bottom:calc(14px + var(--safe))}
  .zoom .slide-controls .round,.panel .step button{width:44px;height:44px}
  #form .notice{padding:12px 14px;line-height:1.4}

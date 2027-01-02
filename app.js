@@ -11,58 +11,8 @@ function publicSeller(b){
  const email=b.email?`<a href="mailto:${esc(b.email)}">${esc(b.email)}</a>`:''
  return `<div class="seller custom-seller">${name?'<strong>'+esc(name)+'</strong>':''}${lines}${email}</div>`
 }
-// The scheduled snapshot aligns preloads with the selected built-in photo.
-// Both sets remain available if a store switches before the next refresh.
 const heroImage=document.querySelector('.hero .banner')
-const bannerSet=name=>[960,1200,1500,2050].map(w=>`assets/${name}-${w}.webp ${w}w`).join(', ')
-const bouquetSources=bannerSet('hero-1220'),originalSources=bannerSet('hero')
-let releaseBanner
-function renderBanner(b,asset){
- const banner=heroImage
- if(!banner)return
- releaseBanner?.()
- const mobile=matchMedia('(max-width:760px)')
- function select(src,sources,custom=false){
-   banner.classList.toggle('custom-banner',custom)
-   // Keep the backdrop deferred behind a full-screen product on mobile.
-   const prefix=banner.dataset.src?'data-':''
-   // A single-candidate srcset also avoids briefly fetching the previous
-   // desktop src in WebKit when switching to an upload or the backup.
-   for(const [name,value] of [['srcset',sources||src],['src',src]]){
-     const attr=prefix+name
-     if(banner.getAttribute(attr)!==value)banner.setAttribute(attr,value)
-   }
- }
- function original(){
-   banner.onerror=()=>{
-     banner.onerror=null
-     select(mobile.matches?'assets/hero-1200.webp':'assets/hero-2050.webp')
-   }
-   select('assets/hero-2050.webp',originalSources)
-   if(!banner.dataset.src&&banner.complete&&!banner.naturalWidth)banner.onerror?.()
- }
- function choose(){
-   const key=mobile.matches&&b?.mobileBanner||b?.banner
-   if(!key)return original()
-   if(key==='hero-1220-2050.webp'||key==='hero-1220-1200.webp'){
-     // If a CDN edge is missing the new file, retry the same photo at its source.
-     banner.onerror=()=>{
-       banner.onerror=original
-       select(asset(key))
-     }
-     select('assets/hero-1220-2050.webp',bouquetSources)
-     if(!banner.dataset.src&&banner.complete&&!banner.naturalWidth)banner.onerror()
-   }else{
-     banner.onerror=original
-     select(asset(key),null,true)
-   }
- }
- choose()
- mobile.addEventListener('change',choose)
- releaseBanner=()=>mobile.removeEventListener('change',choose)
-}
 function renderIdentity(b,asset){
- renderBanner(b,asset)
  if(!b)return
  const changed=k=>b.changed.includes(k)
  const setText=(selector,k)=>{if(changed(k)&&$(selector))$(selector).textContent=b[k]}
@@ -124,7 +74,7 @@ const prices=storefrontPrices(english,shopAPI,()=>{
  const applied=get('applied').querySelector('[data-remove="price"]')
  if(applied)applied.firstChild.data=prices.summary(filters)+' '
  if(get('price-options'))syncFilters()
-})
+},'./assets/rates.json')
 const productMoney=value=>money(value)+prices.product(value)
 const forms=(v,one,two,many)=>v+' '+(v%100>10&&v%100<15?many:v%10===1?one:v%10>1&&v%10<5?two:many)
 const items=n=>english?n+' item'+(n===1?'':'s'):forms(n,'товар','товара','товаров')
@@ -325,7 +275,18 @@ function pickupInfo(shop){
   return `<small>${esc(shop.hours)}${shop.note?' · '+esc(shop.note):''}</small> ${mapLink(shop)}`
 }
 function setPoints(points){
-  shops=points
+  // The storefront may also read a static backup. Enforce the same map
+  // destinations as the editor before using URLs or IDs in links and selectors.
+  shops=points.map(point=>{
+    let map=''
+    try{
+      const url=new URL(point.map)
+      if(url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&
+         /^(www\.)?yandex\.(by|ru|com|kz)$/.test(url.hostname)&&url.pathname.startsWith('/maps/'))map=url.href
+    }catch{}
+    const org=typeof point.org==='string'&&/^\d{1,20}$/.test(point.org)?point.org:''
+    return {...point,map,org}
+  })
   const hours=shops.length&&shops.every(p=>p.hours===shops[0].hours)?shops[0].hours:''
   const note=$('.contact-note')
   if(note)note.textContent=shops.length?tr('Адреса и часы работы','Addresses and opening hours'):''
@@ -929,7 +890,7 @@ let optedIn=false,startedMetrics=false
 function metric(event,item=0,amount=1){
   if(!optedIn)return
   const send=(event,item,amount)=>fetch(shopAPI+'/api/metric',{
-    method:'POST',headers:{'Content-Type':'text/plain'},credentials:'omit',keepalive:true,referrerPolicy:'no-referrer',
+    method:'POST',headers:{'Content-Type':'text/plain'},credentials:'omit',redirect:'error',keepalive:true,referrerPolicy:'no-referrer',
     body:JSON.stringify({event,item,amount})
   }).catch(()=>{})
   let first=!startedMetrics
@@ -1057,7 +1018,7 @@ function cover(p){
  const first=photoList(p)[0]
  return first==='photos/'+p.id+'.webp'?'thumbs/'+p.id+'.webp':first
 }
-const photoIndex=new Map()
+const photoIndex=new Map(),photoStrips=new WeakMap()
 // Keep the catalog selection in this tab without exposing search terms in shared links.
 function panelState(depth){
   return {depth,selection:{category,params:new URL(selectionURL()).search,query,limit}}
@@ -1065,32 +1026,54 @@ function panelState(depth){
 function galleryView(p,zoom=false){
   const photos=photoList(p),index=Math.min(photoIndex.get(p.id)||0,photos.length-1)
   const image=src=>`<img class="slide-image" ${src===photos[index]?'fetchpriority="high" src':'data-later'}="${src}" draggable="false" alt="${esc(p.alt||p.title+' №'+p.number)}">`
-  const enlarge=(src,i)=>`<button class="enlarge" data-photo="${i}" aria-current="${i===index}" data-go="zoom-${p.id}" aria-label="Увеличить фотографию">
-    ${image(src)}<span class="round">${icon('zoom-in')}</span></button>`
-  const neighbour=step=>`<img src="${photos[(index+step+photos.length)%photos.length]}" alt="" draggable="false" fetchpriority="low">`
-  const viewer=()=>photos.length===1?image(photos[index]):
-    `<div class="zoom-track">${neighbour(-1)}${image(photos[index])}${neighbour(1)}</div>`
-  const content=zoom?viewer():photos.length>1
-    ?`<div class="photo-strip">${photos.map(enlarge).join('')}</div>`:enlarge(photos[0],0)
+  const enlarge=(src,i)=>`<button class="enlarge" data-photo="${(i+photos.length)%photos.length}" aria-current="${i===index}" tabindex="${i===index?0:-1}" aria-label="${esc(photoAction(i,index))}">
+    <span class="photo-card">${image(src)}<span class="round">${icon('zoom-in')}</span></span></button>`
+  let content
+  if(zoom){
+    content=image(photos[index])
+    if(photos.length>1){
+      const neighbor=step=>`<img src="${photos[(index+step+photos.length)%photos.length]}" alt="" draggable="false" fetchpriority="low">`
+      content=`<div class="zoom-track">${neighbor(-1)}${content}${neighbor(1)}</div>`
+    }
+  }else{
+    if(photos.length>1){
+      const loop=[...photos.slice(-2),...photos,...photos.slice(0,2)]
+      content=`<div class="photo-strip">${loop.map((src,i)=>enlarge(src,i-2)).join('')}</div>`
+    }else content=enlarge(photos[0],0)
+  }
   const controls=photos.length>1?`<div class="slide-controls">
     <button class="round" data-slide="-1" aria-label="Предыдущее фото">${icon('chevron-left')}</button>
     <output aria-live="polite">${index+1} / ${photos.length}</output>
     <button class="round" data-slide="1" aria-label="Следующее фото">${icon('chevron-right')}</button></div>`:''
+  const hint=zoom?`<span class="zoom-hint">${icon('arrow-down')}${tr('Смахните вниз, чтобы закрыть','Swipe down to close')}</span>`:''
   return `<div class="${zoom?'zoom-gallery':'full-photo'}" data-gallery="${p.id}">
-    ${content}${controls}</div>`
+    ${content}${hint}${controls}</div>`
 }
 // Native lazy loading may request every horizontal slide immediately.
 let detailImages
 function revealImage(img){
  if(!img?.dataset.later)return
  if(img.matches('.slide-image'))img.fetchPriority='high'
- img.src=img.dataset.later
+ const src=img.dataset.later
  delete img.dataset.later
  detailImages?.unobserve(img)
+ if(!img.naturalWidth){img.src=src;return}
+ // Keep the decoded preview in place while the original is in flight.
+ const full=new Image()
+ full.fetchPriority='high'
+ full.src=src
+ img.dataset.upgrading='true'
+ full.decode().then(()=>{
+   if(img.isConnected)img.src=src
+ },()=>{/* Keep the preview if the original is unavailable. */}).finally(()=>{
+   delete img.dataset.upgrading
+   img.dispatchEvent(new Event('photo-ready'))
+ })
 }
 // A partially visible neighbouring slide only needs its preview. Keep the
 // original URL on the element until the slide becomes the selected frame.
 function previewDetail(img){
+ if(img.hasAttribute('src'))return
  const file=img.dataset.later?.match(/^photos\/(\d+-(?:side|top|detail)\.webp)$/)
  if(!file)return revealImage(img)
  detailImages?.unobserve(img)
@@ -1137,7 +1120,13 @@ function watchDetails(){
  if(!waiting.length)return
  if(!('IntersectionObserver' in window)){waiting.forEach(revealImage);return}
  const observer=detailImages=new IntersectionObserver(entries=>{
-   for(const e of entries)if(e.isIntersecting)previewDetail(e.target)
+   for(const e of entries){
+     if(!e.isIntersecting||!e.target.dataset.later)continue
+     // A turn across the seam switches to a duplicate halfway through.
+     // Give every copy the same preview before that first frame.
+     const src=e.target.dataset.later
+     for(const img of waiting)if(img.dataset.later===src)previewDetail(img)
+   }
  },{rootMargin:'140px 0px'})
  const watch=()=>{
    if(detailImages!==observer||!panel.open)return
@@ -1150,35 +1139,30 @@ function watchDetails(){
    primary.addEventListener('error',watch,{once:true})
  }
 }
-function markPhoto(strip,index){
-  revealImage(strip.children[index]?.querySelector('img'))
-  for(const item of strip.children)item.setAttribute('aria-current',String(item===strip.children[index]))
+function photoAction(i,index){
+  return translate(i===index?'Увеличить фотографию':i<index?'Предыдущее фото':'Следующее фото')
 }
-// Animate the card itself only on explicit navigation. The hidden return
-// target underneath the viewer must be at its final position immediately.
-const stripTargets=new WeakMap()
-function turnCard(strip,index){
-  const item=strip.children[index],img=item.querySelector('img')
-  stripTargets.set(strip,index)
-  const move=()=>{
-    if(!strip.isConnected||stripTargets.get(strip)!==index)return
-    strip.scrollTo({left:item.offsetLeft,behavior:motionAllowed()?'smooth':'instant'})
+// Two extra cards at each end let the first and last photos pass each other
+// with both neighbours in view. Only the real photo number reaches the counter.
+function markPhoto(strip,slot){
+  const items=strip.children,focused=strip.contains(document.activeElement)
+  for(let i=0;i<items.length;i++){
+    const item=items[i]
+    item.setAttribute('aria-current',String(i===slot))
+    item.setAttribute('aria-label',photoAction(i,slot))
+    item.tabIndex=i===slot?0:-1
+    item.inert=Math.abs(i-slot)>1
+    item.dataset.step=i-slot
   }
-  revealImage(img)
-  if(img.classList.contains('photo-pending'))img.addEventListener('photo-ready',move,{once:true})
-  else move()
+  if(focused)items[slot].focus({preventScroll:true})
 }
 function showPhoto(box,index){
-  const id=Number(box.dataset.gallery),photos=photoList(byId.get(id))
+  const id=Number(box.dataset.gallery),count=photoList(byId.get(id)).length
   photoIndex.set(id,index)
   for(const view of panel.querySelectorAll('[data-gallery]')){
     const strip=view.querySelector('.photo-strip')
-    if(strip){
-      stripTargets.delete(strip)
-      markPhoto(strip,index)
-      strip.scrollLeft=strip.children[index].offsetLeft
-    }
-    view.querySelector('output').textContent=(index+1)+' / '+photos.length
+    if(strip&&view!==box)photoStrips.get(strip)?.select(index+2)
+    view.querySelector('output').textContent=(index+1)+' / '+count
   }
 }
 // The enlarged viewer owns one three-image strip. Keep the current frame
@@ -1287,27 +1271,92 @@ function slide(delta){
   if(viewer)return viewer.move(delta)
   const box=panel.querySelector('[data-gallery]')
   if(!box)return
-  const id=Number(box.dataset.gallery),count=photoList(byId.get(id)).length
+  const id=Number(box.dataset.gallery),photos=photoList(byId.get(id)),count=photos.length
+  if(count<2)return
   const strip=box.querySelector('.photo-strip')
-  if(strip)turnCard(strip,((stripTargets.get(strip)??photoIndex.get(id)??0)+delta+count)%count)
+  if(strip)return photoStrips.get(strip)?.move(delta)
 }
 function bindPhotoStrip(box){
   const strip=box.querySelector('.photo-strip')
   if(!strip)return
-  const id=Number(box.dataset.gallery),items=strip.children
-  for(const event of ['pointerdown','wheel','scrollend'])strip.addEventListener(event,()=>stripTargets.delete(strip),{passive:true})
-  strip.addEventListener('pointerdown',()=>{
-    const i=photoIndex.get(id)||0
-    for(const n of [i-1,i+1])revealImage(items[n]?.querySelector('img'))
+  const id=Number(box.dataset.gallery),items=strip.children,count=items.length-4
+  let slot,progress,target,frame,timer
+  for(let i=0;i<items.length;i++)items[i].style.setProperty('--slot',i)
+  const paint=(position,travel=position)=>{
+    progress=travel
+    const next=Math.round(position)
+    strip.style.setProperty('--position',position)
+    strip.classList.toggle('sliding',Math.abs(next-position)>.025)
+    if(next===slot)return
+    slot=next
+    markPhoto(strip,slot)
+    revealImage(items[slot].querySelector('img'))
+    const index=Number(items[slot].dataset.photo)
+    if(index!==photoIndex.get(id))showPhoto(box,index)
+  }
+  const width=()=>(strip.scrollWidth-strip.clientWidth)/(items.length-1)
+  // Keep the nearest whole slot in the original album, even mid-animation.
+  const wrap=x=>x-count*Math.floor((x-1.5)/count)
+  const stop=()=>{
+    clearTimeout(timer)
+    cancelAnimationFrame(frame)
+    frame=null
+    strip.style.scrollSnapType=''
+  }
+  const select=i=>{
+    stop()
+    // WebKit can stop at an intermediate snap point on a long jump.
+    strip.style.scrollSnapType='none'
+    strip.scrollLeft=items[i].offsetLeft
+    paint(i)
+    strip.style.scrollSnapType=''
+  }
+  const move=delta=>{
+    // Retarget from the current frame, so quick presses also count across the seam.
+    const from=progress
+    target=(frame?target:slot)+delta
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches)return select(wrap(target))
+    clearTimeout(timer)
+    cancelAnimationFrame(frame)
+    strip.style.scrollSnapType='none'
+    const step=width(),start=performance.now()
+    const turn=now=>{
+      if(!strip.isConnected)return
+      const t=Math.max(0,Math.min(1,(now-start)/420))
+      if(t===1)return select(wrap(target))
+      const x=from+(target-from)*t*t*(3-2*t)
+      const visible=wrap(x)
+      strip.scrollLeft=visible*step
+      paint(visible,x)
+      frame=requestAnimationFrame(turn)
+    }
+    frame=requestAnimationFrame(turn)
+  }
+  photoStrips.set(strip,{select,move})
+  for(const event of ['pointerdown','wheel'])strip.addEventListener(event,()=>{
+    if(frame)stop()
   },{passive:true})
-  strip.scrollLeft=items[photoIndex.get(id)||0].offsetLeft
   strip.addEventListener('scroll',()=>{
-    const index=Math.max(0,Math.min(items.length-1,Math.round(strip.scrollLeft/items[1].offsetLeft)))
-    if(index===photoIndex.get(id))return
-    photoIndex.set(id,index)
-    markPhoto(strip,index)
-    box.querySelector('output').textContent=(index+1)+' / '+items.length
+    if(frame||slot===undefined||!strip.isConnected)return
+    const step=width()
+    if(!step)return
+    paint(Math.max(0,Math.min(items.length-1,strip.scrollLeft/step)))
+    clearTimeout(timer)
+    if(wrap(slot)!==slot&&Math.abs(slot-progress)<.01){
+      timer=setTimeout(()=>{if(strip.isConnected)select(wrap(slot))},80)
+    }
   },{passive:true})
+  // With deferred styles WebKit can render the dialog before the strip has a width.
+  const initial=Math.min(photoIndex.get(id)||0,count-1)+2
+  if(items[1].offsetLeft!==items[0].offsetLeft)select(initial)
+  else{
+    const observer=new ResizeObserver(()=>{
+      if(strip.isConnected&&items[1].offsetLeft===items[0].offsetLeft)return
+      observer.disconnect()
+      if(strip.isConnected)select(initial)
+    })
+    observer.observe(strip)
+  }
 }
 const mobileSheet=()=>!current.startsWith('zoom-')&&matchMedia('(max-width:760px)').matches
 const motionAllowed=()=>matchMedia('(prefers-reduced-motion:no-preference)').matches
@@ -1603,7 +1652,7 @@ function disablePostcards(){
   if(warn){warn.textContent=postcardNotice();warn.hidden=false}
 }
 async function loadPostcards(){
-  const response=await fetch(shopAPI+'/api/postcards',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)})
+  const response=await fetch(shopAPI+'/api/postcards',{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)})
   if(!response.ok)throw Error()
   return response.json()
 }
@@ -1893,6 +1942,10 @@ function photoTransition(){
   // Forward may restore a viewer that was still settling a horizontal turn.
   if(opening&&zoom&&!zoom.getAnimations().some(a=>a.id==='photo-zoom'))return true
   if(opening&&!zoom){
+    // Enter or history navigation can interrupt a turn without pointerdown.
+    // Stop the strip on the same logical photo the viewer is about to open.
+    const strip=gallery.querySelector('.photo-strip')
+    if(strip)photoStrips.get(strip)?.select((photoIndex.get(+gallery.dataset.gallery)||0)+2)
     panel.insertAdjacentHTML('afterbegin',renderPanel())
     zoom=panel.firstElementChild
     zoom.querySelector('h2').remove()
@@ -1951,7 +2004,7 @@ function photoTransition(){
     {transform:`translate(${dx}px,${dy}px) scale(${scale})`,clipPath:`inset(${y}px ${x}px round ${radii})`},
     {transform:'translate(0,'+drag+'px) scale(1)',clipPath:'inset(0px 0px round 0px)'}
   ],options)
-  for(const control of zoom.querySelectorAll(':scope > button,.slide-controls'))
+  for(const control of zoom.querySelectorAll(':scope > button,.slide-controls,.zoom-hint'))
     control.animate([{opacity:0},{offset:.65,opacity:0},{opacity:1}],options)
   background.onfinish=finish
   return true
@@ -2088,14 +2141,15 @@ function openPanel(key){
     const img=active?.querySelector('.slide-image')
     // A cold tap can land on the square cover before its original arrives.
     // Keep that cover visible until we can measure the actual zoom crop.
-    if(img?.classList.contains('photo-pending')||img?.getAnimations().some(a=>a.id==='photo-cover')){
+    const pending=img?.classList.contains('photo-pending')||img?.dataset.upgrading
+    if(pending||img?.getAnimations().some(a=>a.id==='photo-cover')){
       if(active.hasAttribute('aria-busy'))return
       active.setAttribute('aria-busy','true')
       const retry=()=>{
         active.removeAttribute('aria-busy')
         if(!panel.inert&&active.isConnected&&active.matches('[aria-current=true]')&&current==='product-'+key.slice(5))openPanel(key)
       }
-      if(img.classList.contains('photo-pending'))img.addEventListener('photo-ready',()=>requestAnimationFrame(retry),{once:true})
+      if(pending)img.addEventListener('photo-ready',()=>requestAnimationFrame(retry),{once:true})
       else Promise.allSettled(img.getAnimations().map(a=>a.finished)).then(retry)
       return
     }
@@ -2160,12 +2214,11 @@ function click(e){
   if(!el||el.disabled||(el.type==='submit'&&el.form)||e.ctrlKey||e.metaKey||e.shiftKey)return
   e.preventDefault()
   const d=el.dataset
-  if(el.closest('.photo-strip')){
+  if('photo' in d){
     const box=el.closest('[data-gallery]')
-    if(+d.photo!==(photoIndex.get(+box.dataset.gallery)||0)){
-      turnCard(el.closest('.photo-strip'),+d.photo)
-      return
-    }
+    if(el.getAttribute('aria-current')==='true')openPanel('zoom-'+box.dataset.gallery)
+    else slide(Number(d.step))
+    return
   }
   if(d.slide)slide(Number(d.slide))
   else if(d.widget==='instagram')setInstagram(!instagramActive)
@@ -2253,7 +2306,7 @@ async function finish(e){
   submit.textContent=english?'Sending…':'Отправляем…'
   const summary={sum:snapshot.total/100,count:items(qty()),payment:payMethods[snapshot.payment],recipient:method==='pickup'?'Самовывоз':method==='surprise'?'Сюрприз для получателя':'Доставка мне'}
   try{
-    const response=await fetch(shopAPI+'/api/test-orders',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain'},body:JSON.stringify({...snapshot,key:attempt.key}),signal:AbortSignal.timeout(15000)})
+    const response=await fetch(shopAPI+'/api/test-orders',{method:'POST',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain'},body:JSON.stringify({...snapshot,key:attempt.key}),signal:AbortSignal.timeout(15000)})
     if(response.status===412&&(await response.json().catch(()=>({}))).code==='postcards_disabled')throw Error('postcards_disabled')
     if(!response.ok)throw Error(String(response.status))
     const result=await response.json()
@@ -2337,9 +2390,12 @@ function installCatalog(data,names,view){
   return bagChanged
 }
 // Share the background request with checkout. Retry on demand after a failed request.
-function checkCatalog(request){
+function checkCatalog(request,fallback){
   catalogCheck=request.then(async view=>{
-    if(!view)return
+    if(!view){
+      if(fallback&&!releaseBanner)renderBanner(fallback.branding)
+      return
+    }
     const [data,names]=await initialStore
     const checkout=panel.querySelector('[data-go="checkout"][aria-busy="true"]')
     refreshCatalog(data,names,view)
@@ -2368,7 +2424,7 @@ async function beginCheckout(button){
   }
 }
 function refreshCatalog(data,names,view){
-  renderBanner(view.branding,key=>shopAPI+'/api/design/'+key)
+  renderBanner(view.branding)
   const before=total()
   backupCatalog=false
   let changed
@@ -2533,15 +2589,27 @@ if(matchMedia("(min-width:761px)").matches)restoreBanner()
 if(matchMedia('(max-width:760px)').matches&&typeof warmProductPhoto==='function')warmProductPhoto()
 initialStore.then(([data,names,{view,live}])=>{
   backupCatalog=!!live
+  // The snapshot can seed the grid while live settings are still in flight.
+  // Only use its photo if the live request actually fails.
+  if(!live&&!releaseBanner)renderBanner(view.branding)
   start(data,names,view)
+  document.removeEventListener('click',queueFinder)
+  const finder=$('.hero .assist[aria-busy]')
+  if(finder){
+    finder.removeAttribute('aria-busy')
+    if(!panel.open&&!category)finder.click()
+  }
   if(live){
-    checkCatalog(live)
+    checkCatalog(live,view)
     window.addEventListener('online',()=>{
       if(backupCatalog&&!catalogCheck)checkCatalog(readShowcase(shopAPI+'/api/showcase'))
     })
   }
 }).catch(err=>{
   console.error(err)
+  document.removeEventListener('click',queueFinder)
+  $('.hero .assist')?.removeAttribute('aria-busy')
+  if(heroImage&&!releaseBanner)watchBanner(heroImage)
   get('products').innerHTML='<div class="empty"><p>Не удалось загрузить каталог.</p><p><a href="#" id="reload-catalog">Повторить загрузку</a></p></div>'
   get('reload-catalog').onclick=e=>{e.preventDefault();location.reload()}
 })

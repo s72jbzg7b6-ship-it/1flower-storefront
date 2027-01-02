@@ -8,6 +8,7 @@ on:
     # Also refresh on releases if GitHub delays a scheduled run.
     paths-ignore:
       - 'assets/showcase.json'
+      - 'assets/rates.json'
       - 'assets/ratings.json'
 
 permissions:
@@ -30,6 +31,7 @@ jobs:
           sparse-checkout: |
             .github/scripts
             assets/showcase.json
+            assets/rates.json
             assets/catalog-core.json
             /index.html
             /catalog/*/index.html
@@ -46,7 +48,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git add -- assets/showcase.json
+          git add -- assets/showcase.json assets/rates.json
           git add -- index.html catalog/*/index.html products/*/index.html
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"

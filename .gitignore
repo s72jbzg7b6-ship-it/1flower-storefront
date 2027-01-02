@@ -1,0 +1,14 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+.local/
+__pycache__/
+access.txt
+*.sqlite*
+*.db
+*.bak
+*.pem
+*.key
+*.p12
+*.pfx

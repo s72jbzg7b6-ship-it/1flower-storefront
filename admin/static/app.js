@@ -39,12 +39,14 @@ function notify(msg,bad=false,undo=0){
   timer=setTimeout(()=>toast.hidden=true,undo?8000:4300)
 }
 function error(e){
+  if(e.name==='AbortError')return;
   const msg=e.message||String(e);
   if(modal.open&&modal.querySelector(".err")) modal.querySelector('.err').textContent=msg;
   else if($('#loginError')) $('#loginError').textContent=msg;
   else notify(msg,true)
 }
 async function api(action,data){
+  const {signal}=panelSession;
   const settings={headers:{},cache:'no-store'};
   if(data!==undefined){
     settings.method='POST';settings.headers['X-Flower-Request']='catalog';
@@ -52,22 +54,61 @@ async function api(action,data){
     else{settings.body=JSON.stringify(data);settings.headers['Content-Type']='application/json'}
   }
   let r;
-  try{r=await panelRequest('/api/'+action,settings)}catch{throw Error('Нет соединения с тестовой панелью. Проверьте соединение.')}
+  try{r=await panelRequest('/api/'+action,settings)}catch{signal.throwIfAborted();throw Error('Нет соединения с тестовой панелью. Проверьте соединение.')}
   const obj=await r.json().catch(()=>({error:'Не удалось обработать запрос. Проверьте данные.'}));
-  if(r.status===401){signin();throw Error('')}
+  signal.throwIfAborted();
+  if(r.status===401){signin();signal.throwIfAborted()}
   if(!r.ok)throw Error(obj.error);
   return obj
 }
-let expires
+let expires,expiresAt=0
+// Only the first-party version shares a cookie between tabs. The flag never
+// contains credentials and prevents automatic re-entry after an offline logout.
+const logoutKey='1flower.panel.logout'
+if(!remotePanel)window.addEventListener('storage',e=>{
+ if(e.key===logoutKey&&e.newValue)signin()
+})
+async function logout(){
+ const request=panelRequest('/api/lock',{method:'POST',keepalive:true,signal:AbortSignal.timeout(10000),
+   headers:{'X-Flower-Request':'catalog','Content-Type':'application/json'},body:'{}'})
+ if(!remotePanel)try{localStorage.setItem(logoutKey,String(Date.now()))}catch{}
+ signin()
+ const form=$('#ownerForm'),button=form.querySelector('button')
+ button.disabled=true
+ try{
+   const response=await request
+   if(!response.ok||!(await response.json()).ok)throw Error()
+   if(!remotePanel)try{localStorage.removeItem(logoutKey)}catch{}
+   location.replace('./')
+ }catch{
+   if(!form.isConnected)return
+   button.disabled=false
+   const warning=$('#loginError')
+   warning.textContent='Панель закрыта. Сервер не подтвердил выход.'
+   if(remotePanel){
+     warning.append(' Ключ удалён из вкладки. Серверный сеанс истечёт в течение часа.')
+     return
+   }
+   const retry=document.createElement('button')
+   retry.type='button';retry.textContent='Повторить выход'
+   retry.onclick=()=>{if(!button.disabled)logout()}
+   warning.append(retry)
+   window.addEventListener('online',()=>{
+     if(form.isConnected&&!button.disabled&&localStorage.getItem(logoutKey))logout()
+   },{once:true,signal:panelSession.signal})
+ }
+}
 function signin(){
+ panelSession.abort();panelSession=new AbortController()
  tabSession='';team=null;selectedShop='';boardOrders=[];
- clearTimeout(expires)
+ clearTimeout(expires);expiresAt=0
+ clearTimeout(receiptPolling);shownReceipts.clear()
  document.title=projectId?'Вход в проект':'Вход в панель · 1flower.by'
  document.body.classList.remove('navopen')
  db=byId=terms=editor=null
  result=[];part=[];chosen.clear();dirty=false
  here='items';tab='all';page=1;filters=emptyFilter();historyProduct='';historyOffset=0
- toast.hidden=true
+ toast.hidden=true;toast.replaceChildren()
  pop.replaceChildren()
  modal.replaceChildren()
  if(modal.open)modal.close()
@@ -85,7 +126,7 @@ function signin(){
  const form=$('#ownerForm')
  form.onsubmit=async e=>{
    e.preventDefault()
-   const submit=form.querySelector('button')
+   const submit=form.querySelector('button[type=submit]')
    if(submit.disabled)return
    submit.disabled=true
    $('#loginError').textContent=''
@@ -94,10 +135,11 @@ function signin(){
      if(remotePanel){
        if(!result.session)throw Error('Не удалось открыть сеанс. Повторите вход.');
        tabSession=result.session
-     }
+     }else try{localStorage.removeItem(logoutKey)}catch{}
      form.reset()
      await refresh()
    }catch(e){
+     if(!form.isConnected)return
      if($('#loginError'))$('#loginError').textContent=e.message||'Не удалось сохранить вход. Проверьте, разрешены ли cookie для панели.'
      form.elements.password.value=''
      form.elements.password.focus()
@@ -105,6 +147,7 @@ function signin(){
  }
 }
 async function refresh(){
+  const started=Date.now();
   const snapshot=await api('state?compact=1');
   for(const p of snapshot.products){
     if(p.descriptionFromMeta){p.description=p.details.meta;delete p.descriptionFromMeta}
@@ -115,7 +158,9 @@ async function refresh(){
   selectedShop=db.user.admin?(db.shops[selectedShop]?selectedShop:''):db.user.shop||'';
   if(!db.shops[filters.shop]||selectedShop)filters.shop='';
   clearTimeout(expires)
-  expires=setTimeout(signin,Math.max(1000,db.ttl))
+  expiresAt=started+db.ttl
+  if(Date.now()>=expiresAt)return signin()
+  expires=setTimeout(signin,expiresAt-Date.now())
 
   byId=new Map(db.products.map(p=>[p.id,p]));
   terms=new Map(db.terms.map(t=>[t.id,t]));
@@ -1808,7 +1853,7 @@ async function act(button){
   if(a==='contact')return myContact();
   if(a==='profile')return popup(button,btn('contact','Мой Telegram','circle-user-round')+(db.user.admin?btn('page:config','Настройки','settings'):'')+btn('refresh','Обновить данные','rotate-ccw')+btn('logout','Выйти','log-out'));
   if(a==='refresh')return refresh();
-  if(a==='logout'){await api('lock',{});location.replace('./');return}
+  if(a==='logout')return logout()
   if(a==='tab'){tab=k;page=1;chosen.clear();return catalog()}
   if(a==='filters')return filterPanel();
   if(a==='reset'){if(modal.open)closeModal();filters=emptyFilter();tab='all';page=1;chosen.clear();return catalog()}
@@ -1919,6 +1964,9 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('resize',()=>pop.hidden=true);
 window.addEventListener('scroll',()=>pop.hidden=true);
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&expiresAt&&Date.now()>=expiresAt)signin()
+})
 async function start(){
   if(remotePanel){
     if(window.top!==window.self){
@@ -1927,6 +1975,7 @@ async function start(){
     }
     return signin()
   }
+  try{if(localStorage.getItem(logoutKey))return logout()}catch{}
   await refresh()
 }
 start().catch(e=>{if(e.message)error(e)});
@@ -2215,8 +2264,7 @@ async function documentEditor(kind){
  preview.onclick=run(async()=>{
    if(!review.hidden)return write();
    const result=await api(route,{...payload('preview',form),lang});
-   review.innerHTML=result.html;
-   for(const img of review.querySelectorAll('img'))img.remove();
+   review.replaceChildren(legalContent(result.html,true));
    writing.hidden=true;review.hidden=false;preview.textContent='Редактировать';
    form.querySelector('.modalbody').scrollTop=0
  });

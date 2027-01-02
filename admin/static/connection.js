@@ -6,25 +6,27 @@ const projectId=requestedProject===null?'':/^[a-f0-9]{32}$/.test(requestedProjec
 const projectPath=path=>projectId?path+(path.includes('?')?'&':'?')+'project='+projectId:path;
 const panelHome=id=>location.origin+location.pathname+(id?'?project='+id:'');
 let tabSession='';
+let panelSession=new AbortController();
 function panelRequest(path,settings={}){
   if(!/^\/(?:api|media)\//.test(path))throw Error('Некорректный адрес.');
   path=projectPath(path);
-  if(!remotePanel)return fetch(path,settings);
   const headers=new Headers(settings.headers);
-  if(tabSession)headers.set('X-Flower-Session',tabSession);
-  return fetch(remotePanel+path,{...settings,headers,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})
+  if(remotePanel&&tabSession)headers.set('X-Flower-Session',tabSession);
+  return fetch(remotePanel+path,{signal:panelSession.signal,...settings,headers,cache:'no-store',
+    credentials:remotePanel?'omit':'same-origin',redirect:'error',referrerPolicy:'no-referrer'})
 }
 function picture(key,mode='thumb'){
   const path='/media/'+mode+'/'+key;
   return remotePanel||projectId?'data-media="'+path+'"':'src="'+path+'"'
 }
 async function panelFile(path){
-  const session=tabSession;
+  const session=panelSession;
   const response=await panelRequest(path);
-  if(response.status===401&&session===tabSession&&db)signin();
+  if(response.status===401&&session===panelSession&&db)signin();
+  session.signal.throwIfAborted();
   if(!response.ok)throw Error('Не удалось получить файл. Проверьте подключение и вход в панель.');
   const blob=await response.blob();
-  if(session!==tabSession)throw Error('Сеанс завершён.');
+  session.signal.throwIfAborted();
   return blob
 }
 async function savePanelFile(path,name){

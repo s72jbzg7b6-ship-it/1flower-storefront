@@ -2,6 +2,99 @@
 const english=(()=>{try{return localStorage.getItem('1flower.lang')==='en'}catch{return false}})()
 // Start both independent requests while the browser parses the storefront.
 const shopAPI=location.hostname==='127.0.0.1'?location.origin:'https://oneflower-catalog-studio.daringlily3.chatgpt.site'
+// The scheduled snapshot aligns preloads with the selected built-in photo.
+// Both sets remain available if a store switches before the next refresh.
+const bannerSet=name=>[960,1200,1500,2050].map(w=>`assets/${name}-${w}.webp ${w}w`).join(', ')
+const bouquetSources=bannerSet('hero-1220'),originalSources=bannerSet('hero')
+let releaseBanner
+function watchBanner(banner){
+ // currentSrc can still refer to the previous photo while the new one loads.
+ const sources=banner.dataset.srcset||banner.srcset||banner.src
+ const urls=sources.split(', ').map(item=>new URL(item.split(' ')[0],document.baseURI).href)
+ const ready=()=>banner.complete&&banner.naturalWidth>0&&urls.includes(banner.currentSrc)
+ async function reveal(){
+   if(!ready())return
+   // Loading may finish before the browser has pixels ready to paint.
+   try{await banner.decode()}catch{}
+   if(banner.onload!==reveal||!ready())return
+   banner.classList.add('photo-ready')
+   showHero()
+ }
+ banner.onload=reveal
+ if(!ready())banner.classList.remove('photo-ready')
+ else reveal() // The matching preload may have finished before the catalog.
+}
+function renderBanner(b){
+ const banner=document.querySelector('.hero .banner')
+ if(!banner)return
+ releaseBanner?.()
+ const asset=key=>shopAPI+'/api/design/'+key
+ const mobile=matchMedia('(max-width:760px)')
+ function select(src,sources,custom=false){
+   banner.classList.toggle('custom-banner',custom)
+   // Keep the backdrop deferred behind a full-screen product on mobile.
+   const prefix=banner.dataset.src?'data-':''
+   // A single-candidate srcset also avoids briefly fetching the previous
+   // desktop src in WebKit when switching to an upload or the backup.
+   for(const [name,value] of [['srcset',sources||src],['src',src]]){
+     const attr=prefix+name
+     if(banner.getAttribute(attr)!==value)banner.setAttribute(attr,value)
+   }
+   watchBanner(banner)
+ }
+ function original(){
+   banner.onerror=()=>{
+     banner.onerror=showHero
+     select(mobile.matches?'assets/hero-1200.webp':'assets/hero-2050.webp')
+     if(!banner.dataset.src&&banner.complete&&!banner.naturalWidth)showHero()
+   }
+   select('assets/hero-2050.webp',originalSources)
+   if(!banner.dataset.src&&banner.complete&&!banner.naturalWidth)banner.onerror?.()
+ }
+ function choose(){
+   const key=mobile.matches&&b?.mobileBanner||b?.banner
+   if(!key)return original()
+   if(key==='hero-1220-2050.webp'||key==='hero-1220-1200.webp'){
+     // If a CDN edge is missing the new file, retry the same photo at its source.
+     banner.onerror=()=>{
+       banner.onerror=original
+       select(asset(key))
+     }
+     select('assets/hero-1220-2050.webp',bouquetSources)
+     if(!banner.dataset.src&&banner.complete&&!banner.naturalWidth)banner.onerror()
+   }else{
+     banner.onerror=original
+     select(asset(key),null,true)
+   }
+ }
+ choose()
+ mobile.addEventListener('change',choose)
+ releaseBanner=()=>mobile.removeEventListener('change',choose)
+}
+// Only use public image keys, never URLs or text from a header. With an
+// older server or edited copy, app.js selects the hero from the full response.
+function startBanner(headers){
+ const hint=headers.get('X-Flower-Banner')
+ if(!hint)return
+ let keys
+ try{keys=JSON.parse(hint)}catch{return}
+ if(!Array.isArray(keys)||keys.length!==2||!keys.every(k=>k===null||
+   typeof k==='string'&&/^(?:hero-1220-(?:1200|2050)\.webp|[0-9a-f]{64}\.(?:jpg|webp|png))$/.test(k)))return
+ const [banner,mobileBanner]=keys
+ function start(){
+   if(!releaseBanner)renderBanner({banner,mobileBanner})
+ }
+ // HTML can arrive in chunks. Wait for the end of the hero, not the
+ // deferred scripts or the rest of the document.
+ if(document.getElementById('catalog'))return start()
+ const observer=new MutationObserver(()=>{
+   if(!document.getElementById('catalog'))return
+   observer.disconnect()
+   start()
+ })
+ observer.observe(document.documentElement,{childList:true,subtree:true})
+}
+
 // Keep timeouts active through body consumption. A stalled static file
 // should not block fallback to the full catalog or the retry action.
 async function readJSON(url,options={},controller=new AbortController(),onHeaders,timeout=6000){
@@ -9,7 +102,7 @@ async function readJSON(url,options={},controller=new AbortController(),onHeader
  try{
    const r=await fetch(url,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',...options,signal:controller.signal})
    if(!r.ok)throw Error('HTTP '+r.status)
-   onHeaders?.()
+   onHeaders?.(r.headers)
    return await r.json()
  }finally{clearTimeout(timer)}
 }
@@ -56,7 +149,10 @@ async function readShowcase(url,controller,onHeaders){
 async function loadShowcase(){
  // Give fast live responses priority. A slow API must not hold up browsing.
  let receiving=false
- const live=readShowcase(shopAPI+'/api/showcase',undefined,()=>{receiving=true}).catch(error=>{
+ const live=readShowcase(shopAPI+'/api/showcase',undefined,headers=>{
+   receiving=true
+   startBanner(headers)
+ }).catch(error=>{
    console.warn('Live catalog unavailable',error)
    return null
  })
@@ -442,16 +538,32 @@ function translatePage(){
   }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','placeholder','alt','title']})
 }
 
+let heroTimeout
+function showHero(){
+  clearTimeout(heroTimeout)
+  html.classList.remove('wait-for-hero')
+}
+
+// A fast banner may be interactive before the data for the finder arrives.
+function queueFinder(event){
+  event.target.closest('.hero [data-go="finder"]')?.setAttribute('aria-busy','true')
+}
+
 // Some browsers paint a partial WebP as it arrives. Observe load before
 // parsing any images, including ones already in the preload cache.
 if(initialStore){
   document.addEventListener('load',event=>{
     const img=event.target
-    if(img instanceof HTMLImageElement && img.matches('.hero .banner,#products .image img,#categories img')){
+    // The preloaded banner may belong to a previous design. renderBanner
+    // reveals it only after confirming the store's selection.
+    if(img instanceof HTMLImageElement && img.matches('#products .image img,#categories img')){
       img.classList.add('photo-ready')
     }
   },true)
-  html.classList.add('wait-for-photos')
+  html.classList.add('wait-for-photos','wait-for-hero')
+  document.addEventListener('click',queueFinder)
+  // Keep the text and finder accessible even if the image host stalls.
+  heroTimeout=setTimeout(showHero,8000)
 }
 
 // A slow response can paint the header well before the footer or catalog.

@@ -29,14 +29,14 @@
     }
   }
   async function load(){
-    const r=await fetch(origin+'/api/public-legal/'+kind,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)})
+    const r=await fetch(origin+'/api/public-legal/'+kind,{credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)})
     if(!r.ok)throw Error()
     const {content,logo}=await r.json()
-    if(logo)document.querySelector('.logo img').src=origin+'/api/design/'+logo
+    if(typeof logo==='string'&&/^[a-f0-9]{64}\.(?:webp|jpg|png)$/.test(logo))document.querySelector('.logo img').src=origin+'/api/design/'+logo
     const doc=content[lang]
     // The server formats the escaped text. Move the original controls together
     // so the consent preferences and their event handlers stay on this origin.
-    page.innerHTML=doc.html
+    page.replaceChildren(legalContent(doc.html))
     if(kind==='offer')showPaymentGuide()
     document.title=doc.title+' | 1flower.by'
     const controls=page.parentNode.querySelector('[data-controls]')
