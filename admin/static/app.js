@@ -126,11 +126,14 @@ async function refresh(){
   const linked=location.hash.match(/^#photo\/([a-f0-9]{64}\.(?:jpg|png|webp))$/);
   if(linked||location.hash==='#photos')here='photos';
   if(location.hash==='#postcards'&&db.user.admin)here='postcards';
+  const openMaps=location.hash==='#yandex-maps'&&db.user.admin;
+  if(openMaps)history.replaceState(null,'',location.pathname+location.search);
   const openPrices=location.hash==='#pricing'&&db.user.admin&&db.project.template!=='basic';
   if(openPrices){here='config';history.replaceState(null,'',location.pathname+location.search)}
   if(location.hash==='#trash'&&db.user.admin)here='trash';
   if(location.hash==='#review')here='review';
   await render();
+  if(openMaps&&db)mapsExport();
   if(openPrices&&db)await pricingEditor();
   if(linked&&db&&can('catalog'))showOriginal(linked[1])
 }
@@ -1367,6 +1370,92 @@ async function pricingEditor(){
  form.addEventListener('input',update);
  reset(pricing.bounds)
 }
+function mapsExport(){
+  if(projectId&&!db.project.published){
+    return dialog('Яндекс Карты','<p>Сначала откройте витрину в настройках проекта. Для загрузки Яндексу нужен публичный доступ к каталогу и фотографиям.</p>','',null,{cancel:'Закрыть'})
+  }
+  dialog('Яндекс Карты',`<div class="stack maps-export">
+    <fieldset><legend>Какие товары выгружать</legend>
+      <label><input type="radio" name="scope" value="all" checked>Весь каталог</label>
+      <label><input type="radio" name="scope" value="today">Только в наличии</label>
+    </fieldset>
+    <div id="maps-shop" hidden>${field('Магазин',select('shop',{'':'Все магазины',...db.shops},selectedShop))}</div>
+    <div class="maps-info">
+      <strong id="maps-count" role="status"></strong>
+      <p id="maps-rule"></p>
+    </div>
+    ${projectId?'':'<label class="maps-links"><input type="checkbox" name="links">Ссылки на тестовую витрину GitHub</label>'}
+    <div class="maps-feed">
+      ${field('Постоянная ссылка на YML-фид',input('feed','','readonly spellcheck="false"'))}
+      <div>${btn('maps-copy','Скопировать ссылку','copy','primary','disabled')}${btn('maps-save','Скачать YML','download','','disabled')}</div>
+    </div>
+    <p>В <a href="https://business.yandex.ru/" target="_blank" rel="noopener noreferrer">Яндекс Бизнесе</a> откройте «О компании» → «Товары и услуги». В поле «Источник» выберите «YML-фид» и вставьте ссылку.</p>
+    <p class="hint">Каталог по ссылке обновляется автоматически. Для другого режима замените ссылку в Яндексе. При загрузке файла прежний прайс-лист удаляется.</p>
+  </div>`,'',null,{cancel:'Закрыть'});
+  const form=modal.querySelector('form'),{scope,shop,feed,links}=form.elements;
+  const count=$('#maps-count'),rule=$('#maps-rule'),shopBox=$('#maps-shop');
+  const copy=form.querySelector('[data-act=maps-copy]'),save=form.querySelector('[data-act=maps-save]');
+  const err=form.querySelector('.err'),copyLabel=copy.innerHTML;
+  const plurals=new Intl.PluralRules('ru');
+  const quantity=(n,one,few,many)=>n+' '+({one,few,many})[plurals.select(n)];
+  let pending;
+  feed.onclick=()=>feed.select();
+  async function preview(){
+    pending?.abort();
+    const controller=pending=new AbortController();
+    const today=scope.value==='today';
+    shopBox.hidden=!today||!db.points.length;
+    const url=new URL(projectPath('/api/yandex-maps.yml'),remotePanel||location.origin);
+    if(today){
+      url.searchParams.set('stock','today');
+      if(shop.value)url.searchParams.set('shop',shop.value)
+    }
+    if(links?.checked)url.searchParams.set('links','1');
+    rule.textContent=today?'Только со статусом «Сегодня» '+(shop.value?'в выбранном магазине.':'хотя бы в одном магазине.'):
+      'Все товары с витрины передаются как «В наличии». Остатки в магазинах не меняются.';
+    copy.disabled=save.disabled=true;
+    copy.innerHTML=copyLabel;
+    err.textContent=feed.value='';
+    count.textContent='Проверяем выгрузку…';
+    try{
+      const response=await fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+      if(!response.ok)throw Error((await response.json()).error);
+      const file=await response.blob();
+      const doc=new DOMParser().parseFromString(await file.text(),'application/xml');
+      if(controller.signal.aborted||!form.isConnected)return;
+      if(!doc.querySelector('yml_catalog > shop > offers')||doc.querySelector('parsererror'))throw Error();
+      const total=doc.querySelectorAll('offer').length;
+      if(!total){
+        count.textContent='Нет товаров для выгрузки';
+        rule.textContent=today?'Поставьте отметку «Сегодня» в карточках товаров или выберите весь каталог.':'Проверьте видимость товаров, фотографии и цены.';
+        return
+      }
+      count.textContent=quantity(total,'товар','товара','товаров')+' · '+quantity(doc.querySelectorAll('category').length,'категория','категории','категорий');
+      feed.value=url.href;
+      copy.disabled=save.disabled=false;
+      copy.onclick=async()=>{
+        try{
+          await navigator.clipboard.writeText(url.href);
+          if(!controller.signal.aborted)copy.innerHTML=ic('check')+'Скопировано'
+        }catch{
+          feed.focus();feed.select();err.textContent='Скопируйте выделенную ссылку вручную.'
+        }
+      };
+      save.onclick=()=>{
+        const a=document.createElement('a');
+        a.href=URL.createObjectURL(file);
+        a.download='yandex-maps-'+(today?shop.value||'today':'all')+'.yml';
+        a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+      }
+    }catch(e){
+      if(controller.signal.aborted||!form.isConnected)return;
+      count.textContent='Не удалось подготовить выгрузку';
+      err.textContent=e.name==='Error'&&e.message||'Проверьте подключение и откройте выгрузку ещё раз.'
+    }
+  }
+  form.onchange=preview;
+  preview()
+}
 function config(){
   $('#main').innerHTML=title('Настройки')+`<div class="settings">
   <div class="card pad stack">${db.project.template==='basic'?'':btn('branding:hero','Заглавное фото','images')}
@@ -1378,6 +1467,8 @@ function config(){
   <p>Скачайте каталог, внесите правки в Excel и загрузите файл обратно. На листе «Рецептура» для каждого сорта или материала отведена отдельная строка. Ссылки на все снимки есть на листе «Фотографии». Для просмотра войдите в панель.</p>
   ${btn('excel-all','Скачать каталог Excel (.xlsx)','download','primary')}
   ${db.user.edit?btn('excel-import','Загрузить изменения из Excel','upload'):''}
+  <h3>Яндекс Карты</h3>
+  ${btn('yandex-maps','Выгрузить товары в Яндекс Карты','store')}
   <h3>Другие форматы</h3>
   <p>В JSON входят товары, справочники и ключи фотографий. Сами снимки хранятся отдельно.</p>
   <a class="btn" href="${projectPath('/api/backup')}"  download>${ic('database-backup')} Скачать каталог в JSON</a>
@@ -1627,6 +1718,7 @@ async function act(button){
   if(a==='browse'){
     const t=terms.get(id);filters=emptyFilter();filters[t.kind==='category'?'cat':t.kind]=String(id);page=1;here='items';tab='all';chosen.clear();scrollTo(0,0);return render()
   }
+  if(a==='yandex-maps'&&db.user.admin)return mapsExport();
   if(a==='excel-import'&&db.user.edit)return uploadExcel();
   if(a==='excel-all')return downloadExcel(db.products);
   if(a==='excel')return downloadExcel(chosen.size?result.filter(p=>chosen.has(p.id)):result);
@@ -1636,7 +1728,8 @@ async function act(button){
     const scope=(chosen.size?'выбранные':'по фильтру')+' ('+rows.length+')';
     const all='весь каталог ('+db.products.length+')';
     const subset=rows.length&&(chosen.size||rows.length<db.products.length);
-    return popup(button,(subset?btn('excel','Excel · '+scope,'file-spreadsheet'):'')+
+    return popup(button,btn('yandex-maps','Яндекс Карты · YML','store')+
+      (subset?btn('excel','Excel · '+scope,'file-spreadsheet'):'')+
       btn('excel-all','Excel · '+all,'file-spreadsheet')+
       (db.user.edit?btn('excel-import','Загрузить из Excel','upload'):'')+
       (subset?btn('csv','CSV · '+scope,'download'):'')+btn('export-all','CSV · '+all,'download')+
