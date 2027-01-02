@@ -1,8 +1,10 @@
 from pathlib import Path
 import json,re
 from html import escape
+from showcase import align_banner
 site=Path(__file__).resolve().parents[2]
 base='https://s72jbzg7b6-ship-it.github.io/1flower-storefront/'
+align_banner(json.loads((site/'assets/showcase.json').read_text()))
 source=(site/'index.html').read_text()
 goods=json.loads((site/'catalog.json').read_text())
 collection={88:('bukety','Букеты',1741),120:('v-korobke','Цветы в коробке',1745),96:('v-korzine','Цветы в корзине',1705),95:('v-sumochke','Цветы в сумочке',1666),89:('svadebnye','Свадебные букеты',1780),132:('vip','VIP-букеты',1634),125:('zimnie','Зимние композиции',1790)}
@@ -17,7 +19,7 @@ def cat(k):return 'catalog/'+collection[k][0]+'/'
 def link(path,label):return f'<a href="{path}">{escape(label)}</a>'
 def setting(path,title,description,heading,image):
  return dict(title=title,description=description,heading=heading,image=image,text='')
-home=setting('./','Доставка цветов в Минске — букеты и композиции | 1flower.by','Букеты, цветы в коробках, сумочках и корзинах с доставкой по Минску. Выберите цветы по бюджету, посмотрите фото и сравните цены с самовывозом из салонов.','Цветы с доставкой в Минске','assets/hero-1220-1200.webp')
+home=setting('./','Доставка цветов в Минске — букеты и композиции | 1flower.by','Букеты, цветы в коробках, сумочках и корзинах с доставкой по Минску. Выберите цветы по бюджету, посмотрите фото и сравните цены с самовывозом из салонов.','Цветы с доставкой в Минске','assets/hero-1220-1200.webp' if 'assets/hero-1220-2050.webp' in source else 'assets/hero-1200.webp')
 copy={
 88:'Выберите букет по любимым цветам или бюджету. Розы и эустомы можно найти через фильтры. Для вручения на работе или в ресторане заранее уточните, будет ли на месте ваза.',
 120:'Цветы в коробке удобно вручать в офисе или на празднике. Перед выбором уточните у флориста размеры композиции и как поливать её дома.',
@@ -73,7 +75,8 @@ def make(path,seo,ld,links='',key=None):
    if p['id'] in snapshot['removed'] or key not in tags:continue
    if not snapshot['albums'].get(pid) and (site/f'thumbs/{pid}.webp').exists():
     media=' media="(min-width:761px)"' if first else ''
-    first.append(f'  <link rel="preload" as="image"{media} href="thumbs/{pid}.webp" fetchpriority="high">')
+    sizes='(max-width: 760px) calc(50vw - 22px), (max-width: 990px) 29vw, min(22vw, 320px)'
+    first.append(f'  <link rel="preload" as="image"{media} imagesrcset="previews/{pid}-360.webp 360w, thumbs/{pid}.webp 480w" imagesizes="{sizes}" fetchpriority="high">')
    if len(first)==2:break
   html=re.sub(r'  <link rel="preload" as="image" imagesrcset=.*?>\n', '', html)
   html=html.replace('  <link rel="preload" as="style"', '\n'.join(first)+'\n  <link rel="preload" as="style"')

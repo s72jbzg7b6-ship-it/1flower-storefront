@@ -47,6 +47,21 @@ def validate(view, previous, products):
         raise ValueError('Invalid storefront settings')
 
 
+def align_banner(view):
+    """Update built-in photo references only. Never insert remote text in HTML."""
+    branding = view.get('branding') or {}
+    banner = branding.get('banner')
+    if banner and banner != 'hero-1220-2050.webp':
+        return
+    prefix = 'assets/hero-1220-' if banner else 'assets/hero-'
+    pattern = re.compile(r'assets/hero-(?:1220-)?(?=(?:960|1200|1500|2050)\.webp)')
+    for page in [SITE/'index.html', *(SITE/'products').glob('*/index.html'), *(SITE/'catalog').glob('*/index.html')]:
+        html = page.read_text(encoding='utf-8')
+        changed = pattern.sub(prefix, html)
+        if changed != html:
+            page.write_text(changed, encoding='utf-8')
+
+
 def main():
     previous = json.loads(SNAPSHOT.read_bytes())
     products = {str(row['id']) for row in json.loads(CORE.read_bytes())}
@@ -61,6 +76,7 @@ def main():
     # Promotions can change at midnight without a new admin revision.
     if view != previous:
         SNAPSHOT.write_text(json.dumps(view, ensure_ascii=False, allow_nan=False, separators=(',', ':')), encoding='utf-8')
+    align_banner(view)
     print('Checked public revision', view['revision'], 'with', len(view['changes']), 'products')
 
 

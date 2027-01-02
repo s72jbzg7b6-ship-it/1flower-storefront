@@ -4,6 +4,7 @@ from bs4 import BeautifulSoup
 import json,xml.etree.ElementTree as ET
 from urllib.parse import urlparse,urljoin
 site=Path(__file__).resolve().parents[2]
+hero='assets/hero-1220-' if 'assets/hero-1220-2050.webp' in (site/'index.html').read_text() else 'assets/hero-'
 base='https://s72jbzg7b6-ship-it.github.io/1flower-storefront/'
 sitemap=[v.text for v in ET.parse(site/'sitemap.xml').getroot().findall('.//{*}loc')]
 assert len(set(sitemap))==len(sitemap)
@@ -60,15 +61,15 @@ for file in allhtml:
  for row in ['#actions','#bar']:
   assert all(s.select_one(f'{row} [data-go="{key}"] svg path') for key in ['favorites','cart'])
  banner=s.select_one('.hero .banner')
- preload=s.select_one('link[rel=preload][as=image][imagesrcset]')
+ preload=s.select_one('link[rel=preload][as=image][imagesrcset^="assets/hero-"]')
  if url==base:
   assert preload['imagesrcset']==banner['srcset'] and preload['imagesizes']==banner['sizes']
-  assert s.select_one('meta[property="og:image"]')['content']==base+'assets/hero-1220-1200.webp'
+  assert s.select_one('meta[property="og:image"]')['content']==base+hero+'1200.webp'
  else:
   assert not preload and banner.get('loading')=='lazy'
  for variant in banner['srcset'].split(','):
   file,width=variant.split()
-  assert file=='assets/hero-1220-'+width.removesuffix('w')+'.webp' and (site/file).is_file()
+  assert file==hero+width.removesuffix('w')+'.webp' and (site/file).is_file()
  assert s.select_one('link[rel=canonical]')['href']==url
  assert s.select_one('meta[property="og:url"]')['content']==url
  assert s.select_one('meta[property="og:title"]')['content']==title
@@ -101,3 +102,16 @@ print('OK',len(sitemap),'catalog pages,',len(reached),'product shells,',len(link
 assert json.loads((site/'assets/catalog-core.json').read_text())==[{k:v for k,v in p.items() if k not in ('title','about','extra')} for p in products.values()]
 for script in BeautifulSoup((site/'admin/index.html').read_text(),'html.parser').select('script[src]'):
  assert (site/'admin'/urlparse(script['src']).path).is_file()
+
+# Responsive previews must never point to a missing file on Pages.
+for pid in products:
+ for width in (192,360):
+  assert (site/f'previews/{pid}-{width}.webp').is_file(),pid
+for category in (site/'catalog').glob('*/index.html'):
+ for hint in BeautifulSoup(category.read_text(),'html.parser').select('link[imagesrcset]'):
+  assert hint['imagesizes'] in (site/'app.js').read_text()
+  assert all((site/candidate.split()[0]).is_file() for candidate in hint['imagesrcset'].split(','))
+
+for row in products.values():
+ for src in row.get('photos',[])[1:]:
+  assert (site/'previews'/Path(src).name).is_file(),src

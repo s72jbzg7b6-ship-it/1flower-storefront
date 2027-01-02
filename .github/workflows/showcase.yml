@@ -31,6 +31,9 @@ jobs:
             .github/scripts
             assets/showcase.json
             assets/catalog-core.json
+            /index.html
+            /catalog/*/index.html
+            /products/*/index.html
           sparse-checkout-cone-mode: false
       - name: Проверить публичный каталог
         run: |
@@ -44,6 +47,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           git add -- assets/showcase.json
+          git add -- index.html catalog/*/index.html products/*/index.html
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

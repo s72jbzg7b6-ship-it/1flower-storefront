@@ -2,22 +2,61 @@
 const english=(()=>{try{return localStorage.getItem('1flower.lang')==='en'}catch{return false}})()
 // Start both independent requests while the browser parses the storefront.
 const shopAPI=location.hostname==='127.0.0.1'?location.origin:'https://oneflower-catalog-studio.daringlily3.chatgpt.site'
-// Revalidate the cached public catalog on every visit, including reloads.
-async function readShowcase(url,controller=new AbortController(),cache='no-cache',onHeaders){
- const timer=setTimeout(()=>controller.abort(),6000)
+// Keep timeouts active through body consumption. A stalled static file
+// should not block fallback to the full catalog or the retry action.
+async function readJSON(url,options={},controller=new AbortController(),onHeaders,timeout=6000){
+ const timer=setTimeout(()=>controller.abort(),timeout)
  try{
-   const r=await fetch(url,{credentials:'omit',cache,priority:cache==='no-cache'?'high':'auto',referrerPolicy:'no-referrer',signal:controller.signal})
-   if(!r.ok)throw Error('Showcase HTTP '+r.status)
+   const r=await fetch(url,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',...options,signal:controller.signal})
+   if(!r.ok)throw Error('HTTP '+r.status)
    onHeaders?.()
-   const view=await r.json()
-   if(!Array.isArray(view.removed)||!view.changes||!view.albums)throw Error('Invalid showcase')
-   return view
+   return await r.json()
  }finally{clearTimeout(timer)}
+}
+const stringList=value=>Array.isArray(value)&&value.every(v=>typeof v==='string')
+function unpackShowcase(view){
+ const record=o=>o&&typeof o==='object'&&!Array.isArray(o)
+ if(!record(view)||!record(view.changes)||!record(view.albums)||!Array.isArray(view.removed)||
+    !view.removed.every(Number.isSafeInteger)||!Array.isArray(view.points)||!view.points.every(record)||
+    !Object.values(view.albums).every(a=>stringList(a)&&a.length>0&&a.length<=10&&a.every(k=>k==='cover'||/^[a-f0-9]{64}\.(jpg|webp|png)$/.test(k)))||
+    view.branding&&!Array.isArray(view.branding.changed)||view.format!==undefined&&view.format!==1)
+   throw Error('Invalid showcase')
+ const removed=new Set(view.removed)
+ for(const [id,p] of Object.entries(view.changes)){
+   if(!record(p)||!/^\d+$/.test(id)||removed.has(+id))throw Error('Invalid product')
+   if(view.format===1){
+     if(Array.isArray(p.alt)){
+       if(p.alt.length!==1||typeof p.alt[0]!=='string')throw Error('Invalid photo label')
+       p.alt=p.title+p.alt[0]
+     }
+     if(p.seoTitle===1)p.seoTitle=p.alt+' | 1flower.by'
+     if(p.seoDescription===1)p.seoDescription=p.about
+   }
+   if(!p.title||typeof p.title!=='string'||typeof p.about!=='string'||!stringList(p.extra)||
+      !Array.isArray(p.tags)||!p.tags.every(Number.isInteger)||
+      ['name','alt','seoTitle','seoDescription','decor'].some(k=>p[k]!==undefined&&typeof p[k]!=='string')||
+      p.parts!==undefined&&!stringList(p.parts)||
+      p.stock!==undefined&&!stringList(p.stock)||p.price!==undefined&&!(Number.isFinite(p.price)&&p.price>0))
+     throw Error('Invalid product fields')
+ }
+ delete view.format
+ return view
+}
+// Only the live endpoint negotiates the compact format. Old servers and
+// the static fallback still return the same complete records as before.
+async function readShowcase(url,controller,onHeaders){
+ const live=url===shopAPI+'/api/showcase'
+ const headers=live?{Accept:'application/vnd.1flower.catalog-v1+json, application/json'}:{}
+ const view=unpackShowcase(await readJSON(url,{headers,cache:'no-cache',priority:live?'high':'low'},controller,onHeaders))
+ const base=await baseCatalog
+ const removed=new Set(view.removed)
+ if(base.some(p=>!view.changes[p.id]&&!removed.has(p.id)))throw Error('Incomplete showcase')
+ return view
 }
 async function loadShowcase(){
  // Give fast live responses priority. A slow API must not hold up browsing.
  let receiving=false
- const live=readShowcase(shopAPI+'/api/showcase',undefined,undefined,()=>{receiving=true}).catch(error=>{
+ const live=readShowcase(shopAPI+'/api/showcase',undefined,()=>{receiving=true}).catch(error=>{
    console.warn('Live catalog unavailable',error)
    return null
  })
@@ -27,7 +66,7 @@ async function loadShowcase(){
  if(first===undefined&&receiving)first=await wait(900)
  if(first)return {view:first}
  const spare=new AbortController()
- const snapshot=readShowcase('./assets/showcase.json',spare,'no-cache').catch(()=>null)
+ const snapshot=readShowcase('./assets/showcase.json',spare).catch(()=>null)
  // If one source fails, keep waiting for the other.
  const primary=live.then(view=>view?{view}:snapshot.then(view=>({view,live})))
  const fallback=snapshot.then(view=>view?{view,live}:primary)
@@ -37,16 +76,19 @@ async function loadShowcase(){
  return result
 }
 
+function validCatalog(rows){
+ if(!Array.isArray(rows)||!rows.length||!rows.every(p=>Number.isSafeInteger(p?.id)&&p.id>0&&typeof p.name==='string'&&
+    Number.isFinite(p.price)&&p.price>0&&Array.isArray(p.tags)&&p.tags.every(Number.isInteger))||new Set(rows.map(p=>p.id)).size!==rows.length)
+   throw Error('Invalid base catalog')
+ return rows
+}
+const catalogPage=document.currentScript?.hasAttribute('data-catalog')
+const baseCatalog=catalogPage?readJSON('./assets/catalog-core.json?v=49',{},undefined,undefined,4000)
+ .then(validCatalog).catch(()=>readJSON('./catalog.json?v=18').then(validCatalog)):null
 async function storefrontData(){
- const full=()=>fetch('./catalog.json?v=18').then(r=>{if(!r.ok)throw Error('Catalog HTTP '+r.status);return r.json()})
- const core=fetch('./assets/catalog-core.json?v=49').then(r=>r.ok?r.json():null).catch(()=>null)
- const [rows,names,source]=await Promise.all([core,english?fetch('./assets/catalog-en.json?v=16').then(r=>r.json()).catch(()=>({})):{},loadShowcase()])
- const removed=new Set(source.view.removed)
- const usable=Array.isArray(rows)&&rows.length&&rows.every(p=>{
-   const info=source.view.changes[p.id]
-   return removed.has(p.id)||(info?.title&&Array.isArray(info.extra)&&typeof info.about==='string')
- })
- return [usable?rows:await full(),names,source]
+ const names=english?readJSON('./assets/catalog-en.json?v=16',{},undefined,undefined,4000)
+   .then(rows=>Object.fromEntries(Object.entries(rows).filter(([,v])=>stringList(v)&&v.length>=2))).catch(()=>({})):{}
+ return Promise.all([baseCatalog,names,loadShowcase()])
 }
 // Warm the static photo in parallel with live visibility and price checks.
 // Keep the shared product shell free of per-item content.
@@ -61,7 +103,7 @@ function warmProductPhoto(){
    document.head.append(hint)
  }
 }
-const initialStore=document.currentScript?.hasAttribute('data-catalog')?storefrontData():null
+const initialStore=catalogPage?storefrontData():null
 // Mobile waits for the application script before competing for bandwidth.
 if(initialStore&&matchMedia('(min-width:761px)').matches)warmProductPhoto()
 initialStore?.catch(()=>{}) // app.js renders a retry action on failure

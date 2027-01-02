@@ -11,11 +11,11 @@ function publicSeller(b){
  const email=b.email?`<a href="mailto:${esc(b.email)}">${esc(b.email)}</a>`:''
  return `<div class="seller custom-seller">${name?'<strong>'+esc(name)+'</strong>':''}${lines}${email}</div>`
 }
-// The HTML and its preload already show bouquet 1220. Keep that request intact
-// when the snapshot, the live catalog or a viewport change selects it again.
+// The scheduled snapshot aligns preloads with the selected built-in photo.
+// Both sets remain available if a store switches before the next refresh.
 const heroImage=document.querySelector('.hero .banner')
-const bouquetSources=heroImage?.getAttribute('srcset')||heroImage?.dataset.srcset
-const originalSources='assets/hero-1200.webp 1200w, assets/hero-2050.webp 2050w'
+const bannerSet=name=>[960,1200,1500,2050].map(w=>`assets/${name}-${w}.webp ${w}w`).join(', ')
+const bouquetSources=bannerSet('hero-1220'),originalSources=bannerSet('hero')
 let releaseBanner
 function renderBanner(b,asset){
  const banner=heroImage
@@ -34,8 +34,12 @@ function renderBanner(b,asset){
    }
  }
  function original(){
-   banner.onerror=null
+   banner.onerror=()=>{
+     banner.onerror=null
+     select(mobile.matches?'assets/hero-1200.webp':'assets/hero-2050.webp')
+   }
    select('assets/hero-2050.webp',originalSources)
+   if(!banner.dataset.src&&banner.complete&&!banner.naturalWidth)banner.onerror?.()
  }
  function choose(){
    const key=mobile.matches&&b?.mobileBanner||b?.banner
@@ -113,7 +117,8 @@ const catalogIcons={
 }
 const icon = name=>catalogIcons[name]||`<svg class="ico" aria-hidden="true"><use href="assets/icons.svg#${name}"/></svg>`
 const esc = s=>String(s??'').replace(/[<>"'&]/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
-const money = v=>Number(v).toLocaleString(english?'en-GB':'ru-RU',{maximumFractionDigits:2})+' BYN'
+const formatAmount=new Intl.NumberFormat(english?'en-GB':'ru-RU',{maximumFractionDigits:2}).format
+const money=v=>formatAmount(Number(v))+' BYN'
 const prices=storefrontPrices(english,shopAPI,()=>{
  priceStrip()
  const applied=get('applied').querySelector('[data-remove="price"]')
@@ -294,7 +299,7 @@ function pageState(){
   document.title=english?(p?p.title+' · 1flower.by':'Flowers in Minsk, Belarus · 1flower.by'):title
   $('link[rel=canonical]').href=target
   $('meta[name=description]').content=description
-  for(const [name,value] of Object.entries({title:document.title,description,url:target,type:p?'product':'website',image:new URL(p?photoList(p)[0]:c?.image||'assets/hero-1220-1200.webp',baseURL).href}))$('meta[property="og:'+name+'"]').content=value
+  for(const [name,value] of Object.entries({title:document.title,description,url:target,type:p?'product':'website',image:new URL(p?photoList(p)[0]:c?.image||heroImage?.getAttribute('src')||'assets/hero-1200.webp',baseURL).href}))$('meta[property="og:'+name+'"]').content=value
   if(!current&&!/^#product-\d+$/.test(location.hash)&&location.href!==selectionURL()&&!['#instagram','#catalog'].includes(location.hash))history.replaceState(null,'',selectionURL())
 }
 function updateCatalogTitle(){
@@ -437,14 +442,15 @@ const qty=()=>Object.values(cart).reduce((s,q)=>s+q,0)
 // Storefront rate from the active OpenCart xshipping1 configuration.
 const courierFee=amount=>Math.round(amount*100)>=15000?0:15
 const deliveryCost=()=>order.method==='pickup'?0:courierFee(total())
-function updateCounts(){
+function updateCounts(changedFavorite){
   for(const el of document.querySelectorAll('[data-count]')){
     const num=el.dataset.count==='cart'?qty():el.dataset.count==='favorites'?favorites.length:0
     el.hidden=!num
     el.textContent=num>99?'99+':num
   }
-  for(const el of document.querySelectorAll('[data-fav]')){
-    const yes=favorites.includes(+el.dataset.fav)
+  if(changedFavorite===undefined)return
+  const yes=favorites.includes(changedFavorite)
+  for(const el of document.querySelectorAll(`[data-fav="${changedFavorite}"]`)){
     el.classList.toggle('loved',yes)
     el.setAttribute('aria-pressed',String(yes))
     el.setAttribute('aria-label',yes?'Убрать из избранного':'В избранное')
@@ -453,7 +459,7 @@ function updateCounts(){
 function categoryCover(id,preferred){
   if(byId.has(preferred))return 'assets/nav-'+preferred+'.webp'
   const other=goods.find(p=>p.tags.includes(id))
-  return other?cover(other):'assets/flower.svg'
+  return other?miniature(other):'assets/flower.svg'
 }
 function renderCategories(){
   get('categories').innerHTML=categories.map(([id,n,p])=>`<a class="chip" href="${hrefForCategory(id)}" data-cat="${id}">${p?`<img width="100" height="100" fetchpriority="low" src="${categoryCover(id,p)}" alt="">`:icon('layout-grid')}${n}</a>`).join('')
@@ -500,7 +506,7 @@ function priceStrip(){
  budget.hidden=list.hidden
 }
 function featureRow(list){
- return list.map(p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}"><img src="${cover(p)}" loading="lazy" decoding="async" width="160" height="160" alt="${esc(p.title)}"><span>№${esc(p.number)}</span><b>${productMoney(p.price)}</b></a>`).join('')
+ return list.map(p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}"><img src="${miniature(p)}" loading="lazy" decoding="async" width="160" height="160" alt="${esc(p.title)}"><span>№${esc(p.number)}</span><b>${productMoney(p.price)}</b></a>`).join('')
 }
 function remember(p){
  seen=[p,...seen.filter(t=>t!==p)].slice(0,6)
@@ -592,7 +598,7 @@ function alternatives(p){
    <div class="related-controls">${arrow(-1,tr('Предыдущие товары','Previous items'))}${arrow(1,tr('Следующие товары','Next items'))}</div>
  </div>
  <div class="suggestions" id="related-list" data-for="${p.id}">${similar.map((x,i)=>`<a href="${hrefForProduct(x.id)}" data-go="product-${x.id}" title="${esc(x.title)}" aria-label="${esc(x.title)} №${esc(x.number)}, ${money(x.price)}">
- <img data-later="${cover(x)}" decoding="async" width="160" height="160" alt="">
+ <img data-later="${miniature(x)}" decoding="async" width="160" height="160" alt="">
  <div><span>№${esc(x.number)}${x.widthInfo?' · '+x.widthInfo.size:''}</span><span class="similar-name">${esc(x.title)}</span><b>${productMoney(x.price)}</b></div></a>`).join('')}</div></section>`
 }
 // Preserve the first visible match through quantity edits and a trip into a
@@ -719,7 +725,7 @@ for(const [i,[name,en]] of palettes.entries()){
  for(const ending of ['ый','ой','ий','ая','ое','ые','ого','ую','ых','ыми','ому','ом','ым'])colorWords.set(root+ending,i)
 }
 colorWords.set('синие',12);colorWords.set('синяя',12)
-function textIndex(p,names){
+function textIndex(p){
  if(p.tags.includes(135)&&!p.tags.includes(125))p.tags=[...p.tags,125]
  p.facets=new Set(p.tags)
  p.palette=new Set()
@@ -733,9 +739,15 @@ function textIndex(p,names){
  if(p.widthInfo)p.facets.add(p.widthInfo.id)
  if(p.heightInfo)p.facets.add(p.heightInfo.id)
  p.profile=profile(p)
+ p.search=null
+}
+// Facets, numbers and colours work without building a full text index.
+// Cache normalized text only when a free-text query actually needs it.
+function searchText(p){
+ const names=p.namesEn
  if(p.facets.has(59))p.facets.add(74)
  const tokens=facetRows.filter(([id])=>p.facets.has(id)).flatMap(([,ru,,en])=>[ru,en])
- p.search=norm([p.title,p.name,p.about,p.sku,latinSku(p.sku),...(names||[]),...p.tags.flatMap(t=>[labels.get(t),translate(labels.get(t))]),...p.extra,composition(p),...tokens].join(' '))
+ return norm([p.title,p.name,p.about,p.sku,latinSku(p.sku),...(names||[]),...p.tags.flatMap(t=>[labels.get(t),translate(labels.get(t))]),...p.extra,composition(p),...tokens].join(' '))
 }
 const flowerWords=new Map([['роз',74],['rose',74],['roses',74],['пион',70],['peony',70],['peonies',70],['пионовидные',59],['пионовидная',59],['кустовые',401],['кустовая',401],['роза',74],['подсолнухи',402],['подсолнух',402],['орхиде',65],['гортензи',62],['эустом',71],['гербер',67],['тюльпан',63],['хризантем',66],['ромашк',61],['ранункулюс',403],['гвоздик',72],['ирис',69]])
 function match(p,words){
@@ -744,7 +756,10 @@ function match(p,words){
    if(k==='14февраля'||k==='8марта'||k==='1сентября')return p.facets.has({'14февраля':126,'8марта':129,'1сентября':131}[k])
    if(colorWords.has(k))return p.palette.has(colorWords.get(k))
    if(flowerWords.has(k))return p.facets.has(flowerWords.get(k))
-   return p.search.includes(k)||[...aliases].some(([ru,en])=>(k===en||k===en+'s'||k===en+'es')&&p.search.includes(ru))
+   const text=p.search??=searchText(p)
+   if(text.includes(k))return true
+   for(const [ru,en] of aliases)if((k===en||k===en+'s'||k===en+'es')&&text.includes(ru))return true
+   return false
  })
 }
 function groupMatch(p,f,key){
@@ -780,7 +795,10 @@ function optionCounts(f,q,cat){
  return {n,totals}
 }
 
-function fav(p){return `<button type="button" class="round fav" data-fav="${p.id}" aria-label="В избранное">${icon('heart')}</button>`}
+function fav(p){
+ const yes=favorites.includes(p.id)
+ return `<button type="button" class="round fav${yes?' loved':''}" data-fav="${p.id}" aria-pressed="${yes}" aria-label="${yes?'Убрать из избранного':'В избранное'}">${icon('heart')}</button>`
+}
 function control(p){
   if(p.unavailable)return '<span class="unavailable">'+tr('Недоступно','Unavailable')+'</span>'
   const q=cart[p.id]||0
@@ -803,12 +821,18 @@ function stockBadge(p){
   if(stock?.length&&stock.every(value=>value==='order'))return {state:'order',label:tr('Под заказ','By order')}
   return {state:'check',label:tr('Уточнить наличие','Check availability')}
 }
+// Keep this identical to the category preload in catalog.py.
+const cardSizes='(max-width: 760px) calc(50vw - 22px), (max-width: 990px) 29vw, min(22vw, 320px)'
 function card(p,i){
   const badge=stockBadge(p)
   const first=!deferBackdrop()&&i<(innerWidth>760?4:2)
+  const src=cover(p),prefix=first||current==='favorites'?'':'data-'
+  const responsive=src==='thumbs/'+p.id+'.webp'
+    ?`sizes="${cardSizes}" ${prefix}srcset="previews/${p.id}-360.webp 360w, ${src} 480w" `:''
+
   return `<article class="card" role="listitem">
     <a class="open" href="${hrefForProduct(p.id)}" data-go="product-${p.id}">
-      <div class="image"><img width="560" height="560" ${first||current==='favorites'?'src':'data-src'}="${cover(p)}" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${!first&&current==='favorites'?'lazy':'eager'}" fetchpriority="${first?'high':'low'}" decoding="async">
+      <div class="image"><img width="560" height="560" ${responsive}${prefix}src="${src}" alt="${esc(p.alt||p.title+' №'+p.number)}" loading="${!first&&current==='favorites'?'lazy':'eager'}" fetchpriority="${first?'high':'low'}" decoding="async">
         <span class="flag" data-stock="${badge.state}">${stockIcons[badge.state]}${badge.label}</span>
         ${p.regular?`<span class="flag discount">−${Math.round(100*(1-p.price/p.regular))}%</span>`:''}
       </div>
@@ -821,24 +845,50 @@ function card(p,i){
 function empty(ico,title,note,cta,go){
   return `<div class="empty">${icon(ico)}<h3>${title}</h3><p>${note}</p><button class="primary" data-go="${go}">${cta}</button></div>`
 }
+function loadCardImage(img){
+  if(!img.dataset.src)return
+  if(img.dataset.srcset){
+    img.srcset=img.dataset.srcset
+    delete img.dataset.srcset
+  }
+  img.src=img.dataset.src
+  delete img.dataset.src
+}
 const lazyObserver=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
   for(const entry of entries)if(entry.isIntersecting){
-    const img=entry.target
-    if(!img.hasAttribute('src'))img.src=img.dataset.src
-    lazyObserver.unobserve(img)
+    lazyObserver.unobserve(entry.target)
+    if(entry.target.isConnected)loadCardImage(entry.target)
   }
-},{rootMargin:'380px 0px'})
+},{rootMargin:navigator.connection?.saveData?'0px':'150px 0px'})
 function deferBackdrop(){
  return current.startsWith('product-')&&matchMedia('(max-width:760px)').matches
 }
-function lazyGrid(){
- if(deferBackdrop()){lazyObserver?.disconnect();return}
-  if(!lazyObserver){
-    for(const img of document.querySelectorAll('#products img[data-src]'))img.src=img.dataset.src
-    return
+function lazyGrid(first=0){
+  if(!first)lazyObserver?.disconnect()
+  if(deferBackdrop())return
+  const cards=get('products').children
+  for(let i=first;i<cards.length;i++){
+    const img=cards[i].querySelector('img[data-src]')
+    if(!img)continue
+    if(lazyObserver)lazyObserver.observe(img)
+    else loadCardImage(img)
   }
-  lazyObserver.disconnect()
-  for(const img of document.querySelectorAll('#products img[data-src]'))lazyObserver.observe(img)
+}
+// Append only the next page. Keep decoded images, focus and scroll position
+// of the previous pages instead of reconstructing the whole grid.
+let renderedList=[]
+function moreButton(){
+  const list=renderedList
+  get('more').innerHTML=list.length>limit?`<button class="outlined" data-go="more">Показать ещё ${Math.min(list.length-limit,20)} ${icon('chevron-down')}</button><small>Показано ${limit} из ${list.length}</small>`:''
+}
+function appendCards(){
+  const grid=get('products'),first=grid.childElementCount
+  if(first>=renderedList.length)return
+  limit=first+20
+  grid.insertAdjacentHTML('beforeend',renderedList.slice(first,limit).map((p,i)=>card(p,first+i)).join(''))
+  lazyGrid(first)
+  moreButton()
+  grid.children[first]?.querySelector('a')?.focus({preventScroll:true})
 }
 function render(reset=true){
   if(reset)limit=20
@@ -861,8 +911,9 @@ function render(reset=true){
     (n||query?'<button class="clear" data-go="reset">Сбросить всё</button>':'')+
     (!query&&(n||sort)?`<button class="share-set" data-go="share-set">${icon('share-2')}${tr('Ссылка на подборку','Copy selection link')}</button>`:'')
   get('products').innerHTML=list.length?list.slice(0,limit).map(card).join(''):empty('search','Ничего не нашли','Попробуйте другой запрос или измените фильтры.','Сбросить всё','reset')
+  renderedList=list
   lazyGrid()
-  get('more').innerHTML=list.length>limit?`<button class="outlined" data-go="more">Показать ещё ${Math.min(list.length-limit,20)} ${icon('chevron-down')}</button><small>Показано ${limit} из ${list.length}</small>`:''
+  moreButton()
   updateCounts()
 }
 function toast(text,link=false){
@@ -955,7 +1006,7 @@ function applyShowcase({changes,albums,points}){
    if(!p.dynamic&&fields.tags&&!p.tags.some(k=>slugs[k]))p.tags.push(...p.baseTags.filter(k=>slugs[k]))
    if(!p.dynamic&&fields.name&&!english)p.number=String(fields.name.split('№')[1]||p.number)
    if(english&&!p.dynamic)p.alt=p.title+' №'+p.number
-   textIndex(p,p.namesEn)
+   textIndex(p)
  }
  for(const [id,keys] of Object.entries(albums)){
    const p=byId.get(+id)
@@ -998,6 +1049,10 @@ function photoList(p){
   const files=Array.isArray(p.photos)?p.photos.filter(v=>typeof v==='string'&&/^photos\/[\w.-]+\.(?:webp|jpg|png)$/i.test(v)).slice(0,10):[]
   return files.length?files:['photos/'+p.id+'.webp']
 }
+function miniature(p){
+ const src=cover(p)
+ return src==='thumbs/'+p.id+'.webp'?'previews/'+p.id+'-192.webp':src
+}
 function cover(p){
  const first=photoList(p)[0]
  return first==='photos/'+p.id+'.webp'?'thumbs/'+p.id+'.webp':first
@@ -1025,9 +1080,19 @@ function galleryView(p,zoom=false){
 let detailImages
 function revealImage(img){
  if(!img?.dataset.later)return
+ if(img.matches('.slide-image'))img.fetchPriority='high'
  img.src=img.dataset.later
  delete img.dataset.later
  detailImages?.unobserve(img)
+}
+// A partially visible neighbouring slide only needs its preview. Keep the
+// original URL on the element until the slide becomes the selected frame.
+function previewDetail(img){
+ const file=img.dataset.later?.match(/^photos\/(\d+-(?:side|top|detail)\.webp)$/)
+ if(!file)return revealImage(img)
+ detailImages?.unobserve(img)
+ img.fetchPriority='low'
+ img.src='previews/'+file[1]
 }
 function watchDetails(){
  detailImages?.disconnect()
@@ -1035,7 +1100,7 @@ function watchDetails(){
  if(!waiting.length)return
  if(!('IntersectionObserver' in window)){waiting.forEach(revealImage);return}
  const observer=detailImages=new IntersectionObserver(entries=>{
-   for(const e of entries)if(e.isIntersecting)revealImage(e.target)
+   for(const e of entries)if(e.isIntersecting)previewDetail(e.target)
  },{rootMargin:'140px 0px'})
  const watch=()=>{
    if(detailImages!==observer||!panel.open)return
@@ -1222,7 +1287,7 @@ function product(p){
     </div>
   </div>`
 }
-const compact=p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}" class="mini"><img src="${cover(p)}" alt=""><span><small>${esc(p.name)}</small>${esc(p.title)}<strong>${productMoney(p.price)}</strong></span></a>`
+const compact=p=>`<a href="${hrefForProduct(p.id)}" data-go="product-${p.id}" class="mini"><img src="${miniature(p)}" alt=""><span><small>${esc(p.name)}</small>${esc(p.title)}<strong>${productMoney(p.price)}</strong></span></a>`
 function bag(){
   if(!qty())return head('Корзина')+empty('shopping-bag','Корзина пуста',cartNotice||'Добавьте цветы из каталога, чтобы собрать заказ.','Перейти в каталог','catalog')
   const rows=entries().map(([p,q])=>`<article class="bag-item">${compact(p)}${q>1?`<button data-delete="${p.id}" aria-label="Удалить все экземпляры">${icon('trash-2')}</button>`:''}<div class="row">${control(p)}<b>${productMoney(p.price*q)}</b></div></article>`).join('')
@@ -1723,11 +1788,7 @@ function dispatch(go,el){
     case 'close':closeAll();break
     case 'back':back();break
     case 'reset':resetList();applyList();break
-    case 'more':{
-      const y=window.scrollY,first=limit
-      limit+=20;render(false);window.scrollTo(0,y)
-      get('products').children[first]?.querySelector('a')?.focus({preventScroll:true});break
-    }
+    case 'more':appendCards();break
     case 'forget':seen=[];get('seen').replaceChildren();get('seen').hidden=true;break
     case 'checkout':return beginCheckout(el)
     case 'refresh-cart':
@@ -1779,7 +1840,7 @@ function click(e){
   else if(d.fav){
     const id=+d.fav
     favorites=favorites.includes(id)?favorites.filter(k=>k!==id):[id,...favorites]
-    save();updateCounts()
+    save();updateCounts(id)
     if(current==='favorites')draw(true)
   }else if(d.change)change(+d.id,+d.change)
   else if(d.add)change(+d.add,1)
@@ -1902,12 +1963,12 @@ function installCatalog(data,names,view){
   // Check visibility before indexing, restoring saved items or resolving deep links.
   byId.clear()
   const removed=new Set(view.removed)
-  goods=data.filter(p=>!removed.has(p.id))
+  goods=data.filter(p=>!removed.has(p.id)).map(p=>({...p}))
   for(const p of goods){
     p.baseTags=p.tags; p.number=p.name.split('№').pop()
     const namesEn=names[p.id]
     p.namesEn=namesEn
-    if(!view.changes[p.id])textIndex(p,namesEn)
+    if(!view.changes[p.id])textIndex(p)
     if(english&&!namesEn){
       p.name=p.title=p.alt='Flowers №'+p.number
       p.about=''
@@ -1974,7 +2035,9 @@ function refreshCatalog(data,names,view){
   renderBanner(view.branding,key=>shopAPI+'/api/design/'+key)
   const before=total()
   backupCatalog=false
-  const changed=installCatalog(data,names,view)
+  let changed
+  try{changed=installCatalog(data,names,view)}
+  catch(e){backupCatalog=true;throw e}
   for(const [id,,preferred] of categories){
     const img=get('categories').querySelector('[data-cat="'+id+'"] img')
     if(img)img.setAttribute('src',categoryCover(id,preferred))
@@ -2028,7 +2091,16 @@ function start(data,names,view){
   }
   document.addEventListener('error',e=>{
     const img=e.target
-    if(img instanceof HTMLImageElement&&img.closest('.image,.mini,.suggestions,[data-gallery]')&&!img.dataset.fallback){
+    if(img instanceof HTMLImageElement&&img.closest('.image,.mini,.suggestions,[data-gallery],#categories')&&!img.dataset.fallback){
+      if(img.dataset.later)return revealImage(img)
+      // A stale Pages edge can briefly lack a new preview. Remove srcset
+      // before retrying or the browser would select the same failed URL.
+      const small=img.currentSrc?.match(/\/previews\/(\d+)-(?:192|360)\.webp$/)||img.getAttribute('src')?.match(/^previews\/(\d+)-192\.webp$/)
+      if(!img.dataset.original&&(small||img.hasAttribute('srcset'))){
+        img.dataset.original='1'
+        img.removeAttribute('srcset')
+        if(small){img.src='thumbs/'+small[1]+'.webp';return}
+      }
       const cover=img.getAttribute('src')?.match(/^(photos|thumbs)\/(\d+)\.webp$/)
       if(cover&&!img.dataset.retried){
         img.dataset.retried='1'
@@ -2119,9 +2191,13 @@ if(matchMedia("(min-width:761px)").matches)restoreBanner()
 if(matchMedia('(max-width:760px)').matches&&typeof warmProductPhoto==='function')warmProductPhoto()
 initialStore.then(([data,names,{view,live}])=>{
   backupCatalog=!!live
-  // The initial render mutates product records. Keep originals for the live update.
-  start(live?JSON.parse(JSON.stringify(data)):data,names,view)
-  if(live)checkCatalog(live)
+  start(data,names,view)
+  if(live){
+    checkCatalog(live)
+    window.addEventListener('online',()=>{
+      if(backupCatalog&&!catalogCheck)checkCatalog(readShowcase(shopAPI+'/api/showcase'))
+    })
+  }
 }).catch(err=>{
   console.error(err)
   get('products').innerHTML='<div class="empty"><p>Не удалось загрузить каталог.</p><p><a href="#" id="reload-catalog">Повторить загрузку</a></p></div>'
